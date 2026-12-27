@@ -10,6 +10,22 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.4.2] - 2026-12-27
+
+Pruebas de integración con hornos, tolvas, cofres dobles, creativo y drops; dos correcciones reales en `LineNetwork`.
+
+### Corregido
+
+- **Cofres dobles como un solo inventario (`LineNetwork`):** las dos mitades de un cofre doble son bloques distintos pero exponen el mismo inventario combinado de 54 casillas. `collectPorts` las reduce a una única clave canónica (`inventoryKey`) y `destinations` compara esa clave, así que dos puertos en mitades del mismo cofre doble cuentan como un solo puerto y nunca transfieren objetos de una mitad a la otra (sin auto-transferencia). La extracción, la inserción y `freeSpaceFor` siguen viendo las 54 casillas del cofre doble.
+- **Puertos en varias caras del mismo horno:** `collectPorts` ya no descarta puertos solo por compartir la posición del inventario. Ahora deduplica por identidad del handler (cofres, barriles y tolvas comparten el mismo handler entre caras) y por clave canónica solo en cofres dobles. Un horno conserva a la vez su puerto superior (`UP`, entrada de fundibles), su puerto lateral (combustible) y su puerto inferior (`DOWN`, salida del resultado), cada uno con el handler de su cara (`getCapability` con la cara opuesta a la del tubo). Aun así, un puerto no puede devolver objetos al mismo inventario del que salen.
+
+### Pruebas
+
+- `tools/test_v042.py` (13 pruebas, servidor Forge con RCON): cofres dobles (extracción desde una mitad con objetos en la otra, inserción y capacidad/espacio libre de las 54 casillas, y dos puertos en mitades del mismo cofre sin auto-transferencia); hornos (fundible por `UP`, combustible por la cara lateral, resultado por `DOWN`, y un ítem no combustible rechazado por el lado que no se pierde ni bloquea el combustible); tolvas (inserción con backpressure cuando está llena y extracción hacia la tubería); y cobertura de creativo y drops (rotura sin jugador, rotura real con bot mineflayer en supervivencia y creativo con dos puertos y sus filtros, `port ... remove` y `port ... clear` sin duplicar ni perder objetos).
+- `python tools/check_models.py`: 276 comprobaciones OK.
+- Suite completa de servidor: **84 pruebas OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10 y `test_v042` 13), con el bot mineflayer disponible.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.4.2.jar`.
+
 ## [0.4.1] - 2026-12-27
 
 Resiliencia con chunks descargados, caché de red por ciclo y distancia real desde la fuente.

@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.4.1** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.4.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Uso rápido
 
@@ -68,6 +68,12 @@ Para que un objeto salga de la fuente y llegue a una estación:
 
 Si ninguna estación acepta, el objeto no sale de la fuente. Nada al piso, nada perdido.
 
+### Cofres dobles, hornos y tolvas
+
+- **Cofres dobles:** las dos mitades forman un solo inventario de 54 casillas. Si hay puertos en ambas mitades del mismo cofre, cuentan como un solo puerto y el despacho nunca se auto-transfiere objetos de una mitad a la otra.
+- **Hornos:** cada cara del horno se lee con su propia vista del inventario. Se puede tener a la vez un puerto arriba (entrada de fundibles), otro en un lado (combustible) y otro abajo (salida del resultado); el despacho valida cada objeto contra la cara concreta y, si esa cara lo rechaza, prueba el siguiente destino válido sin perderlo.
+- **Tolvas:** se pueden usar como fuente y como destino como cualquier inventario; si la tolva está llena, el objeto se queda en la fuente hasta que haya hueco.
+
 ### Redes grandes y chunks descargados
 
 La red solo mira los chunks cargados: nunca fuerza la carga de un chunk para alcanzar una tubería. El controlador es el tubo de menor coordenada de la parte conectada que está cargada; si un tubo queda en un chunk descargado, la parte cargada sigue trabajando con su controlador y al recargar el chunk se reconecta. El recorrido de la red se cachea durante un ciclo (10 ticks) y se invalida al instante con cualquier cambio de tubos, flechas, puertos, filtros o inventarios vecinos, y al cargar o descargar chunks. Como límite de seguridad, una red de más de 4096 tubos cargados en una misma componente no se despacha y `/linepipes info` lo avisa.
@@ -82,7 +88,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.1`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.2`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -98,9 +104,10 @@ python tools\test_port_item.py
 python tools\test_v031.py
 python tools\test_v040.py
 python tools\test_v041.py
+python tools\test_v042.py
 ```
 
-`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado.
+`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer.
 
 ## Versión e historial
 

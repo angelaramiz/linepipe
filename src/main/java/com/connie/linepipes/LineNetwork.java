@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -21,8 +22,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.event.TickEvent;
@@ -75,6 +78,12 @@ public final class LineNetwork {
         final BlockPos pipe;
         final Direction face;
         final BlockPos inventoryPos;
+        /**
+         * Canonical position of the inventory: both halves of a double chest
+         * are separate blocks but map to the same key, so they count as one
+         * single inventory for deduplication and self-transfer checks.
+         */
+        final BlockPos inventoryKey;
         final IItemHandler handler;
         final PortMode mode;
         /** Role stamped on the inventory, or null when unmarked. */
@@ -88,12 +97,13 @@ public final class LineNetwork {
         /** Arrow of this arm: in points into the junction, out away from it. */
         final FlowArrow arrow;
 
-        Port(BlockPos pipe, Direction face, BlockPos inventoryPos, IItemHandler handler,
-             PortMode mode, @Nullable PortRole mark, int priority, int order, int distance,
-             PipeBlockEntity owner, FlowArrow arrow) {
+        Port(BlockPos pipe, Direction face, BlockPos inventoryPos, BlockPos inventoryKey,
+             IItemHandler handler, PortMode mode, @Nullable PortRole mark, int priority,
+             int order, int distance, PipeBlockEntity owner, FlowArrow arrow) {
             this.pipe = pipe;
             this.face = face;
             this.inventoryPos = inventoryPos;
+            this.inventoryKey = inventoryKey;
             this.handler = handler;
             this.mode = mode;
             this.mark = mark;
@@ -398,7 +408,7 @@ public final class LineNetwork {
             if (!distancesFromSource.containsKey(port.pipe)) {
                 continue;
             }
-            if (port.inventoryPos.equals(source.inventoryPos)) {
+            if (port.inventoryKey.equals(source.inventoryKey)) {
                 continue;
             }
             if (!port.allows(stack)) {
@@ -440,6 +450,7 @@ public final class LineNetwork {
         List<Port> ports = new ArrayList<>();
         PortMarks marks = PortMarks.get(level);
         Set<BlockPos> seenInventories = new HashSet<>();
+        Set<IItemHandler> seenHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (BlockPos pipePos : pipes) {
             if (!level.isLoaded(pipePos)) {
                 continue;
@@ -462,7 +473,8 @@ public final class LineNetwork {
                 if (!level.isLoaded(neighbourPos)) {
                     continue;
                 }
-                if (level.getBlockState(neighbourPos).getBlock() instanceof PipeBlock) {
+                BlockState neighbourState = level.getBlockState(neighbourPos);
+                if (neighbourState.getBlock() instanceof PipeBlock) {
                     continue;
                 }
                 BlockEntity neighbour = level.getBlockEntity(neighbourPos);
@@ -479,7 +491,17 @@ public final class LineNetwork {
                 if (mode == PortMode.OFF) {
                     continue;
                 }
-                if (!seenInventories.add(neighbourPos)) {
+                BlockPos inventoryKey = inventoryKey(neighbourPos, neighbourState);
+                // Both halves of a double chest expose the same combined 54-slot
+                // inventory; keep only one port for the pair. Other inventories
+                // are deduplicated by handler identity: an unsided handler is
+                // shared by every face (chest, barrel, hopper), while a sided
+                // machine such as a furnace returns one handler per face
+                // (UP input, sides fuel, DOWN output) and needs every port.
+                if (mergedChest(neighbourState) && !seenInventories.add(inventoryKey)) {
+                    continue;
+                }
+                if (!seenHandlers.add(handler)) {
                     continue;
                 }
                 // The marker is an add-on on the inventory itself: it stamps the
@@ -487,12 +509,33 @@ public final class LineNetwork {
                 PortRole mark = marks.roleAt(neighbourPos);
                 PortMode effective = mark == null ? mode : mark.asMode();
                 FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(direction));
-                ports.add(new Port(pipePos, direction, neighbourPos, handler, effective, mark,
-                    owner.priority(direction), owner.order(direction),
+                ports.add(new Port(pipePos, direction, neighbourPos, inventoryKey, handler,
+                    effective, mark, owner.priority(direction), owner.order(direction),
                     distances.getOrDefault(pipePos, 0), owner, arrow));
             }
         }
         return ports;
+    }
+
+    /**
+     * Canonical identity of an inventory block. Both halves of a double chest
+     * expose the same combined 54-slot handler, so they map to the lowest
+     * coordinate half; every other inventory maps to its own position.
+     */
+    private static BlockPos inventoryKey(BlockPos pos, BlockState state) {
+        if (mergedChest(state)) {
+            BlockPos other = pos.relative(ChestBlock.getConnectedDirection(state));
+            if (other.compareTo(pos) < 0) {
+                return other;
+            }
+        }
+        return pos;
+    }
+
+    /** True when the block state is one half of a double chest. */
+    private static boolean mergedChest(BlockState state) {
+        return state.getBlock() instanceof ChestBlock && state.hasProperty(ChestBlock.TYPE)
+            && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE;
     }
 
     /** Connected loaded pipes from {@code start}, capped at {@link #MAX_NETWORK_PIPES}. */
