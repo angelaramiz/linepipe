@@ -1,0 +1,28 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+issueTrackerURL="https://example.local/linepipes"
+
+[[mods]]
+modId="linepipes"
+version="${version}"
+displayName="LinePipes"
+displayTest="MATCH_VERSION"
+description='''
+Despachador de items para lineas de produccion multiproposito.
+Cada cara de la tuberia es un puerto con modo, prioridad, orden y filtros.
+'''
+
+[[dependencies.linepipes]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.linepipes]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

@@ -1,0 +1,67 @@
+# Historial de cambios de LinePipes
+
+Todos los cambios importantes del mod se anotan aquí, de la versión más reciente a la más antigua.
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y la versión sigue
+[SemVer](https://semver.org/lang/es/) (`MAYOR.MENOR.PARCHE`).
+
+La versión oficial está en `gradle.properties` (`mod_version`). Este archivo cuenta qué cambió en cada una.
+
+## [Sin publicar]
+
+_Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
+
+## [0.3.0] - 2026-12-27
+
+El puerto de conexión pasa a ser un objeto propio que se instala en la tubería.
+
+### Añadido
+
+- **Item `linepipes:port` (Puerto de conexión).** Se fabrica con 4 lingotes de cobre alrededor de 1 vidrio (salen 4 puertos). Está en la pestaña LinePipes y en Herramientas y utilidades, con icono de brida de cobre.
+- **Instalar un puerto:** clic derecho con el Puerto de conexión sobre una tubería que toque un inventario. Se instala en la cara que toca el inventario (si está oculta, en la cara más cercana al punto pulsado), gasta 1 unidad en supervivencia y abre su interfaz.
+- **Quitar un puerto:** agachado y clic derecho con la mano vacía sobre una tubería con puerto instalado. Devuelve el item del puerto y los objetos de sus filtros caen al suelo.
+- **Al romper la tubería** caen al suelo sus puertos instalados además de los objetos de los filtros.
+- **Comandos:** `/linepipes port <pos> <cara> install` y `/linepipes port <pos> <cara> remove`.
+
+### Cambiado
+
+- **El flujo pasa solo por puertos instalados:** una cara de tubo junto a un cofre sin puerto no es fuente ni destino. El inventario no intercambia nada por ahí hasta instalar un Puerto de conexión.
+- **Abrir la interfaz:** con la mano vacía, clic derecho en una tubería solo abre la pantalla si hay un puerto instalado; si no, avisa de que hay que instalar uno.
+- **Filtros por comando:** `/linepipes port ... extract|insert ...` exige que la cara tenga un puerto instalado.
+- `linepipes recipes` y `check_models.py` incluyen ya el puerto.
+
+## [0.2.0] - 2026-12-27
+
+Versión con puerto de conexión configurable y flechas que dirigen el flujo.
+
+### Añadido
+
+- **Interfaz del puerto de conexión.** Con la mano vacía, clic derecho en una tubería que toca un inventario abre una pantalla con dos columnas: Extracción (izquierda) e Inserción (derecha). Cada una tiene botones `Extraer`/`Insertar` (Sí/No), `Lista blanca`/`Lista negra`, `Metadatos` (No/Sí) y 9 casillas de filtro.
+- **Filtros de puerto por cara y sentido.** El filtro de extracción decide qué puede salir del inventario y el de inserción qué puede entrar. Lista vacía = sin filtro. Con metadatos desactivados se compara solo el tipo de objeto; con metadatos activados se exige también el mismo NBT. Se guardan en el bloque (`PortFilters`) y sobreviven a reinicios; si se rompe la tubería, las entradas de los filtros caen al suelo.
+- **Comandos de filtro de puerto:** `/linepipes port <pos> <cara> extract|insert` con `add <objeto>`, `clear`, `list`, `whitelist`, `blacklist` y `meta on|off`.
+- **Flechas que dirigen el flujo.** Cada brazo es entrada (`in`, la flecha apunta a la unión) o salida (`out`, apunta hacia fuera). Un objeto solo pasa de un tubo a otro si las flechas de la unión continúan el mismo sentido; las otras parejas bloquean el paso.
+- **Llave de tubería** (`linepipes:pipe_wrench`): clic derecho en un brazo gira su flecha y con ella el sentido del flujo. También está `/linepipes arrow`.
+- **Marcador de puerto** (`linepipes:port_marker`) como atajo sobre un inventario: sin marca → Entrada → Salida → sin marca. Entrada fuerza solo extraer y Salida solo insertar. También está `/linepipes mark`.
+- **Recetas de crafteo** para la tubería, el marcador y la llave, con pestaña propia `LinePipes` en creativo y soporte de JEI.
+- **Aspecto de cobre mate:** texturas con tuercas, modelos de brazo con flecha hacia fuera y hacia dentro, icono de la llave y del marcador.
+
+### Cambiado
+
+- **Ritmo de la red:** 1 objeto por ciclo, un ciclo cada medio segundo (10 ticks); 2 objetos por segundo por red.
+- **Las flechas ya no son decorativas:** una unión mal alineada corta el flujo por ahí.
+- **Tubería nueva:** nace con las seis flechas en `out`, así que no mueve nada hasta alinear el camino (por ejemplo, en una línea oeste→este, brazos oeste en `in` y brazos este en `out`).
+- **Modos de cara:** `Extraer` e `Insertar` de la interfaz equivalen al modo de la cara (`auto` ambos, `pull` solo extraer, `push` solo insertar, `off` ninguno). Cambiar `Extraer` o `Insertar` desde la pantalla quita la marca antigua del marcador de puerto en ese inventario.
+- **`auto` ya no nivela entre dos cofres:** el sentido lo marcan las flechas; un puerto con flecha `in` es fuente y con flecha `out` es destino.
+- `/linepipes info` muestra por puerto la flecha y su papel (fuente, destino o bloqueada) y los filtros de extracción e inserción.
+
+## [0.1.0] - 2026-12-12
+
+Primera versión jugable del prototipo.
+
+### Añadido
+
+- **Tubería de línea** (`linepipes:line_pipe`): los tubos conectados forman una red y reparten objetos entre inventarios.
+- **Modos de cara** `auto`, `pull`, `push` y `off`, configurables por comando.
+- **Reparto con criterios:** prioridad, demanda (llenar una estación antes de pasar a la siguiente), espacio libre, orden de línea y distancia. Si ninguna estación acepta el objeto, la fuente no lo suelta.
+- **Filtros por cara** por objeto, etiqueta (`#etiqueta`) o mod (`@mod`), con reglas de permitir o negar.
+- **Comandos:** `/linepipes info`, `run`, `mode`, `priority`, `order`, `filter` y `recipes`.
+- **Persistencia** de la configuración de cada cara en el bloque de la tubería.

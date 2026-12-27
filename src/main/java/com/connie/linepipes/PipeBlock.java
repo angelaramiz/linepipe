@@ -1,0 +1,314 @@
+package com.connie.linepipes;
+
+import java.util.Map;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.network.NetworkHooks;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Pipe block. Each face connects to another pipe or physically reaches an
+ * inventory. An inventory only takes part in the network through a connection
+ * port item installed on that face ({@link PortItem}).
+ */
+public class PipeBlock extends BaseEntityBlock {
+    public static final Map<Direction, BooleanProperty> CONNECTIONS = Map.of(
+        Direction.NORTH, BlockStateProperties.NORTH,
+        Direction.SOUTH, BlockStateProperties.SOUTH,
+        Direction.WEST, BlockStateProperties.WEST,
+        Direction.EAST, BlockStateProperties.EAST,
+        Direction.UP, BlockStateProperties.UP,
+        Direction.DOWN, BlockStateProperties.DOWN
+    );
+
+    /** Arrow drawn on each arm; it fixes whether the junction lets items in or out. */
+    public static final Map<Direction, EnumProperty<FlowArrow>> ARROWS = Map.of(
+        Direction.NORTH, EnumProperty.create("north_arrow", FlowArrow.class),
+        Direction.SOUTH, EnumProperty.create("south_arrow", FlowArrow.class),
+        Direction.WEST, EnumProperty.create("west_arrow", FlowArrow.class),
+        Direction.EAST, EnumProperty.create("east_arrow", FlowArrow.class),
+        Direction.UP, EnumProperty.create("up_arrow", FlowArrow.class),
+        Direction.DOWN, EnumProperty.create("down_arrow", FlowArrow.class)
+    );
+
+    private static final VoxelShape CORE = Block.box(5, 5, 5, 11, 11, 11);
+    private static final VoxelShape ARM_NORTH = Block.box(5, 5, 0, 11, 11, 5);
+    private static final VoxelShape ARM_SOUTH = Block.box(5, 5, 11, 11, 11, 16);
+    private static final VoxelShape ARM_WEST = Block.box(0, 5, 5, 5, 11, 11);
+    private static final VoxelShape ARM_EAST = Block.box(11, 5, 5, 16, 11, 11);
+    private static final VoxelShape ARM_DOWN = Block.box(5, 0, 5, 11, 5, 11);
+    private static final VoxelShape ARM_UP = Block.box(5, 11, 5, 11, 16, 11);
+
+    public PipeBlock(Properties properties) {
+        super(properties);
+        BlockState state = this.stateDefinition.any();
+        for (BooleanProperty property : CONNECTIONS.values()) {
+            state = state.setValue(property, Boolean.FALSE);
+        }
+        for (EnumProperty<FlowArrow> property : ARROWS.values()) {
+            state = state.setValue(property, FlowArrow.OUT);
+        }
+        this.registerDefaultState(state);
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        CONNECTIONS.values().forEach(builder::add);
+        ARROWS.values().forEach(builder::add);
+    }
+
+    @Override
+    public RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
+    }
+
+    @Override
+    public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        VoxelShape shape = CORE;
+        if (state.getValue(BlockStateProperties.NORTH)) {
+            shape = Shapes.or(shape, ARM_NORTH);
+        }
+        if (state.getValue(BlockStateProperties.SOUTH)) {
+            shape = Shapes.or(shape, ARM_SOUTH);
+        }
+        if (state.getValue(BlockStateProperties.WEST)) {
+            shape = Shapes.or(shape, ARM_WEST);
+        }
+        if (state.getValue(BlockStateProperties.EAST)) {
+            shape = Shapes.or(shape, ARM_EAST);
+        }
+        if (state.getValue(BlockStateProperties.DOWN)) {
+            shape = Shapes.or(shape, ARM_DOWN);
+        }
+        if (state.getValue(BlockStateProperties.UP)) {
+            shape = Shapes.or(shape, ARM_UP);
+        }
+        return shape;
+    }
+
+    @Nullable
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return new PipeBlockEntity(pos, state);
+    }
+
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
+                                                                 BlockEntityType<T> type) {
+        if (level.isClientSide) {
+            return null;
+        }
+        return (tickLevel, pos, tickState, entity) -> {
+            if (entity instanceof PipeBlockEntity pipe) {
+                PipeBlockEntity.serverTick(tickLevel, pos, tickState, pipe);
+            }
+        };
+    }
+
+    @Override
+    public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
+        super.onPlace(state, level, pos, oldState, movedByPiston);
+        if (!level.isClientSide) {
+            level.setBlock(pos, computeConnections(level, pos, state), Block.UPDATE_ALL);
+        }
+    }
+
+    @Override
+    public void neighborChanged(BlockState state, Level level, BlockPos pos, Block block,
+                                BlockPos fromPos, boolean isMoving) {
+        super.neighborChanged(state, level, pos, block, fromPos, isMoving);
+        if (level.isClientSide) {
+            return;
+        }
+        BlockState updated = computeConnections(level, pos, state);
+        if (updated != state) {
+            level.setBlock(pos, updated, Block.UPDATE_ALL);
+        }
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbour = pos.relative(direction);
+            BlockState neighbourState = level.getBlockState(neighbour);
+            if (neighbourState.getBlock() instanceof PipeBlock) {
+                BlockState fixed = computeConnections(level, neighbour, neighbourState);
+                if (fixed != neighbourState) {
+                    level.setBlock(neighbour, fixed, Block.UPDATE_ALL);
+                }
+            }
+        }
+    }
+
+    /** Connects to pipes and to any inventory that offers an item handler. */
+    public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbour = pos.relative(direction);
+            boolean connect = level.getBlockState(neighbour).getBlock() instanceof PipeBlock;
+            if (!connect && level.getBlockEntity(neighbour) != null) {
+                connect = level.getBlockEntity(neighbour)
+                    .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
+                    .isPresent();
+            }
+            state = state.setValue(CONNECTIONS.get(direction), connect);
+        }
+        return state;
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            pipe.dropFilters(level, pos);
+            for (Direction direction : Direction.values()) {
+                if (pipe.hasPort(direction)) {
+                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                        pos.getZ() + 0.5, new ItemStack(LinePipes.PORT.get()));
+                }
+            }
+        }
+        super.onRemove(state, level, pos, newState, isMoving);
+    }
+
+    @Override
+    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                 InteractionHand hand, BlockHitResult hit) {
+        ItemStack held = player.getItemInHand(hand);
+        if (!held.isEmpty()) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            return InteractionResult.PASS;
+        }
+        Direction port = installedPortFor(pipe, hit.getDirection(), hit.getLocation());
+        if (player.isShiftKeyDown()) {
+            if (port == null) {
+                player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
+                return InteractionResult.CONSUME;
+            }
+            pipe.setPort(port, false);
+            pipe.dropFaceFilters(level, pos, port);
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                new ItemStack(LinePipes.PORT.get()));
+            level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.7F, 1.0F);
+            player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
+                Component.translatable("linepipes.face." + port.getName())), true);
+            return InteractionResult.CONSUME;
+        }
+        if (port == null) {
+            player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
+            return InteractionResult.CONSUME;
+        }
+        if (!hasInventoryAt(level, pos, port)) {
+            player.displayClientMessage(Component.translatable("linepipes.message.port_no_inventory",
+                Component.translatable("linepipes.face." + port.getName())), true);
+            return InteractionResult.CONSUME;
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            openPortScreen(serverPlayer, pos, port);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    /** Opens the configuration screen of one installed connection port. */
+    public static void openPortScreen(ServerPlayer player, BlockPos pos, Direction port) {
+        NetworkHooks.openScreen(player,
+            new SimpleMenuProvider((id, inventory, p) -> new PortMenu(id, inventory, pos, port),
+                Component.translatable("container.linepipes.port")),
+            buffer -> {
+                buffer.writeBlockPos(pos);
+                buffer.writeEnum(port);
+            });
+    }
+
+    /**
+     * The inventory face a new port would attach to. The clicked face wins when
+     * it touches an inventory; otherwise the nearest inventory face to the
+     * point clicked, so a chest hiding its own face can still get a port.
+     */
+    @Nullable
+    public static Direction inventoryFaceFor(Level level, BlockPos pos, Direction face, Vec3 hit) {
+        if (hasInventoryAt(level, pos, face)) {
+            return face;
+        }
+        Direction best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Direction direction : Direction.values()) {
+            if (!hasInventoryAt(level, pos, direction)) {
+                continue;
+            }
+            double distance = hit.distanceToSqr(faceCenter(pos, direction));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = direction;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The installed port a click refers to: the clicked face when it has a
+     * port, otherwise the installed port nearest to the point clicked.
+     */
+    @Nullable
+    public static Direction installedPortFor(PipeBlockEntity pipe, Direction face, Vec3 hit) {
+        if (pipe.hasPort(face)) {
+            return face;
+        }
+        Direction best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (Direction direction : Direction.values()) {
+            if (!pipe.hasPort(direction)) {
+                continue;
+            }
+            double distance = hit.distanceToSqr(faceCenter(pipe.getBlockPos(), direction));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = direction;
+            }
+        }
+        return best;
+    }
+
+    /** True when the block on the other side of this face offers an item handler. */
+    public static boolean hasInventoryAt(Level level, BlockPos pos, Direction direction) {
+        BlockEntity neighbour = level.getBlockEntity(pos.relative(direction));
+        return neighbour != null && neighbour
+            .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
+            .isPresent();
+    }
+
+    private static Vec3 faceCenter(BlockPos pos, Direction direction) {
+        return Vec3.atCenterOf(pos).add(
+            direction.getStepX() * 0.5, direction.getStepY() * 0.5, direction.getStepZ() * 0.5);
+    }
+}

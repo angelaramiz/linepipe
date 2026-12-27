@@ -1,0 +1,63 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.103'
+}
+
+def modVersion = providers.gradleProperty('mod_version').get()
+if (!(modVersion ==~ /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/)) {
+    throw new GradleException("mod_version no es una version SemVer valida: ${modVersion}")
+}
+version = modVersion
+group = 'com.connie'
+base {
+    archivesName = 'linepipes'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+    withSourcesJar()
+}
+
+legacyForge {
+    version = '1.20.1-47.4.10'
+
+    runs {
+        client {
+            client()
+        }
+        server {
+            server()
+        }
+    }
+
+    mods {
+        linepipes {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+processResources {
+    def props = [version: project.version]
+    inputs.properties props
+    filesMatching('META-INF/mods.toml') {
+        expand props
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    finalizedBy 'reobfJar'
+    manifest {
+        attributes([
+            'Specification-Title'     : 'linepipes',
+            'Specification-Vendor'    : 'connie',
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : project.name,
+            'Implementation-Version'  : project.jar.archiveVersion,
+            'Implementation-Vendor'   : 'connie'
+        ])
+    }
+}

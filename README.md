@@ -1,0 +1,138 @@
+# LinePipes
+
+Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
+Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
+Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
+
+Versión actual: **0.3.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+
+## Uso rápido
+
+1. Forge 1.20.1 en el launcher, jar dentro de `mods`.
+2. Coloca `Tubería de línea` pegada a la fuente y a las estaciones.
+3. **Flechas = sentido del flujo.** Cada brazo lleva una flecha: `in` apunta hacia la unión (el objeto entra por ese brazo) y `out` apunta hacia fuera (el objeto sale por ese brazo). Un objeto solo pasa de un tubo a otro si las dos flechas de la unión continúan el mismo sentido. Toda tubería nace con las seis flechas en `out`, así que no mueve nada hasta alinear el camino. Con la `Llave de tubería` (`linepipes:pipe_wrench`, pestaña LinePipes en creativo) haz clic derecho en un brazo para girar su flecha: `out` → `in` → `out`.
+   - Línea recta de oeste a este: brazos **oeste en `in`** y brazos **este en `out`** en todos los tubos. El brazo oeste del primer tubo (junto a la fuente) saca de la fuente y el último brazo que toca la estación mete en ella.
+   - Para invertir el sentido, gira las flechas al oeste (`out` en el brazo oeste, `in` en el este).
+4. **Puerto de conexión (`linepipes:port`, item aparte de la tubería).** Sin un puerto instalado en esa cara, el tubo no intercambia nada con el inventario. Con el Puerto de conexión en la mano, haz clic derecho en una tubería que toque un cofre, barril o máquina:
+   - Se instala en la cara que toca el inventario (si esa cara está oculta, en la cara con inventario más cercana al punto pulsado), gasta 1 puerto en supervivencia, suena y abre la pantalla del puerto.
+   - **Quitar el puerto:** agachado y clic derecho con la mano vacía sobre la tubería con puerto. Devuelve 1 puerto al suelo y caen los objetos de sus filtros.
+   - **Romper la tubería:** caen sus puertos instalados y los objetos de todos sus filtros.
+   - **Abrir la interfaz:** con la **mano vacía**, clic derecho en una tubería con puerto instalado (se abre el puerto más cercano al punto pulsado, o el de la cara pulsada si tiene puerto). Si el tubo no tiene ningún puerto, avisa de que hay que instalar uno.
+   - **Extracción** (izquierda): objetos que salen del inventario. **Inserción** (derecha): objetos que entran en él.
+   - `Extraer: Sí/No` e `Insertar: Sí/No`: permiten o cortan ese sentido en el puerto. Si está en No, el puerto no saca o no mete aunque la flecha apunte hacia allí.
+   - `Lista blanca` / `Lista negra`: con lista blanca solo pasan los objetos de la lista; con lista negra se bloquean los de la lista. Lista vacía = sin filtro (pasa todo).
+   - `Metadatos: No/Sí`: en No el filtro compara solo el tipo de objeto (cualquier variante vale); en Sí exige también los mismos datos del objeto (nombre, encantamientos, daño, NBT).
+   - 9 casillas de filtro por lado: arrastra un objeto a una casilla para añadirlo; clic en la casilla lo devuelve. El filtro de extracción decide qué puede salir de ese inventario; el de inserción, qué puede entrar en él.
+   - Si cambias `Extraer` o `Insertar` desde la pantalla, se quita cualquier marca antigua del marcador de puerto en ese inventario: la interfaz manda.
+5. **Marcador de puerto (atajo opcional).** El `Marcador de puerto` (`linepipes:port_marker`, pestaña LinePipes) sigue funcionando: clic derecho en un cofre, barril o máquina cicla sin marca → Entrada → Salida → sin marca. Entrada deja el puerto solo en modo extraer y Salida solo en modo insertar; la flecha sigue decidiendo si el objeto entra o sale físicamente. Solo afecta a caras que además tengan un puerto instalado.
+6. El ritmo de fábrica es **1 objeto por ciclo, un ciclo cada medio segundo** (2 objetos por segundo por red).
+7. Afina con comandos:
+
+```
+/linepipes arrow 1 100 0 west in
+/linepipes port 1 100 0 west install
+/linepipes port 2 100 0 south install
+/linepipes port 1 100 0 west extract blacklist
+/linepipes port 1 100 0 west extract meta on
+/linepipes port 1 100 0 west extract add minecraft:copper_ingot
+/linepipes port 2 100 0 south insert whitelist
+/linepipes port 2 100 0 south insert add minecraft:iron_ingot
+/linepipes port 2 100 0 south remove
+/linepipes info 1 100 0
+/linepipes run 1 100 0
+```
+
+Siguen existiendo `/linepipes mode`, `/linepipes priority`, `/linepipes order`, `/linepipes filter` (reglas por etiqueta o mod), `/linepipes mark` y `/linepipes recipes`. Los comandos de filtro `port ... extract|insert` exigen que la cara tenga un puerto instalado.
+
+## Aspecto
+
+La tubería es de cobre mate: placas con juntas, tuercas en las esquinas y una flecha en cada brazo. La unión central es una caja de cobre con casquillo y el extremo del brazo lleva una brida redonda. Las flechas nacen apuntando hacia fuera y se giran a mano con la llave de tubería para dirigir el flujo. El puerto de conexión es una brida de cobre con cuatro tornillos y boca oscura; el puerto instalado todavía no se dibuja sobre el tubo.
+
+## Recetas para creativo y JEI
+
+- **Tubería de línea (x2):** 4 lingotes de cobre alrededor de una tolva.
+- **Puerto de conexión (x4):** 4 lingotes de cobre alrededor de 1 vidrio.
+- **Marcador de puerto:** 3 lingotes de cobre y 1 redstone.
+- **Llave de tubería:** 3 lingotes de cobre en diagonal y 1 palo.
+- Los cuatro items están en la pestaña **LinePipes** de creativo; además la tubería aparece en **Bloque de redstone** y el puerto, el marcador y la llave en **Herramientas y utilidades**.
+- JEI muestra las cuatro recetas y los items automáticamente.
+
+## Qué hace el despacho
+
+Para que un objeto salga de la fuente y llegue a una estación:
+
+1. La cara de la fuente debe tener un puerto instalado, la flecha del brazo debe apuntar hacia dentro (`in`), el puerto debe permitir extraer y el filtro de extracción debe dejar pasar el objeto.
+2. Debe existir un camino de tubos con las flechas alineadas en el mismo sentido desde el tubo de la fuente hasta el tubo de la estación.
+3. La cara de la estación debe tener un puerto instalado, la flecha del brazo debe apuntar hacia fuera (`out`), el puerto debe permitir insertar y tanto el filtro de inserción como las reglas antiguas de la cara deben aceptar el objeto.
+4. Entre las estaciones que cumplen lo anterior, el orden de decisión es: prioridad de la cara, si la estación ya tiene ese objeto, estación más vacía, orden de línea y distancia en tubos.
+
+Si ninguna estación acepta, el objeto no sale de la fuente. Nada al piso, nada perdido.
+
+## Compilar
+
+```powershell
+$p = "C:\Users\angel\Documents\Proyectos OpenBot\01_Activos\Mod Pipes"
+$env:JAVA_HOME = "$p\tools\jdk-17.0.21.1+2"
+$env:Path = "$env:JAVA_HOME\bin;$p\tools\gradle-8.14.3\bin;$env:Path"
+cd "$p\prototipo-linepipes"
+gradle build --no-daemon --console=plain
+```
+
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.3.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+
+## Probar
+
+```powershell
+cd "$p\prototipo-linepipes"
+python tools\check_models.py
+python tools\test_linepipes.py
+python tools\test_arrows.py
+python tools\test_port_marks.py
+python tools\test_wrench.py
+python tools\test_port_filters.py
+python tools\test_port_item.py
+```
+
+`check_models.py` no necesita servidor: revisa modelos, flechas, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga.
+
+## Versión e historial
+
+- La versión oficial está en un solo sitio: `mod_version` en `gradle.properties`, con formato SemVer (`MAYOR.MENOR.PARCHE`, por ejemplo `0.3.0`). `build.gradle` comprueba el formato y la pasa al nombre del jar, al manifiesto y a `mods.toml`.
+- Los cambios de cada versión se anotan en `CHANGELOG.md`, de la más reciente a la más antigua. Lo que aún no tiene número se apunta en su sección `[Sin publicar]`.
+
+Para sacar una versión nueva:
+
+1. Anota los cambios en `CHANGELOG.md` bajo `[Sin publicar]`.
+2. Cambia `mod_version` en `gradle.properties`.
+3. En `CHANGELOG.md`, sustituye `[Sin publicar]` por `[nueva versión] - AAAA-MM-DD` y deja arriba una sección `[Sin publicar]` vacía.
+4. Compila con `gradle build` y prueba el jar nuevo.
+5. Guarda el jar anterior en `..\salidas\versiones\`, deja el nuevo en `..\salidas\` y cópialo a los `mods` de las instancias de prueba. Quita el jar viejo de cada carpeta `mods` para que no queden dos versiones cargadas a la vez.
+
+Qué número subir (mientras el mod está en `0.x`):
+
+| Cambio | Número | Ejemplo |
+|---|---|---|
+| Función nueva o cambio de comportamiento | MENOR | `0.2.0` → `0.3.0` |
+| Corrección que no cambia cómo se usa el mod | PARCHE | `0.3.0` → `0.3.1` |
+| Cambio grande que rompe compatibilidad (versión estable) | MAYOR | `1.0.0` |
+
+## Regenerar texturas y modelos
+
+```powershell
+node tools\gen-textures.mjs
+python tools\gen_pipe_wrench.py
+python tools\gen_port.py
+python tools\gen_assets.py
+python tools\gen_port_marker.py
+```
+
+`gen-textures.mjs` dibuja las texturas de 16x16 (`pipe_core`, `pipe_arm` con la flecha y `pipe_cap`), `gen_pipe_wrench.py` el icono de la llave y `gen_port.py` el del puerto. `gen_assets.py` genera los modelos de cada brazo en sus dos sentidos (normal e `_in`), el blockstate con las propiedades `<cara>_arrow`, la loot table y el modelo del item de la tubería.
+
+## Documentación
+
+- [docs/LINE PIPES - DISENO.md](docs/LINE%20PIPES%20-%20DISENO.md): cómo funciona el despacho, las flechas, el puerto, los filtros y los comandos.
+- [docs/LINE PIPES - PRUEBA.md](docs/LINE%20PIPES%20-%20PRUEBA.md): pruebas hechas en el servidor y lo que falta por comprobar en cliente.
+- [docs/COMPILAR.md](docs/COMPILAR.md): compilar y probar el proyecto.
+- [docs/CONTEXTO.md](docs/CONTEXTO.md): de dónde viene LinePipes y por qué existe.
+- [docs/REFERENCIAS.md](docs/REFERENCIAS.md): Classic Pipes, Pretty Pipes y BuildCraft como referencia.
+- [CHANGELOG.md](CHANGELOG.md): historial de versiones.

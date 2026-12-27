@@ -1,0 +1,75 @@
+# Compilar y probar LinePipes
+
+Proyecto Gradle con Forge 1.20.1 (47.4.10), Java 17 y el plugin `net.neoforged.moddev.legacyforge` 2.0.103.
+
+## Compilar
+
+En el espacio de trabajo local de desarrollo:
+
+```powershell
+$p = "C:\Users\angel\Documents\Proyectos OpenBot\01_Activos\Mod Pipes"
+$env:JAVA_HOME = "$p\tools\jdk-17.0.21.1+2"
+$env:Path = "$env:JAVA_HOME\bin;$p\tools\gradle-8.14.3\bin;$env:Path"
+cd "$p\prototipo-linepipes"
+gradle build --no-daemon --console=plain
+```
+
+En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
+
+```powershell
+gradle build --no-daemon --console=plain
+```
+
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.3.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+
+Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
+
+## Probar sin servidor
+
+```powershell
+python tools\check_models.py
+```
+
+No necesita servidor ni Java: valida blockstate, modelos, direccion de las flechas, texturas de items, recetas e idiomas (incluye el puerto `linepipes:port`).
+
+## Probar con el servidor de prueba
+
+Las pruebas de integracion usan RCON en `127.0.0.1:25575` (password `prueba123` en el servidor local de pruebas, mundo plano en `-2..8 / 99..101`). Hay que tener el servidor Forge 1.20.1 encendido con el jar nuevo en `mods` y RCON habilitado en `server.properties`:
+
+```properties
+enable-rcon=true
+rcon.port=25575
+rcon.password=prueba123
+```
+
+Desde `prototipo-linepipes`:
+
+```powershell
+python tools\test_linepipes.py
+python tools\test_arrows.py
+python tools\test_port_marks.py
+python tools\test_wrench.py
+python tools\test_port_filters.py
+python tools\test_port_item.py
+```
+
+- `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
+- `test_arrows.py` (6): flechas que dirigen el flujo y uniones que bloquean.
+- `test_port_marks.py`: marcador de puerto Entrada/Salida, alias, item, ritmo y persistencia.
+- `test_wrench.py` (5): flechas por comando, blockstate, item/receta de la llave y giro de flechas.
+- `test_port_filters.py` (10): filtros de extraccion e insercion, listas blanca/negra, metadatos y NBT `PortFilters`.
+- `test_port_item.py` (7): item `linepipes:port`, sin puerto no hay flujo, `port ... install/remove`, filtros que exigen puerto y NBT `Ports`.
+
+Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.
+
+## Regenerar texturas y modelos
+
+```powershell
+node tools\gen-textures.mjs
+python tools\gen_pipe_wrench.py
+python tools\gen_port.py
+python tools\gen_assets.py
+python tools\gen_port_marker.py
+```
+
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_assets.py` escribe los modelos de cada brazo (normal e `_in`), el blockstate con `<cara>_arrow`, la loot table y el modelo del item de la tuberia; `gen_port_marker.py` dibuja `item/port_marker.png`.

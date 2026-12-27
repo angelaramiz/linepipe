@@ -1,0 +1,178 @@
+# Prueba de carga y despacho: LinePipes
+
+La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
+
+Fecha: 12 de diciembre de 2026.
+
+## Entorno
+
+- Servidor Forge 1.20.1 (47.4.10), Java 17.0.21.1, 2 GB de RAM.
+- Mod: `linepipes-0.1.0.jar`, sin otros mods de tuberías cargados.
+- Pruebas por RCON sobre un mundo plano de prueba, área `-2..8 / 99..101`.
+- Script: `prototipo-linepipes/tools/test_linepipes.py`.
+
+## Montaje
+
+```
+[cofre fuente 0,100,0] -- [tubo 1] -- [tubo 2] -- [tubo 3]
+                                        |             |
+                             [cofre A 2,100,1]  [cofre B 3,100,1]
+```
+
+La cara oeste del tubo 1 es `pull`. Las caras sur de los tubos 2 y 3 son `push`.
+
+## Resultado
+
+| # | Prueba | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Secuencia de estaciones | 64 hierro se llenan en A y B queda vacía | pasa |
+| 2 | Filtro de item en A | 32 cobre en A, 32 hierro en B | pasa |
+| 3 | Estaciones llenas | la fuente queda intacta, 0 movidos | pasa |
+| 4 | Prioridad 5 en B | B recibe los 32 hierro, A nada | pasa |
+| 5 | Filtro por etiqueta `#forge:ingots` | A acepta 16 hierro | pasa |
+| 6 | Overflow: A llena de piedra | B recibe los 48 hierro | pasa |
+| 7 | `/linepipes info` | lista 3 tubos y 3 puertos con modo, prioridad, orden y llenado | pasa |
+
+Salida real de la prueba 7:
+
+```
+Red de 3 tubos, controlador en 1, 100, 0
+Puertos: 3
+  0, 100, 0 cara west modo pull prio 0 orden 4 dist 0 lleno 4% reglas 0
+  2, 100, 1 cara south modo push prio 0 orden 3 dist 1 lleno 100% reglas 0
+  3, 100, 1 cara south modo push prio 0 orden 3 dist 2 lleno 3% reglas 0
+```
+
+## Qué quedó comprobado
+
+- El grafo de red detecta los tubos conectados y los puertos de inventario.
+- El reparto respeta prioridad, demanda (llenar una estación antes de pasar a la siguiente),
+  orden y distancia.
+- Los filtros por item y por etiqueta funcionan y una cara con permitir se vuelve lista blanca.
+- No se pierden items: sin destino válido, la fuente no se vacía.
+- La configuración persiste en la tubería (probado al recargar el mundo entre pruebas).
+
+## Sin comprobar
+
+- Aspecto visual en cliente: no hay perfil 1.20.1 con sesión de Minecraft aquí.
+- Compatibilidad con máquinas de otros mods (solo se probó con cofres).
+- Rendimiento en redes grandes (la prueba usa 3 tubos y 3 puertos).
+
+## Marcador de puerto (27 de diciembre de 2026)
+
+`tools/test_port_marks.py`, mismo servidor Forge 1.20.1. Montaje: barriles en fuente `0,100,0`, estación A `2,100,1` y estación B `3,100,1`, con tubos en `1,100,0`, `2,100,0` y `3,100,0`.
+
+| # | Prueba | Esperado | Resultado |
+|---|---|---|---|
+| 1 | Fuente INPUT + estaciones OUTPUT | 64 hierro en A, B vacía, fuente 0 | pasa |
+| 2 | A OUTPUT + fuente auto | A recibe los 64, B nada | pasa |
+| 3 | A OUTPUT con 20, fuente auto con 10, B vacía | A 30, B 0, fuente 0 y estable | pasa |
+| 4 | A INPUT con 30, colector OUTPUT vacío | A 0, colector 30, B 0 y estable | pasa |
+| 5 | Quitar marca (`clear`) | vuelve el reparto auto (21 / 22 / 21) | pasa |
+| 6 | Alias `entrada`/`salida`, marca inválida y tubo como posición | acepta alias y rechaza con mensaje claro | pasa |
+| 7 | Item `linepipes:port_marker` | existe y se invoca con `/summon` | pasa |
+| 8 | Ritmo: 1 item por ciclo y 1 ciclo cada medio segundo | un `run` mueve 1; 3 items salen solos en ~2,5 s | pasa |
+| 9 | Persistencia tras reiniciar el servidor | `/linepipes info` muestra `marca input` | pasa |
+
+Las 8 pruebas anteriores de `test_linepipes.py` siguen pasando sin marcas y con el ritmo nuevo (1 item por ciclo; auto reparte 21 / 21 / 22). El ritmo se probó en `test_port_marks.py`: tras llenar 3 items y forzar un ciclo, hay 1 en destino a los 0,2 s y los 3 a los 2,8 s sin forzar nada.
+
+**Sin comprobar:** el clic derecho del jugador con el marcador en el cliente (no hay sesión de Minecraft en el servidor de prueba). El registro del item, el comando, la lógica de red y el guardado sí están probados.
+
+## Recetas y catalogo (27 de diciembre de 2026)
+
+- `linepipes recipes` en el servidor: `linepipes:line_pipe` cargada y `linepipes:port_marker` cargada.
+- `test_linepipes.py`: 8 de 8 tras el cambio.
+- Creativo: la pestaña LinePipes añade los dos items; además la tubería va a Bloque de redstone y el marcador a Herramientas y utilidades.
+- JEI: al ser recetas de crafteo normales, JEI las lista automáticamente con su receta y en la lista de ingredientes.
+- Textura del marcador: `item/port_marker.png` (16x16) incluida en el jar.
+
+**Sin comprobar:** la pantalla de JEI y las pestañas de creativo dentro del cliente. Requiere reiniciar el juego para cargar el jar nuevo.
+
+## Texturas de cobre mate con flechas (27 de diciembre de 2026)
+
+- `tools/gen-textures.mjs` genera `pipe_core.png` (caja de unión con casquillo), `pipe_arm.png` (placas con tuercas y flecha) y `pipe_cap.png` (brida del extremo), todas de 16x16.
+- `tools/gen_assets.py` genera los modelos con UV completa por cara y el giro de la flecha por cara. Comprobado con las tablas de `FaceInfo` de 1.20.1: en los 24 lados con flecha de los 6 brazos, la flecha apunta hacia fuera en la dirección del brazo (norte, sur, este, oeste, arriba, abajo).
+- El jar se compiló (`BUILD SUCCESSFUL`) con las tres texturas y los modelos nuevos; `linepipes recipes` sigue dando las dos recetas cargadas.
+- `test_linepipes.py`: 8 de 8. `test_port_marks.py`: todas en OK, incluido el ritmo y la persistencia.
+
+**Sin comprobar:** cómo se ven las texturas y las flechas dentro del cliente y en JEI. Requiere cerrar Minecraft por completo y volver a abrirlo para cargar el jar nuevo. La vista previa adjunta es un montaje isométrico aproximado hecho con las texturas y los modelos reales, sin la iluminación del juego.
+
+## Flechas manuales con llave (27 de diciembre de 2026)
+
+- **Llave de tubería** `linepipes:pipe_wrench`: icono 16x16 de cobre (`pipe_wrench.png`), receta de 3 lingotes de cobre en diagonal y 1 palo, en la pestaña LinePipes y en Herramientas y utilidades.
+- **Flechas por brazo:** cada brazo tiene dos modelos (`line_pipe_arm_<cara>.json` hacia fuera y `line_pipe_arm_<cara>_in.json` hacia dentro). El bloque guarda la propiedad `<cara>_arrow` (`out` por defecto, o `in`) y el blockstate elige el modelo.
+- `check_models.py` (sin servidor): 244 comprobaciones OK. Comprueba que las 24 caras con flecha apuntan hacia fuera en los modelos normales y hacia dentro en los `_in`, que el blockstate cubre los 13 estados (núcleo y 6 brazos × 2 sentidos), texturas, recetas e idiomas.
+- `test_wrench.py` en servidor: 5 de 5.
+  - Tubería nueva: las 6 flechas nacen en `out`.
+  - `/linepipes arrow` con `in`, `dentro`, `toggle`, `girar`: cambia solo el brazo pedido y rechaza dirección inválida o posición sin tubería.
+  - Las 6 propiedades `<cara>_arrow` aceptan `in` y `out`.
+  - `linepipes:pipe_wrench` registrado (item invocado y leído con `/data get`) y su receta cargada: `linepipes recipes` da las 3 recetas.
+  - Transporte con flechas en `in`: entonces las flechas solo cambiaban el dibujo y el reparto seguía igual (4 en A, fuente vacía). Desde el cambio siguiente las flechas dirigen el flujo; ver la sección nueva.
+- Persistencia: tras apagar y volver a encender el servidor, `execute if block 1 100 0 linepipes:line_pipe[west_arrow=in,east_arrow=in,up_arrow=in,down_arrow=out]` respondió `Test passed`.
+- `test_linepipes.py` 8 de 8 y `test_port_marks.py` todas en OK tras el cambio.
+
+**Sin comprobar en cliente:** el clic derecho real de la llave sobre un brazo, el giro visual de la flecha al instante y el aspecto de la llave en mano, inventario y JEI. El servidor y los modelos están comprobados; para verlo hay que cerrar Minecraft por completo y volver a abrirlo con el jar nuevo. La vista previa adjunta es un montaje isométrico aproximado con las texturas y los modelos reales.
+
+## Flechas que dirigen el flujo y puerto de conexión con interfaz (27 de diciembre de 2026)
+
+### Flechas funcionales
+
+- Cada brazo es entrada (`in`, la flecha apunta a la unión) o salida (`out`, apunta hacia fuera). Un objeto solo cruza entre dos tubos si la flecha del primero sale hacia el segundo y la del segundo entra desde el primero; las otras tres parejas bloquean la unión. En un brazo que toca inventario, `in` saca de él y `out` mete en él.
+- Una tubería nueva nace con las seis flechas en `out`: no tiene entradas y no mueve nada hasta alinear el camino. Para una línea oeste→este: brazos oeste en `in` y brazos este en `out`.
+- `tools/test_arrows.py`: 6 de 6.
+  - Tubería nueva toda en `out`: 8 objetos en la fuente y 0 movidos.
+  - Flechas al este sin tocar modos: los 8 objetos llegan a A.
+  - Unión P1-P2 con 4 parejas de flechas: solo pasa con P1 este `out` y P2 oeste `in`; `in`/`out`, `out`/`out` e `in`/`in` bloquean.
+  - Flechas al oeste: A (sur `in`) como fuente vacía sus 5 objetos en SRC y B no recibe.
+  - Girar el brazo sur de A a `in` lo saca de destinos: los 6 objetos de SRC siguen hasta B.
+  - Bifurcación con A como fuente (sur `in`, rumbo a B abierto): los 5 objetos van a B y SRC no recibe.
+- `tools/test_wrench.py`: 5 de 5 (estado de las flechas, comando `/linepipes arrow`, receta e item, y que girar las flechas basta para mover 3 objetos sin tocar modos). Se ajustaron las pruebas para no exigir un número exacto de movimientos forzados cuando el tick automático ya movió alguno.
+- `tools/test_linepipes.py`: 8 de 8. `tools/test_port_marks.py`: todas en OK. La marca antigua sigue mandando sobre el modo de la cara; si la marca y la flecha se contradicen (por ejemplo Salida con flecha `in`), el puerto queda bloqueado hasta girar la flecha o quitar la marca (probado en `test_port_marks.py`).
+
+### Puerto de conexión con interfaz y filtros
+
+- **Interfaz:** `PortMenu` + `PortScreen` (registrados en `linepipes:port`). Se abre con clic derecho a mano vacía en un tubo que toque inventario. Dos columnas: Extracción e Inserción. Cada una tiene botones `Extraer`/`Insertar`, `Lista blanca`/`Lista negra`, `Metadatos` y 9 casillas de filtro. El objeto de la casilla es la entrada del filtro; clic en la casilla lo devuelve.
+- **Filtros:** `PortFilter` por cara y lado (extracción e inserción), guardados en el NBT `PortFilters` del bloque del tubo. Lista vacía = sin filtro. Metadatos No compara solo el tipo de objeto; Sí exige el mismo NBT (nombre, encantamientos, daño...). Si se rompe el tubo, las entradas de los filtros caen al suelo.
+- **Comandos:** `/linepipes port <pos> <cara> extract|insert add <objeto>|clear|list|whitelist|blacklist|meta on|off`.
+- `tools/test_port_filters.py`: 10 de 10.
+  - Extracción lista blanca: sale el cobre (8) y el hierro (8) se queda. Extracción lista negra: se bloquea el cobre (5) y sale el hierro (5).
+  - Inserción lista blanca: a A solo entra el hierro (6); el cobre se queda. Inserción lista negra: el hierro no entra y el cobre sí (4).
+  - Metadatos No (por defecto): un filtro de hierro normal también saca hierro con NBT (4 + 4 a A).
+  - Metadatos Sí: el filtro de hierro normal solo saca el normal (4 a A) y el hierro con NBT se queda (4 en SRC); un filtro con NBT (`minecraft:iron_ingot{LinePipesTest:1b}`) solo saca esa variante (3 a A, 3 normales se quedan).
+  - Inserción con metadatos Sí: solo entra el hierro normal; la variante con NBT se queda en la fuente.
+  - Lista llena a las 9 entradas, repetidos rechazados y `clear` la deja en 0/9.
+  - NBT `PortFilters` escrito en el bloque con la lista, `Whitelist` y `MatchNbt`.
+- **Persistencia tras reiniciar el servidor:** `execute if block 1 100 0 linepipes:line_pipe[west_arrow=in,east_arrow=in,up_arrow=in,down_arrow=out]` respondió `Test passed`; el filtro de extracción siguió en lista negra, metadatos Sí y cobre; el de inserción en lista blanca, metadatos No y hierro; `linepipes info` mostró `filtroExtraer[negra 1 con meta] filtroMeter[blanca 1 sin meta]`.
+- `tools/check_models.py` (sin servidor): 253 comprobaciones OK. El jar 0.2.0 pesa 80266 bytes y contiene `PortFilter`, `PortMenu`, `PortScreen` y `ClientSetup`.
+- **Versionado:** la versión se define solo en `gradle.properties` (`mod_version=0.2.0`); el jar sale como `linepipes-0.2.0.jar`, el manifiesto lleva `Implementation-Version: 0.2.0` y `mods.toml` `version="0.2.0"`. El jar `0.1.0` anterior queda archivado en `salidas\versiones\` del espacio de trabajo local. El servidor de prueba cargó el 0.2.0 sobre el mundo existente (aviso de Forge `linepipes (version 0.1.0 -> 0.2.0)`), con las 3 recetas cargadas y las flechas y filtros guardados intactos.
+
+**Sin comprobar en cliente:** abrir la pantalla con clic derecho, pulsar sus botones, arrastrar objetos a las casillas de filtro y ver la sincronización en vivo. El lado servidor (menú registrado, datos, filtros, comandos, persistencia) está probado. Requiere cerrar Minecraft por completo y volver a abrirlo con el jar nuevo.
+
+## Puerto de conexión como item aparte (27 de diciembre de 2026, versión 0.3.0)
+
+En la 0.2.0 el puerto era implícito en cada cara del tubo que tocaba un inventario. En la 0.3.0 el puerto es un item propio, `linepipes:port` (Puerto de conexión), que se instala en la cara del tubo junto al inventario. Sin puerto instalado, esa cara no intercambia nada.
+
+- **Item y receta:** `linepipes:port` registrado, receta cargada (`linepipes recipes`: las 4 recetas cargadas) y textura `item/port.png` generada por `tools/gen_port.py`. En la pestaña LinePipes y en Herramientas y utilidades; JEI la muestra como receta normal.
+- **Uso en juego (lógica server-side):** `PortItem.useOn` instala el puerto en la cara con inventario (`PipeBlock.inventoryFaceFor`), gasta 1 unidad si no es creativo y abre la interfaz; si el puerto ya está, solo abre la pantalla. Con la mano vacía, clic derecho con agachado quita el puerto, devuelve el item y hace caer los objetos de sus filtros. `PipeBlock.use` solo abre la pantalla si hay un puerto instalado en esa cara o en otra del mismo tubo.
+- **Estado:** los puertos instalados se guardan como `Ports` (un byte por cara, orden down/up/north/south/west/east) en el NBT del bloque; los filtros siguen en `PortFilters`. Romper el tubo hace caer un puerto por cada cara que lo tuviera y los objetos de los filtros.
+- **Comandos:** `/linepipes port <pos> <cara> install` y `remove`. `install` rechaza caras sin inventario o con puerto repetido; los comandos `extract`/`insert` rechazan caras sin puerto instalado.
+- **Flujo:** `LineNetwork.collectPorts` ignora las caras sin puerto instalado; el resto de la lógica (flechas, modos, marcas, prioridad y filtros) no cambia.
+- `tools/check_models.py` (sin servidor): **264 comprobaciones OK** (modelo y textura del puerto, receta, claves de idioma nuevas y las de la interfaz).
+- `tools/test_port_item.py`: **7 de 7**.
+  - Item `linepipes:port` registrado y las 4 recetas cargadas.
+  - Sin puertos instalados: 8 objetos en la fuente y 0 movidos aunque las flechas y los modos estén bien; `info` muestra `Puertos: 0`.
+  - Instalar por comando en SRC, A y B: los 8 objetos salen hacia A; `info` muestra `Puertos: 3`.
+  - `install` rechaza una cara sin inventario; repetir `install` avisa; `extract add`/`list` sin puerto instalado responden con error claro; `Ports` escrito en NBT (`[0B, 0B, 0B, 0B, 1B, 0B]` en la cara oeste).
+  - Quitar el puerto de A lo saca de destinos (4 objetos derivados a B) y limpia su filtro; reinstalarlo reactiva A (4 objetos a A). Quitar el puerto de la fuente bloquea toda la salida; reinstalarlo la reabre.
+  - `Ports` persiste con los bytes esperados en cada tubo.
+- **Pruebas existentes adaptadas:** cada montaje instala los puertos en las caras que tocan los barriles/cofres antes de probar el flujo. `test_linepipes.py` 8/8, `test_arrows.py` 6/6, `test_wrench.py` 5/5, `test_port_marks.py` todas en OK y `test_port_filters.py` 10/10.
+- **Versión y jar:** `gradle.properties` pasó a `mod_version=0.3.0`; `linepipes-0.3.0.jar` pesa 86608 bytes (SHA-256 `87323712F8BBC225...`) y el jar `0.2.0` queda archivado en `salidas\versiones\` del espacio de trabajo local. El servidor cargó la 0.3.0 sobre el mundo existente (aviso de Forge `linepipes (version 0.2.0 -> 0.3.0)`).
+- **Persistencia tras reiniciar el servidor:** tras `save-all flush`, apagar y encender, `data get block` devolvió `Ports` con los bytes guardados en los tubos, `linepipes info` mantuvo los puertos y filtros (`filtroExtraer[negra 1 con meta]`, `filtroMeter[negra 1 sin meta]` en las caras guardadas), y las 4 recetas seguían cargadas. El mundo de prueba quedó con los tubos 1 y 2 colocados por la última prueba.
+
+**Sin comprobar en cliente (0.3.0):** el clic derecho real con el item Puerto sobre la tubería (instalar y abrir la pantalla), el clic derecho a mano vacía sobre un puerto instalado, el clic agachado para quitarlo, el arrastre de objetos a las casillas y el aspecto del icono nuevo en inventario/JEI. El registro, la lógica de instalación/quitado, el flujo, los comandos, el NBT y la persistencia están probados en servidor.
+
+## Nota sobre el mundo de prueba
+
+El mundo de `prueba_servidor` venía de la prueba de BuildCraft Community Edition.
+Al arrancar sin ese mod, Forge retiró sus bloques del mundo (aviso de "unidentified mappings").
+No había construcciones hechas a mano ahí; el mundo queda reutilizable.

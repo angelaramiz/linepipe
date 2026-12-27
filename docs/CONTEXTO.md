@@ -1,0 +1,96 @@
+# Contexto de LinePipes
+
+## Qué es
+
+LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
+transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
+**0.3.0** (ver `CHANGELOG.md`).
+
+La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
+va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
+no sale de la fuente.
+
+## De dónde viene
+
+Este repo nace dentro del proyecto de investigación **Mod Pipes** del espacio de trabajo local:
+
+1. Primero se estudiaron mods de referencia de Minecraft 1.20.1: BuildCraft Community Edition,
+   Classic Pipes (J4gm) y Pretty Pipes (Ellpeck). El detalle está en `REFERENCIAS.md`.
+2. Se probó a cargar BuildCraft CE 8.0.34 para Forge 1.20.1 en un servidor de prueba, y se compiló
+   Classic Pipes 1.1.7 para Forge 1.20.1 como referencia.
+3. Se hizo un primer prototipo mínimo propio en Fabric 1.20.1 (`Mod Pipes 0.1.0`, fuera de este
+   repo): una tubería de cobre que solo movía objetos de un cofre a otro.
+4. LinePipes es el prototipo propio para **Forge 1.20.1** que añade el despacho: en lugar de una
+   tubería por función, una sola red con varias salidas ordenadas y filtrables.
+
+Los repositorios de referencia no se copian en este repo; solo se documentan como contexto y
+enlaces en `REFERENCIAS.md`.
+
+## Decisiones de diseño
+
+- **Una sola pieza por cara.** Cada cara del tubo es un puerto de conexión configurable (no hay una
+  tubería distinta para extraer, otra para insertar, otra para filtrar).
+- **El puerto es un item aparte de la tubería.** Desde la 0.3.0, `linepipes:port` se instala en una
+  cara del tubo junto a un inventario; sin puerto, esa cara no intercambia nada. El puerto tiene su
+  propia pantalla con Extracción e Inserción, lista blanca/negra, metadatos y 9 casillas de filtro.
+- **Las flechas dirigen el flujo.** Cada brazo lleva una flecha `in` (entra a la unión) u `out`
+  (sale de la unión). Los objetos solo pasan entre dos tubos si las flechas continúan el mismo
+  sentido. Una tubería nueva nace con las seis en `out` hasta que se alinean con la llave o con
+  comandos.
+- **Configuración en el bloque.** Modos, prioridad, orden, reglas, flechas, puertos y filtros se
+  guardan en el propio bloque (`Ports`, `PortFilters`, flechas en el blockstate) y sobreviven a
+  recargar el mundo.
+- **Ritmo de fábrica.** Un ciclo cada 10 ticks (medio segundo) por red y como máximo 1 objeto por
+  ciclo (2 objetos por segundo).
+- **Backpressure.** Si ninguna salida acepta un objeto, no se saca nada de la fuente; no se tiran
+  objetos al piso ni se pierden.
+- **Compatibilidad por comandos.** `/linepipes info`, `run`, `mode`, `priority`, `order`, `filter`,
+  `mark`, `arrow`, `port` y `recipes` permiten configurar y diagnosticar sin abrir la pantalla.
+- **Marcador de puerto opcional.** `linepipes:port_marker` sobre un inventario fuerza Entrada o
+  Salida en las caras con puerto que lo toquen; la interfaz del puerto tiene prioridad y borra la
+  marca antigua al cambiar Extraer/Insertar.
+
+## Recorrido de versiones
+
+| Versión | Fecha | Qué aportó |
+|---|---|---|
+| `0.1.0` | 2026-12-12 | Primera versión jugable: red de tuberías, modos de cara, prioridad, demanda, orden, distancia, filtros por objeto/etiqueta/mod y comandos. |
+| `0.2.0` | 2026-12-27 | Flechas que dirigen el flujo, llave de tubería, puerto de conexión con interfaz y filtros, marcador de puerto, recetas, texturas de cobre mate, pestaña creativa y JEI, ritmo de 1 objeto por ciclo. |
+| `0.3.0` | 2026-12-27 | El puerto pasa a ser el item `linepipes:port` instalable y desinstalable; sin puerto instalado no hay flujo; comandos `port ... install|remove`; receta e icono del puerto. |
+
+El detalle de cada versión está en `CHANGELOG.md`.
+
+## Cómo se relaciona con los referentes
+
+- **Classic Pipes (J4gm)** demuestra que se puede cubrir mucho terreno con familias de tuberías
+  especializadas (cobre, cobre avanzada, diamante, hierro, red de tuberías para ordenar y fabricar).
+  LinePipes elige el camino contrario: una sola tubería base y toda la inteligencia en puertos por
+  cara y flechas.
+- **Pretty Pipes (Ellpeck)** popularizó la idea de tubería simple + módulos de tres niveles
+  (extracción, recuperación, filtro, velocidad, prioridad, artesanía) y la llave para cubrir
+  conexiones. LinePipes toma la separación entre la tubería y su pieza de conexión, pero usa un
+  único item de puerto con interfaz en vez de un catálogo de módulos.
+- **BuildCraft / BuildCraft Community Edition** es la referencia histórica del transporte por
+  tuberías (y la inspiración declarada de Classic Pipes). La prueba de carga de BCCE en el servidor
+  de trabajo está resumida en `PRUEBA-CARGA.md`.
+
+## Estructura del repo
+
+| Ruta | Contenido |
+|---|---|
+| `src/main/java/com/connie/linepipes/` | Código del mod (bloque, block entity, red de despacho, puerto, llave, comandos, pantalla). |
+| `src/main/resources/` | `mods.toml`, texturas, modelos, blockstate, recetas y traducciones (`es_es`, `en_us`). |
+| `tools/` | Generadores de texturas/modelos y pruebas automáticas (`check_models.py`, `test_*.py`). |
+| `docs/` | Esta documentación: diseño, pruebas, compilación, contexto y referencias. |
+| `build.gradle`, `settings.gradle`, `gradle.properties` | Construcción con ForgeGradle/ModDevGradle; `mod_version` es la versión oficial. |
+| `CHANGELOG.md` | Historial de versiones. |
+
+## Estado y límites
+
+- Probado en servidor Forge 1.20.1 con RCON: despacho, flechas, puertos, filtros, comandos,
+  persistencia y ritmo.
+- Pendiente de prueba visual en cliente: pantalla del puerto, botones, arrastre de objetos,
+  clic derecho real con el puerto, con la llave y con el marcador, y aspecto de las texturas/iconos.
+- No hay animación del objeto viajando por el tubo ni render del puerto instalado sobre la tubería.
+- Solo objetos; sin fluidos ni energía. Sin hilos: una red se procesa desde el tubo de menor
+  coordenada.

@@ -1,0 +1,305 @@
+package com.connie.linepipes;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * Stores the line configuration of every pipe face: what each face does,
+ * which priority and line order it has, which items it accepts and the item
+ * filters of its connection ports.
+ */
+public class PipeBlockEntity extends BlockEntity {
+    private final PortMode[] modes = new PortMode[6];
+    private final boolean[] ports = new boolean[6];
+    private final int[] priorities = new int[6];
+    private final int[] orders = new int[6];
+    private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
+    private final Map<Direction, PortFilter> extractFilters = new EnumMap<>(Direction.class);
+    private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
+
+    private int cursor;
+    private int lastMoved;
+
+    public PipeBlockEntity(BlockPos pos, BlockState state) {
+        super(LinePipes.PIPE_ENTITY.get(), pos, state);
+        for (int i = 0; i < 6; i++) {
+            modes[i] = PortMode.AUTO;
+            priorities[i] = 0;
+            orders[i] = i;
+        }
+        for (Direction direction : Direction.values()) {
+            rules.put(direction, new ArrayList<>());
+            extractFilters.put(direction, new PortFilter(this::setChanged));
+            insertFilters.put(direction, new PortFilter(this::setChanged));
+        }
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, PipeBlockEntity pipe) {
+        if (!(level instanceof ServerLevel server)) {
+            return;
+        }
+        long time = level.getGameTime();
+        int offset = Math.floorMod(pos.hashCode(), LinePipes.TRANSFER_INTERVAL);
+        if (time % LinePipes.TRANSFER_INTERVAL != offset) {
+            return;
+        }
+        LineNetwork.serve(server, pos, pipe);
+    }
+
+    public PortMode mode(Direction direction) {
+        return modes[direction.ordinal()];
+    }
+
+    public void setMode(Direction direction, PortMode mode) {
+        modes[direction.ordinal()] = mode;
+        setChanged();
+    }
+
+    /** Extraction filter of the port on this face (items leaving the inventory). */
+    public PortFilter extractFilter(Direction direction) {
+        return extractFilters.get(direction);
+    }
+
+    /** Insertion filter of the port on this face (items entering the inventory). */
+    public PortFilter insertFilter(Direction direction) {
+        return insertFilters.get(direction);
+    }
+
+    /** True when a connection port item is installed on this face. */
+    public boolean hasPort(Direction direction) {
+        return ports[direction.ordinal()];
+    }
+
+    /** Installs or removes the connection port of one face. */
+    public void setPort(Direction direction, boolean installed) {
+        if (ports[direction.ordinal()] == installed) {
+            return;
+        }
+        ports[direction.ordinal()] = installed;
+        setChanged();
+    }
+
+    /** Mode that really applies: off wins, then the port marker, then the face. */
+    public PortMode effectiveMode(ServerLevel level, Direction direction) {
+        PortMode mode = mode(direction);
+        if (mode == PortMode.OFF) {
+            return mode;
+        }
+        PortRole mark = PortMarks.get(level).roleAt(worldPosition.relative(direction));
+        return mark == null ? mode : mark.asMode();
+    }
+
+    /** Drops the filter items stored in the ports (used when the pipe is broken). */
+    public void dropFilters(Level level, BlockPos pos) {
+        for (Direction direction : Direction.values()) {
+            dropFaceFilters(level, pos, direction);
+        }
+    }
+
+    /** Drops and clears the extraction and insertion filters of one face. */
+    public void dropFaceFilters(Level level, BlockPos pos, Direction direction) {
+        dropFilter(level, pos, extractFilters.get(direction));
+        dropFilter(level, pos, insertFilters.get(direction));
+    }
+
+    private static void dropFilter(Level level, BlockPos pos, PortFilter filter) {
+        for (int slot = 0; slot < filter.getContainerSize(); slot++) {
+            ItemStack stack = filter.getItem(slot);
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                    pos.getZ() + 0.5, stack.copy());
+            }
+        }
+        filter.clearContent();
+    }
+
+    public int priority(Direction direction) {
+        return priorities[direction.ordinal()];
+    }
+
+    public void setPriority(Direction direction, int priority) {
+        priorities[direction.ordinal()] = priority;
+        setChanged();
+    }
+
+    public int order(Direction direction) {
+        return orders[direction.ordinal()];
+    }
+
+    public void setOrder(Direction direction, int order) {
+        orders[direction.ordinal()] = order;
+        setChanged();
+    }
+
+    public List<PortRule> rules(Direction direction) {
+        return rules.computeIfAbsent(direction, key -> new ArrayList<>());
+    }
+
+    public void addRule(Direction direction, PortRule rule) {
+        rules(direction).add(rule);
+        setChanged();
+    }
+
+    public void clearRules(Direction direction) {
+        rules(direction).clear();
+        setChanged();
+    }
+
+    public boolean allows(Direction direction, ItemStack stack) {
+        List<PortRule> face = rules(direction);
+        if (face.isEmpty()) {
+            return true;
+        }
+        boolean hasAllow = false;
+        boolean allowed = false;
+        for (PortRule rule : face) {
+            if (rule.isDeny()) {
+                if (rule.matches(stack)) {
+                    return false;
+                }
+            } else {
+                hasAllow = true;
+                allowed |= rule.matches(stack);
+            }
+        }
+        return hasAllow ? allowed : true;
+    }
+
+    public int cursor() {
+        return cursor;
+    }
+
+    public void setCursor(int cursor) {
+        this.cursor = Math.floorMod(cursor, 1000);
+    }
+
+    public int lastMoved() {
+        return lastMoved;
+    }
+
+    public void setLastMoved(int moved) {
+        this.lastMoved = moved;
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        byte[] modeBytes = new byte[6];
+        int[] prio = new int[6];
+        int[] order = new int[6];
+        for (int i = 0; i < 6; i++) {
+            modeBytes[i] = (byte) modes[i].ordinal();
+            prio[i] = priorities[i];
+            order[i] = orders[i];
+        }
+        tag.putByteArray("Modes", modeBytes);
+        tag.putIntArray("Priorities", prio);
+        tag.putIntArray("Orders", order);
+
+        ListTag list = new ListTag();
+        for (Direction direction : Direction.values()) {
+            for (PortRule rule : rules(direction)) {
+                CompoundTag entry = new CompoundTag();
+                entry.putString("Face", direction.getName());
+                entry.putString("Kind", rule.kind().name());
+                entry.putString("Pattern", rule.pattern());
+                entry.putBoolean("Deny", rule.isDeny());
+                list.add(entry);
+            }
+        }
+        tag.put("Rules", list);
+        tag.putInt("Cursor", cursor);
+
+        byte[] portBytes = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            portBytes[i] = (byte) (ports[i] ? 1 : 0);
+        }
+        tag.putByteArray("Ports", portBytes);
+
+        CompoundTag filters = new CompoundTag();
+        for (Direction direction : Direction.values()) {
+            CompoundTag faceTag = new CompoundTag();
+            faceTag.put("Extract", extractFilters.get(direction).save());
+            faceTag.put("Insert", insertFilters.get(direction).save());
+            filters.put(direction.getName(), faceTag);
+        }
+        tag.put("PortFilters", filters);
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        if (tag.contains("Modes", Tag.TAG_BYTE_ARRAY)) {
+            byte[] modeBytes = tag.getByteArray("Modes");
+            for (int i = 0; i < Math.min(6, modeBytes.length); i++) {
+                PortMode[] all = PortMode.values();
+                int index = modeBytes[i] & 0xFF;
+                modes[i] = index < all.length ? all[index] : PortMode.AUTO;
+            }
+        }
+        if (tag.contains("Priorities", Tag.TAG_INT_ARRAY)) {
+            int[] prio = tag.getIntArray("Priorities");
+            System.arraycopy(prio, 0, priorities, 0, Math.min(6, prio.length));
+        }
+        if (tag.contains("Orders", Tag.TAG_INT_ARRAY)) {
+            int[] order = tag.getIntArray("Orders");
+            System.arraycopy(order, 0, orders, 0, Math.min(6, order.length));
+        }
+        for (int i = 0; i < 6; i++) {
+            ports[i] = false;
+        }
+        if (tag.contains("Ports", Tag.TAG_BYTE_ARRAY)) {
+            byte[] portBytes = tag.getByteArray("Ports");
+            for (int i = 0; i < Math.min(6, portBytes.length); i++) {
+                ports[i] = portBytes[i] != 0;
+            }
+        }
+        for (List<PortRule> list : rules.values()) {
+            list.clear();
+        }
+        ListTag list = tag.getList("Rules", Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            Direction face = Direction.byName(entry.getString("Face"));
+            if (face == null) {
+                continue;
+            }
+            PortRule.Kind kind;
+            try {
+                kind = PortRule.Kind.valueOf(entry.getString("Kind"));
+            } catch (IllegalArgumentException error) {
+                continue;
+            }
+            rules(face).add(new PortRule(kind, entry.getString("Pattern"), entry.getBoolean("Deny")));
+        }
+        if (tag.contains("PortFilters", Tag.TAG_COMPOUND)) {
+            CompoundTag filters = tag.getCompound("PortFilters");
+            for (Direction direction : Direction.values()) {
+                if (!filters.contains(direction.getName(), Tag.TAG_COMPOUND)) {
+                    continue;
+                }
+                CompoundTag faceTag = filters.getCompound(direction.getName());
+                if (faceTag.contains("Extract", Tag.TAG_COMPOUND)) {
+                    extractFilters.get(direction).load(faceTag.getCompound("Extract"));
+                }
+                if (faceTag.contains("Insert", Tag.TAG_COMPOUND)) {
+                    insertFilters.get(direction).load(faceTag.getCompound("Insert"));
+                }
+            }
+        }
+        cursor = tag.getInt("Cursor");
+    }
+}

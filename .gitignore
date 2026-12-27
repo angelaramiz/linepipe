@@ -1,0 +1,17 @@
+# Dependencias de compilacion y ejecucion locales
+.gradle/
+build/
+run/
+*.log
+
+# Salidas locales de herramientas y probadores
+.idea/
+.vscode/
+*.iml
+
+# Figuras y videos de trabajo (no forman parte del mod)
+figures/
+
+# Python
+__pycache__/
+*.pyc
