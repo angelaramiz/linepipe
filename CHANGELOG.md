@@ -10,6 +10,23 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.4.0] - 2026-12-27
+
+El puerto instalado se dibuja sobre el tubo y el estado visual se sincroniza con el cliente.
+
+### Añadido
+
+- **Render del puerto instalado sobre la tubería:** cada cara con puerto instalado muestra un collar de cobre con brida y tornillos pegado al inventario, más una banda indicadora del modo efectivo: ámbar para extracción (`extract`), azul para inserción (`insert`), verde para ambos (`both`) y gris con aspa para apagado (`off`). Lo dibuja `PipePortRenderer` (renderizador de la entidad del bloque), registrado en `ClientSetup`; las texturas se generan en `tools/gen_port_visual_textures.py`.
+- **Cara junto a inventario sin puerto:** se dibuja como un brazo de cobre con boca oscura (`pipe_socket`), sin collar ni banda, para distinguirla a simple vista de una cara con puerto instalado.
+- **Estado visual sincronizado sin inflar el blockstate:** `PipeBlockEntity` guarda `Visuals` (none/extract/insert/both/off por cara) calculado con el puerto instalado y el modo efectivo, incluido el marcador de puerto. El blockstate conserva solo sus propiedades originales (conexiones y flechas).
+- **Sincronización cliente-servidor:** `PipeBlockEntity.getUpdateTag()` y `getUpdatePacket()` usan `ClientboundBlockEntityDataPacket.create(this)`; cada instalación, retiro o cambio de modo (interfaz, clic con item, agachado con mano vacía, marcador de puerto o comandos) recalcula `Visuals` y llama a `level.sendBlockUpdated(...)`. Al recargar el chunk o reconectar, el cliente recibe el estado del servidor.
+
+### Pruebas
+
+- `tools/check_models.py` valida los modelos existentes, las flechas, las recetas, los idiomas y las 6 texturas nuevas del puerto (PNG 16x16).
+- `tools/test_v040.py` (servidor con RCON): comprueba por NBT `Visuals`/`Ports` que instalar, quitar, cambiar modo (`pull`/`push`/`auto`/`off`), marcar Entrada/Salida/limpiar y reinstalar actualizan el estado visual, que la flecha no se pierde y que persiste tras guardar/recargar.
+- `python tools/check_models.py`, `gradle build --no-daemon --console=plain` y la suite de servidor.
+
 ## [0.3.1] - 2026-12-27
 
 Paquete de correcciones de duplicación y pérdida de objetos, y de resiliencia del despacho.

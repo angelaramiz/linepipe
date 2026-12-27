@@ -4,6 +4,7 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -180,6 +181,19 @@ public class PipeBlock extends BaseEntityBlock {
             state = state.setValue(CONNECTIONS.get(direction), connect);
         }
         return state;
+    }
+
+    /** Refreshes every pipe touching an inventory whose port marker changed. */
+    public static void refreshVisualsAround(Level level, BlockPos inventoryPos) {
+        if (!(level instanceof ServerLevel server)) {
+            return;
+        }
+        for (Direction direction : Direction.values()) {
+            BlockPos pipePos = inventoryPos.relative(direction);
+            if (server.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe) {
+                pipe.refreshVisualState();
+            }
+        }
     }
 
     /**

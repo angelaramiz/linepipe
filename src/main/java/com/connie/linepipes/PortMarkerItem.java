@@ -48,6 +48,7 @@ public class PortMarkerItem extends Item {
         PortMarks marks = PortMarks.get(server);
         PortRole next = PortRole.next(marks.roleAt(pos));
         marks.setRole(pos, next);
+        PipeBlock.refreshVisualsAround(server, pos);
         if (player != null) {
             Component message = switch (next) {
                 case INPUT -> Component.translatable("linepipes.message.marked_input");

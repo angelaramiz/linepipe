@@ -220,6 +220,7 @@ public final class LinePipesCommand {
             throw BAD_ROLE.create();
         }
         PortMarks.get(level).setRole(pos, role);
+        PipeBlock.refreshVisualsAround(level, pos);
         String message;
         if (role == PortRole.INPUT) {
             message = "Marcado como ENTRADA: la red solo saca items de ahi.";

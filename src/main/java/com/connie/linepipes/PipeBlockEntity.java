@@ -4,11 +4,15 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
@@ -24,6 +28,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public class PipeBlockEntity extends BlockEntity {
     private final PortMode[] modes = new PortMode[6];
     private final boolean[] ports = new boolean[6];
+    /** Visual state per face (no port / extract / insert / both / off), synced to clients. */
+    private final PortVisual[] visuals = new PortVisual[6];
     private final int[] priorities = new int[6];
     private final int[] orders = new int[6];
     private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
@@ -34,6 +40,12 @@ public class PipeBlockEntity extends BlockEntity {
     private int lastMoved;
     /** Set when a creative player breaks the pipe: the break must not drop ports or filters. */
     private boolean suppressDrops;
+    /**
+     * Set when a chunk loads a pipe; the visual state is refreshed on the next
+     * server tick instead of inside chunk loading (which would block on the
+     * chunk future when calling setChanged/sendBlockUpdated).
+     */
+    private boolean visualDirty;
 
     public PipeBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.PIPE_ENTITY.get(), pos, state);
@@ -41,6 +53,7 @@ public class PipeBlockEntity extends BlockEntity {
             modes[i] = PortMode.AUTO;
             priorities[i] = 0;
             orders[i] = i;
+            visuals[i] = PortVisual.NONE;
         }
         for (Direction direction : Direction.values()) {
             rules.put(direction, new ArrayList<>());
@@ -52,6 +65,10 @@ public class PipeBlockEntity extends BlockEntity {
     public static void serverTick(Level level, BlockPos pos, BlockState state, PipeBlockEntity pipe) {
         if (!(level instanceof ServerLevel server)) {
             return;
+        }
+        if (pipe.visualDirty) {
+            pipe.visualDirty = false;
+            pipe.refreshVisualState();
         }
         long time = level.getGameTime();
         int offset = Math.floorMod(pos.hashCode(), LinePipes.TRANSFER_INTERVAL);
@@ -67,7 +84,7 @@ public class PipeBlockEntity extends BlockEntity {
 
     public void setMode(Direction direction, PortMode mode) {
         modes[direction.ordinal()] = mode;
-        setChanged();
+        refreshVisualState();
     }
 
     /** Extraction filter of the port on this face (items leaving the inventory). */
@@ -91,7 +108,61 @@ public class PipeBlockEntity extends BlockEntity {
             return;
         }
         ports[direction.ordinal()] = installed;
+        refreshVisualState();
+    }
+
+    /** Visual state of a face, synced from the server for rendering. */
+    public PortVisual portVisual(Direction direction) {
+        PortVisual visual = visuals[direction.ordinal()];
+        return visual == null ? PortVisual.NONE : visual;
+    }
+
+    /**
+     * Recomputes the visual state of every face (installed port + effective
+     * mode, including port markers) and sends the block entity to clients.
+     * Called on every port or mode change.
+     */
+    public void refreshVisualState() {
+        Level currentLevel = level;
+        boolean serverSide = currentLevel instanceof ServerLevel;
+        if (currentLevel == null) {
+            for (int i = 0; i < 6; i++) {
+                visuals[i] = PortVisual.of(ports[i], modes[i]);
+            }
+            setChanged();
+            return;
+        }
+        for (Direction direction : Direction.values()) {
+            int index = direction.ordinal();
+            PortMode mode = serverSide
+                ? effectiveMode((ServerLevel) currentLevel, direction)
+                : modes[index];
+            visuals[index] = PortVisual.of(ports[index], mode);
+        }
         setChanged();
+        if (serverSide) {
+            BlockState state = getBlockState();
+            currentLevel.sendBlockUpdated(worldPosition, state, state, 3);
+        }
+    }
+
+    @Override
+    public void setLevel(Level currentLevel) {
+        super.setLevel(currentLevel);
+        if (currentLevel instanceof ServerLevel) {
+            visualDirty = true;
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     /** Mode that really applies: off wins, then the port marker, then the face. */
@@ -261,6 +332,13 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.putByteArray("Ports", portBytes);
 
+        byte[] visualBytes = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            PortVisual visual = visuals[i] == null ? PortVisual.NONE : visuals[i];
+            visualBytes[i] = (byte) visual.ordinal();
+        }
+        tag.putByteArray("Visuals", visualBytes);
+
         CompoundTag filters = new CompoundTag();
         for (Direction direction : Direction.values()) {
             CompoundTag faceTag = new CompoundTag();
@@ -297,6 +375,17 @@ public class PipeBlockEntity extends BlockEntity {
             byte[] portBytes = tag.getByteArray("Ports");
             for (int i = 0; i < Math.min(6, portBytes.length); i++) {
                 ports[i] = portBytes[i] != 0;
+            }
+        }
+        PortVisual[] allVisuals = PortVisual.values();
+        for (int i = 0; i < 6; i++) {
+            visuals[i] = PortVisual.of(ports[i], modes[i]);
+        }
+        if (tag.contains("Visuals", Tag.TAG_BYTE_ARRAY)) {
+            byte[] visualBytes = tag.getByteArray("Visuals");
+            for (int i = 0; i < Math.min(6, visualBytes.length); i++) {
+                int index = visualBytes[i] & 0xFF;
+                visuals[i] = index < allVisuals.length ? allVisuals[index] : PortVisual.NONE;
             }
         }
         for (List<PortRule> list : rules.values()) {

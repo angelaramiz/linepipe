@@ -143,6 +143,20 @@ def main():
     for marker in ("port_marker",):
         check(os.path.exists(os.path.join(ASSETS, "textures", "item", marker + ".png")),
               f"falta la textura item/{marker}.png")
+    # Texturas del renderizador del puerto instalado (PipePortRenderer).
+    for tex in ("block/port_collar", "block/pipe_socket",
+                "block/port_indicator_extract", "block/port_indicator_insert",
+                "block/port_indicator_both", "block/port_indicator_off"):
+        tex_path = os.path.join(ASSETS, "textures", tex + ".png")
+        exists = os.path.exists(tex_path)
+        check(exists, f"falta la textura {tex}.png")
+        if exists:
+            with open(tex_path, "rb") as handle:
+                head = handle.read(24)
+            check(head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24
+                  and head[12:16] == b"IHDR" and int.from_bytes(head[16:20], "big") == 16
+                  and int.from_bytes(head[20:24], "big") == 16,
+                  f"textura {tex}.png invalida o no es 16x16")
 
     # --- Recetas e idiomas
     recipes = os.path.join(RES, "data", MOD, "recipes")

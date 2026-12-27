@@ -143,6 +143,7 @@ public class PortMenu extends AbstractContainerMenu {
                 pipe.setMode(face, PortMode.fromFlags(pull, push));
                 // The interface is the boss: clear any legacy marker on the inventory.
                 PortMarks.get(level).setRole(pipePos.relative(face), null);
+                pipe.refreshVisualState();
             }
             case DATA_EXTRACT_WHITELIST -> extract.setWhitelist(!extract.isWhitelist());
             case DATA_EXTRACT_META -> extract.setMatchNbt(!extract.isMatchNbt());

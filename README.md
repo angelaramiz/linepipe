@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.3.1** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.4.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Uso rápido
 
@@ -46,7 +46,7 @@ Siguen existiendo `/linepipes mode`, `/linepipes priority`, `/linepipes order`, 
 
 ## Aspecto
 
-La tubería es de cobre mate: placas con juntas, tuercas en las esquinas y una flecha en cada brazo. La unión central es una caja de cobre con casquillo y el extremo del brazo lleva una brida redonda. Las flechas nacen apuntando hacia fuera y se giran a mano con la llave de tubería para dirigir el flujo. El puerto de conexión es una brida de cobre con cuatro tornillos y boca oscura; el puerto instalado todavía no se dibuja sobre el tubo.
+La tubería es de cobre mate: placas con juntas, tuercas en las esquinas y una flecha en cada brazo. La unión central es una caja de cobre con casquillo y el extremo del brazo lleva una brida redonda. Las flechas nacen apuntando hacia fuera y se giran a mano con la llave de tubería para dirigir el flujo. El puerto de conexión es una brida de cobre con cuatro tornillos y boca oscura; cuando está instalado se dibuja sobre la cara del tubo que toca el inventario como un collar de cobre con una banda indicadora: **ámbar** para extracción, **azul** para inserción, **verde** para ambos sentidos y **gris** con aspa cuando está apagado. Una cara que toca un inventario sin puerto instalado se ve como un brazo de cobre con boca oscura, sin collar ni banda, para que se note a simple vista que falta instalar el puerto. El estado visual lo dibuja un renderizador de la entidad del bloque (sin propiedades nuevas en el blockstate) y se sincroniza con el servidor al instalar, quitar o cambiar el modo (por interfaz, marcador o comandos) y al recargar el mundo.
 
 ## Recetas para creativo y JEI
 
@@ -78,7 +78,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.3.1`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 

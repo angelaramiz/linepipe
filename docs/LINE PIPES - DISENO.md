@@ -101,8 +101,8 @@ El marcador es un adicional sobre el bloque de inventario (cofre, barril o máqu
 - **Tuercas:** puntos de 2x2 píxeles en las cuatro esquinas de la caja de unión, en las placas laterales de cada brazo y en la brida del extremo.
 - **Flechas por brazo:** cada brazo lleva una flecha en sus cuatro caras laterales. Por defecto apunta hacia fuera (se aleja de la unión); con la llave se gira 180° para que apunte hacia dentro (hacia la unión). El modelo tiene las dos versiones (`line_pipe_arm_<cara>.json` y `line_pipe_arm_<cara>_in.json`) y el blockstate elige según la propiedad `<cara>_arrow` (`out` o `in`).
 - **Llave de tubería (`linepipes:pipe_wrench`):** clic derecho sobre un brazo de la tubería gira su flecha y con ella el sentido del flujo en ese brazo; el siguiente ciclo ya lo usa. Si pulsas en la unión central, se gira el brazo conectado más cercano al punto pulsado. El estado se guarda en el propio bloque (persiste al recargar).
-- **Puerto de conexión (`linepipes:port`):** icono de brida de cobre con cuatro tornillos y boca oscura. El puerto instalado todavía no se dibuja sobre el tubo; se consulta con `/linepipes info` y con los mensajes al instalarlo, quitarlo o abrirlo.
-- **Piezas:** `pipe_core.png` es la caja de unión con casquillo central; `pipe_arm.png` son las placas con la flecha; `pipe_cap.png` es la brida redonda del extremo del brazo; `pipe_wrench.png` es la llave de cobre; `port.png` es el puerto.
+- **Puerto de conexión (`linepipes:port`):** icono de brida de cobre con cuatro tornillos y boca oscura. El puerto instalado se dibuja sobre la cara del tubo que toca el inventario como un collar de cobre con brida y banda indicadora: ámbar = extracción (`extract`), azul = inserción (`insert`), verde = ambos (`both`) y gris con aspa = apagado (`off`). Una cara junto a inventario sin puerto muestra un brazo de cobre con boca oscura (`pipe_socket`) sin collar ni banda. Lo dibuja `PipePortRenderer` (renderizador de la entidad del bloque) leyendo el estado visual sincronizado; el BlockEntity expone `getUpdateTag`/`getUpdatePacket` y llama a `sendBlockUpdated` al cambiar para que el cliente y el servidor coincidan.
+- **Piezas:** `pipe_core.png` es la caja de unión con casquillo central; `pipe_arm.png` son las placas con la flecha; `pipe_cap.png` es la brida redonda del extremo del brazo; `pipe_socket.png` es la boca oscura del brazo junto a un inventario sin puerto; `port_collar.png` es el collar de cobre con tornillos del puerto instalado; `port_indicator_extract/insert/both/off.png` son las bandas indicadoras; `pipe_wrench.png` es la llave de cobre; `port.png` es el puerto.
 - **El flujo sigue la flecha:** un objeto entra a la unión por un brazo en `in` y sale por uno en `out`; si las flechas de una unión no continúan el mismo sentido, el flujo se corta ahí. Las flechas no se giran solas.
 
 ### Recetas, creativo y JEI
@@ -215,11 +215,11 @@ La fuente entrega, por ejemplo, hierro y cobre mezclados:
 
 Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hierro.
 
-## Límites de la versión 0.3
+## Límites de la versión 0.3 (actualizados en 0.4)
 
 - No hay animación del item viajando por el tubo: el movimiento es instantáneo entre puertos.
 - Solo items. Sin fluidos ni energía.
-- El puerto instalado no se dibuja sobre el tubo (no hay renderizador de bloque para los puertos); se consulta con `/linepipes info` y los mensajes.
+- El puerto instalado se dibuja con un renderizador de entidad de bloque: collar e indicador de modo por cara; el inventario sin puerto muestra la boca oscura. Se complementa con `/linepipes info` y los mensajes.
 - La interfaz del puerto configura Extraer/Insertar y los filtros de cada cara. Prioridad, orden y reglas por etiqueta/mod siguen por comando.
 - Los filtros del puerto comparan por tipo de objeto o por NBT completo; no usan etiquetas (`#forge:ingots`) ni mods (`@create`): para eso están las reglas de `/linepipes filter`.
 - Una red se procesa por el tubo de menor coordenada; sin hilos.
