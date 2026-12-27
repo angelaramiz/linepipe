@@ -677,6 +677,10 @@ public final class LineNetwork {
     /** Forge chunk unload hook: the loaded component changed, drop the cache. */
     public static void onChunkUnload(ChunkEvent.Unload event) {
         invalidate(event.getLevel());
+        if (event.getLevel() instanceof ServerLevel server) {
+            ChunkPos pos = event.getChunk().getPos();
+            PortMarks.get(server).forgetChunk(pos.x, pos.z);
+        }
     }
 
     /** Forge level unload hook: release the cache of that dimension. */
@@ -695,6 +699,13 @@ public final class LineNetwork {
         PendingChunk pending;
         while ((pending = PENDING_CHUNKS.poll()) != null) {
             refreshConnectionsInChunk(pending.level(), pending.pos());
+        }
+        if (event.getServer() != null && event.getServer().getTickCount() % 10 == 0) {
+            for (ServerLevel level : event.getServer().getAllLevels()) {
+                for (BlockPos cleared : PortMarks.get(level).prune()) {
+                    PipeBlock.refreshVisualsAround(level, cleared);
+                }
+            }
         }
     }
 

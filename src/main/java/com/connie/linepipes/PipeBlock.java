@@ -154,6 +154,9 @@ public class PipeBlock extends BaseEntityBlock {
             return;
         }
         LineNetwork.invalidate(level);
+        if (level instanceof ServerLevel server && PortMarks.get(server).pruneAt(fromPos)) {
+            refreshVisualsAround(server, fromPos);
+        }
         BlockState updated = computeConnections(level, pos, state);
         if (updated != state) {
             level.setBlock(pos, updated, Block.UPDATE_ALL);

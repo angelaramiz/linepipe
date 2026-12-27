@@ -5,7 +5,9 @@ Verifica que:
 - cada modelo referenciado existe y sus texturas tambien;
 - la flecha de cada cara lateral de cada brazo apunta hacia fuera (out) o
   hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
-- las recetas y los idiomas son JSON validos y con las mismas claves.
+- las recetas y los idiomas (en_us, es_es y es_mx) son JSON validos y con las
+  mismas claves;
+- mods.toml tiene la descripcion actual y los enlaces del repositorio.
 
 Uso: python tools\\check_models.py
 """
@@ -170,7 +172,16 @@ def main():
     lang_dir = os.path.join(ASSETS, "lang")
     es = load_json(lang_dir, "es_es.json")
     en = load_json(lang_dir, "en_us.json")
-    check(set(es) == set(en), f"idiomas: claves distintas {set(es) ^ set(en)}")
+    mx_path = os.path.join(lang_dir, "es_mx.json")
+    check(os.path.exists(mx_path), "idiomas: falta es_mx.json")
+    mx = load_json(lang_dir, "es_mx.json") if os.path.exists(mx_path) else {}
+    check(set(es) == set(en), f"idiomas: claves distintas es_es/en_us {set(es) ^ set(en)}")
+    check(set(mx) == set(en), f"idiomas: claves distintas es_mx/en_us {set(mx) ^ set(en)}")
+    check(set(mx) == set(es), f"idiomas: claves distintas es_mx/es_es {set(mx) ^ set(es)}")
+    for name, lang in (("en_us", en), ("es_es", es), ("es_mx", mx)):
+        for key, value in lang.items():
+            check(isinstance(value, str) and value.strip() != "",
+                  f"idiomas: {name}.json tiene valor vacio o invalido en {key}")
     for key in ("item.linepipes.port", "linepipes.tooltip.port",
                 "linepipes.message.no_port", "linepipes.message.port_needs_inventory",
                 "linepipes.message.port_no_inventory", "linepipes.message.port_installed",
@@ -185,7 +196,28 @@ def main():
                 "linepipes.port.header", "linepipes.port.no_inventory",
                 "linepipes.port.priority", "linepipes.port.order",
                 "linepipes.port.minus", "linepipes.port.plus"):
-        check(key in es and key in en, f"idiomas: falta la clave {key}")
+        check(key in es and key in en and key in mx, f"idiomas: falta la clave {key}")
+
+    # --- mods.toml: descripcion actual y enlaces reales del repositorio
+    toml_path = os.path.join(RES, "META-INF", "mods.toml")
+    check(os.path.exists(toml_path), "mods.toml: no existe")
+    if os.path.exists(toml_path):
+        with open(toml_path, encoding="utf-8") as handle:
+            toml_text = handle.read()
+        check("example.local" not in toml_text, "mods.toml: sigue el enlace de ejemplo example.local")
+        check('issueTrackerURL="https://github.com/angelaramiz/linepipe/issues"' in toml_text,
+              "mods.toml: issueTrackerURL no apunta a https://github.com/angelaramiz/linepipe/issues")
+        if "displayURL=" in toml_text:
+            check('displayURL="https://github.com/angelaramiz/linepipe"' in toml_text,
+                  "mods.toml: displayURL no apunta a https://github.com/angelaramiz/linepipe")
+        lower = toml_text.lower()
+        for needle, label in (("flechas", "flechas"), ("puerto", "puerto"),
+                              ("gui", "GUI"), ("filtros", "filtros"),
+                              ("prioridad", "prioridad"), ("orden", "orden"),
+                              ("despachador", "despacho inteligente")):
+            check(needle in lower, f"mods.toml: la descripcion no menciona {label}")
+        check('modId="linepipes"' in toml_text and 'version="${version}"' in toml_text,
+              "mods.toml: modId o version inesperados")
 
     if errors:
         print(f"FALLOS ({len(errors)} de {checks} comprobaciones):")

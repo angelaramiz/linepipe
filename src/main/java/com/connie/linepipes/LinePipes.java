@@ -1,8 +1,11 @@
 package com.connie.linepipes;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraftforge.event.level.BlockEvent;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -105,7 +108,24 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
         LOGGER.info("LinePipes listo: despachador de linea cargado.");
+    }
+
+    /**
+     * Clears the port mark of a block the moment a player breaks it, so a new
+     * inventory placed later on the same coordinates starts unmarked.
+     */
+    private static void onBlockBreak(BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel server)) {
+            return;
+        }
+        BlockPos pos = event.getPos();
+        PortMarks marks = PortMarks.get(server);
+        if (marks.hasRole(pos)) {
+            marks.clearOnRemoval(pos);
+            PipeBlock.refreshVisualsAround(server, pos);
+        }
     }
 
     private void onRegisterCommands(RegisterCommandsEvent event) {

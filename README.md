@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.5.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.5.1** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Uso rápido
 
@@ -91,7 +91,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.5.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.5.1`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -109,6 +109,7 @@ python tools\test_v040.py
 python tools\test_v041.py
 python tools\test_v042.py
 python tools\test_v050.py
+python tools\test_v051.py
 ```
 
 `check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a filtros en ambos sentidos, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo).

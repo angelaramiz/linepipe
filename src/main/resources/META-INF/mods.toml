@@ -1,7 +1,8 @@
 modLoader="javafml"
 loaderVersion="[47,)"
 license="MIT"
-issueTrackerURL="https://example.local/linepipes"
+displayURL="https://github.com/angelaramiz/linepipe"
+issueTrackerURL="https://github.com/angelaramiz/linepipe/issues"
 
 [[mods]]
 modId="linepipes"
@@ -9,8 +10,9 @@ version="${version}"
 displayName="LinePipes"
 displayTest="MATCH_VERSION"
 description='''
-Despachador de items para lineas de produccion multiproposito.
-Cada cara de la tuberia es un puerto con modo, prioridad, orden y filtros.
+Despachador inteligente de objetos para lineas de produccion multiproposito.
+Tuberias con flechas que dirigen el flujo; puerto de conexion instalable con
+visual propio y GUI de filtros, prioridad y orden por cara.
 '''
 
 [[dependencies.linepipes]]

@@ -10,6 +10,32 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.5.1] - 2026-12-27
+
+Cierre del backlog: traducción al español de México, limpieza de marcas huérfanas, manifiesto actualizado y documentación sin contraseñas en texto plano.
+
+### Añadido
+
+- **Idioma `es_mx.json`:** `src/main/resources/assets/linepipes/lang/es_mx.json` traduce al español de México todas las claves de `en_us.json` (interfaz del puerto, mensajes, herramientas y modos), sin dejar textos en inglés en clientes `es_mx`. `tools/check_models.py` valida que exista y que tenga exactamente el mismo conjunto de claves que `en_us.json` y `es_es.json`, además de comprobar que ningún valor quede vacío.
+- **Validación de `mods.toml` en `tools/check_models.py`:** comprueba que la descripción mencione flechas, puerto, GUI, filtros, prioridad, orden y despacho inteligente, que `issueTrackerURL` y `displayURL` apunten al repositorio de GitHub y que no quede ningún `example.local`.
+
+### Cambiado
+
+- **`mods.toml`:** descripción actualizada al diseño actual (tuberías con flechas, puerto de conexión instalable con visual propio y GUI de filtros, prioridad y orden, despachador inteligente) y enlaces del proyecto a `https://github.com/angelaramiz/linepipe` y `https://github.com/angelaramiz/linepipe/issues`.
+- **Versión:** `mod_version=0.5.1` en `gradle.properties`; README, `docs/COMPILAR.md` y `docs/CONTEXTO.md` actualizados con la versión y las pruebas nuevas.
+- **Documentación sin contraseñas:** `docs/COMPILAR.md` sustituye la contraseña RCON de prueba en texto plano por el placeholder `<RCON_PASSWORD>` (con nota para usar una variable de entorno o el archivo local del servidor); se revisó el resto de `docs/` y no había otra contraseña repetida.
+
+### Corregido
+
+- **Marcas huérfanas (`PortMarks`):** la marca de puerto queda ligada al inventario marcado. Se limpia al romper el bloque (evento de rotura de jugador), al detectar un reemplazo de bloque o que la posición ya no contiene un inventario válido (vecino de tubería, validación al consultar la marca y poda periódica cada 10 ticks), y se olvidan las anclas transitorias al descargar un chunk. Un cofre, barril u otro inventario nuevo colocado después en la misma coordenada empieza sin marca heredada, por lo que vuelve a mandar el modo de la cara y el despacho funciona normal.
+
+### Pruebas
+
+- `tools/test_v051.py` (**9 pruebas**): `es_mx.json` con claves idénticas a `en_us`/`es_es` y sin textos en inglés; `mods.toml` con descripción y enlaces actuales; `<RCON_PASSWORD>` en `docs/COMPILAR.md` y ausencia de contraseñas en texto plano en `docs/`; `mod_version=0.5.1` y `CHANGELOG [0.5.1]`; `check_models.py` en verde; y en servidor Forge con RCON: marca válida que bloquea/despacha, rotura con `/setblock` y cofre nuevo en la misma posición, reemplazo directo de inventario, marca sin tubería vecina y rotura real con bot mineflayer en creativo.
+- `python tools/check_models.py`: **456 comprobaciones OK** (incluye `es_mx.json` y `mods.toml`).
+- Suite completa de servidor: **107 pruebas OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14 y `test_v051` 9), con el bot mineflayer disponible.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.5.1.jar` (SHA-256 `21a949aaeb4fb9604e0efb0f41ad1c92fc1f75bae657035823c5e9e157eb7a80`).
+
 ## [0.5.0] - 2026-12-27
 
 Mejoras de la pantalla del puerto: contexto de cara e inventario, shift-clic a filtros, prioridad y orden en pantalla y devolución del puerto al inventario.
