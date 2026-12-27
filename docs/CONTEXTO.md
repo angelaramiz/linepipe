@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.3.0** (ver `CHANGELOG.md`).
+**0.3.1** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -57,6 +57,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.1.0` | 2026-12-12 | Primera versión jugable: red de tuberías, modos de cara, prioridad, demanda, orden, distancia, filtros por objeto/etiqueta/mod y comandos. |
 | `0.2.0` | 2026-12-27 | Flechas que dirigen el flujo, llave de tubería, puerto de conexión con interfaz y filtros, marcador de puerto, recetas, texturas de cobre mate, pestaña creativa y JEI, ritmo de 1 objeto por ciclo. |
 | `0.3.0` | 2026-12-27 | El puerto pasa a ser el item `linepipes:port` instalable y desinstalable; sin puerto instalado no hay flujo; comandos `port ... install|remove`; receta e icono del puerto. |
+| `0.3.1` | 2026-12-27 | Romper en creativo no duplica puertos ni filtros; `port ... clear` y `remove` devuelven los objetos al suelo; el despacho prueba los siguientes destinos válidos y el espacio libre se valida por casilla. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

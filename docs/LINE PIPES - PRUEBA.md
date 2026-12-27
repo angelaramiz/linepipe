@@ -171,6 +171,13 @@ En la 0.2.0 el puerto era implícito en cada cara del tubo que tocaba un inventa
 
 **Sin comprobar en cliente (0.3.0):** el clic derecho real con el item Puerto sobre la tubería (instalar y abrir la pantalla), el clic derecho a mano vacía sobre un puerto instalado, el clic agachado para quitarlo, el arrastre de objetos a las casillas y el aspecto del icono nuevo en inventario/JEI. El registro, la lógica de instalación/quitado, el flujo, los comandos, el NBT y la persistencia están probados en servidor.
 
+## Correcciones 0.3.1 (27 de diciembre de 2026)
+
+- **Rotura por jugador con bot (mineflayer):** en supervivencia caen la tubería, el puerto instalado y los objetos de sus filtros; en creativo no cae ninguno de esos objetos. La rotura sin jugador (`setblock`) sigue tirando puerto y filtros.
+- **Comandos:** `port ... remove` devuelve `linepipes:port` y los objetos de sus filtros; `port ... clear` deja caer solo los objetos de ese filtro y conserva el puerto y el filtro del otro lado.
+- **Destino alternativo:** con un puesto de pociones de prioridad 5 (no acepta lingotes de hierro) el hierro sigue hasta el barril B; con botellas de vidrio el puesto sí las recibe y el hierro va a B.
+- **Suite:** `test_v031.py` 8/8 (estable en 5 repeticiones), `test_linepipes.py` 8/8, `test_arrows.py` 6/6, `test_port_marks.py` 10/10, `test_wrench.py` 5/5, `test_port_filters.py` 10/10, `test_port_item.py` 7/7. `check_models.py`: 264 comprobaciones OK.
+
 ## Nota sobre el mundo de prueba
 
 El mundo de `prueba_servidor` venía de la prueba de BuildCraft Community Edition.

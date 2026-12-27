@@ -32,6 +32,8 @@ public class PipeBlockEntity extends BlockEntity {
 
     private int cursor;
     private int lastMoved;
+    /** Set when a creative player breaks the pipe: the break must not drop ports or filters. */
+    private boolean suppressDrops;
 
     public PipeBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.PIPE_ENTITY.get(), pos, state);
@@ -102,6 +104,31 @@ public class PipeBlockEntity extends BlockEntity {
         return mark == null ? mode : mark.asMode();
     }
 
+    /**
+     * Marks this pipe as broken by a creative player, so removing it does not
+     * throw its ports or filter items on the ground. Transient on purpose: it
+     * is never saved in NBT.
+     */
+    public void suppressDrops() {
+        this.suppressDrops = true;
+    }
+
+    public boolean dropsSuppressed() {
+        return suppressDrops;
+    }
+
+    /**
+     * Uninstalls the port of one face like the crouching empty-hand click:
+     * removes it, drops its filter items and throws the port item itself.
+     * Shared by the in-game click and /linepipes port ... remove.
+     */
+    public void uninstallPort(Level level, Direction direction) {
+        setPort(direction, false);
+        dropFaceFilters(level, worldPosition, direction);
+        Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5,
+            worldPosition.getZ() + 0.5, new ItemStack(LinePipes.PORT.get()));
+    }
+
     /** Drops the filter items stored in the ports (used when the pipe is broken). */
     public void dropFilters(Level level, BlockPos pos) {
         for (Direction direction : Direction.values()) {
@@ -113,6 +140,11 @@ public class PipeBlockEntity extends BlockEntity {
     public void dropFaceFilters(Level level, BlockPos pos, Direction direction) {
         dropFilter(level, pos, extractFilters.get(direction));
         dropFilter(level, pos, insertFilters.get(direction));
+    }
+
+    /** Drops and clears one filter (extract or insert) of one face, keeping its items. */
+    public void dropPortFilter(Level level, BlockPos pos, Direction direction, boolean extract) {
+        dropFilter(level, pos, extract ? extractFilters.get(direction) : insertFilters.get(direction));
     }
 
     private static void dropFilter(Level level, BlockPos pos, PortFilter filter) {

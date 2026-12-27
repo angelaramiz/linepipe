@@ -49,7 +49,7 @@ Se fabrican 4 con 4 lingotes de cobre alrededor de 1 vidrio.
 - **Instalar:** con el Puerto de conexión en la mano, clic derecho sobre una tubería que toque un inventario. Se instala en la cara que toca el inventario; si esa cara está oculta (por ejemplo, el cofre está pegado al tubo), se elige la cara con inventario más cercana al punto pulsado. Gasta 1 puerto en supervivencia (no en creativo), suena y abre la pantalla del puerto.
 - **Abrir la interfaz:** con la mano vacía, clic derecho sobre una tubería con puerto instalado. Si el tubo tiene varios, se abre el puerto instalado más cercano al punto pulsado (o el de la cara pulsada si esa cara tiene puerto).
 - **Quitar:** agachado y clic derecho con la mano vacía sobre una tubería con puerto. Devuelve 1 puerto al suelo y hace caer los objetos de sus filtros; el filtro de esa cara queda vacío.
-- **Romper la tubería:** caen al suelo sus puertos instalados y los objetos de todos sus filtros.
+- **Romper la tubería:** caen al suelo sus puertos instalados y los objetos de todos sus filtros. Si la rompe un jugador en **creativo**, no cae nada (ni puertos ni filtros). Las roturas que no hace un jugador (comandos, explosiones) siguen tirando todo.
 - **Guardado:** los puertos instalados se guardan en el NBT `Ports` del bloque (un byte por las seis caras); los filtros, en `PortFilters`. Ambos sobreviven a reiniciar el mundo.
 - **Si desaparece el inventario** de una cara con puerto, el puerto queda instalado pero inerte: no mueve nada y, al intentar abrirlo, avisa de que ya no toca ningún inventario. Si se coloca otro inventario al lado, vuelve a funcionar.
 
@@ -65,7 +65,7 @@ La pantalla `Puerto de conexión` tiene dos columnas: **Extracción** (izquierda
 
 - Lista vacía = sin filtro: pasa cualquier objeto.
 - El filtro de **extracción** decide qué puede salir del inventario; el de **inserción**, qué puede entrar en él.
-- Las casillas son reales: el objeto que metes queda guardado en el puerto como plantilla de filtro y te lo devuelve al sacarlo. Si rompes el tubo o quitas el puerto, los objetos de los filtros caen al suelo.
+- Las casillas son reales: el objeto que metes queda guardado en el puerto como plantilla de filtro y te lo devuelve al sacarlo. Si rompes el tubo, quitas el puerto (a mano o con `/linepipes port ... remove`) o vacías el filtro con `/linepipes port ... clear`, los objetos de los filtros caen al suelo en vez de perderse.
 - El par Extraer/Insertar equivale al modo de la cara: ambos sí = `auto`, solo extraer = `pull`, solo insertar = `push`, ninguno = `off`. Cambiar `Extraer` o `Insertar` desde la pantalla quita la marca antigua del marcador de puerto en ese inventario, porque la interfaz manda.
 - Los botones y los objetos de las casillas se guardan en el bloque del tubo (NBT `PortFilters`) y se sincronizan con el cliente.
 
@@ -135,6 +135,8 @@ Para cada item, la red puntúa todos los puertos de salida y gana el de mayor pu
 4. **Orden de línea** (0-99): desempata entre estaciones equivalentes.
 5. **Distancia:** menos tubos primero.
 
+Solo son candidatos los destinos que de verdad pueden recibir **ese** objeto: su puerto puede insertar, las flechas lo alcanzan, ni las reglas ni los filtros lo bloquean y tienen espacio útil. El espacio se comprueba casilla a casilla con `isItemValid` y una inserción simulada, así que una casilla de salida o restringida (por ejemplo la salida de un horno o el puesto de pociones para un lingote de hierro) no cuenta como libre. La red prueba los candidatos en orden de puntaje: si el primero rechaza el objeto al simular la inserción, pasa al siguiente válido hasta que uno lo acepte.
+
 Si ninguna estación acepta el item, no se saca nada de la fuente. Es el **backpressure**:
 la línea no escupe items al piso ni los pierde.
 
@@ -170,7 +172,7 @@ Requieren permiso de operador.
 /linepipes mark <pos> input|output|clear     marca el inventario como Entrada, Salida o sin marca
 /linepipes arrow <pos> <cara> out|in|toggle  gira la flecha de ese brazo (fuera, dentro o girar)
 /linepipes port <pos> <cara> install         instala un puerto en esa cara (debe tocar un inventario)
-/linepipes port <pos> <cara> remove          quita el puerto y hace caer los objetos de su filtro
+/linepipes port <pos> <cara> remove          quita el puerto y devuelve al suelo el item linepipes:port y los objetos de sus filtros
 /linepipes mode <pos> <cara> auto|pull|push|off
 /linepipes priority <pos> <cara> <0-99>
 /linepipes order <pos> <cara> <0-99>
@@ -178,7 +180,7 @@ Requieren permiso de operador.
 /linepipes filter <pos> <cara> list
 /linepipes filter <pos> <cara> clear
 /linepipes port <pos> <cara> extract add <objeto>    añade un objeto al filtro de extracción (admite NBT)
-/linepipes port <pos> <cara> extract|insert clear   vacía ese filtro
+/linepipes port <pos> <cara> extract|insert clear   vacía ese filtro y deja caer sus objetos al suelo junto al tubo
 /linepipes port <pos> <cara> extract|insert list    muestra lista, lista blanca/negra y metadatos
 /linepipes port <pos> <cara> extract|insert whitelist|blacklist
 /linepipes port <pos> <cara> extract|insert meta on|off

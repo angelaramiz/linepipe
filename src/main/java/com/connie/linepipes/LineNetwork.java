@@ -108,17 +108,31 @@ public final class LineNetwork {
             return total <= 0 ? 0.0 : (double) used / (double) total;
         }
 
+        /**
+         * Usable room for this stack: only counts slots that really accept it.
+         * A slot must pass isItemValid (so furnace output slots or restricted
+         * machine slots are skipped) and a simulated insertion tells how much
+         * of the stack that slot would take.
+         */
         int freeSpaceFor(ItemStack stack) {
+            if (stack.isEmpty()) {
+                return 0;
+            }
             int free = 0;
             int stackLimit = Math.min(stack.getMaxStackSize(), 64);
             for (int slot = 0; slot < handler.getSlots(); slot++) {
                 ItemStack current = handler.getStackInSlot(slot);
                 int limit = Math.min(handler.getSlotLimit(slot), stackLimit);
-                if (current.isEmpty()) {
-                    free += limit;
-                } else if (ItemStack.isSameItemSameTags(current, stack)) {
-                    free += Math.max(0, limit - current.getCount());
+                int room = current.isEmpty()
+                    ? limit
+                    : ItemStack.isSameItemSameTags(current, stack) ? limit - current.getCount() : 0;
+                if (room <= 0 || !handler.isItemValid(slot, stack)) {
+                    continue;
                 }
+                ItemStack probe = stack.copy();
+                probe.setCount(room);
+                ItemStack rejected = handler.insertItem(slot, probe, true);
+                free += Math.max(0, room - (rejected == null ? room : rejected.getCount()));
             }
             return free;
         }
@@ -247,45 +261,50 @@ public final class LineNetwork {
             if (!source.owner.extractFilter(source.face).allows(stack)) {
                 continue;
             }
-            Port destination = bestDestination(ports, source, stack, reachable);
-            if (destination == null) {
-                continue;
-            }
-            int amount = Math.min(Math.min(stack.getCount(), LinePipes.MAX_BATCH),
-                destination.freeSpaceFor(stack));
-            if (amount <= 0) {
-                continue;
-            }
-            ItemStack simulated = handler.extractItem(slot, amount, true);
-            if (simulated.isEmpty()) {
-                continue;
-            }
-            ItemStack rejected = insertAll(destination.handler, simulated, true);
-            int accepted = simulated.getCount() - rejected.getCount();
-            if (accepted <= 0) {
-                continue;
-            }
-            ItemStack taken = handler.extractItem(slot, accepted, false);
-            if (taken.isEmpty()) {
-                continue;
-            }
-            ItemStack leftover = insertAll(destination.handler, taken, false);
-            if (!leftover.isEmpty()) {
-                ItemStack back = insertAll(handler, leftover, false);
-                if (!back.isEmpty()) {
-                    Containers.dropItemStack(level, source.inventoryPos.getX() + 0.5,
-                        source.inventoryPos.getY() + 1.0, source.inventoryPos.getZ() + 0.5, back);
+            // Try every valid destination in score order: if the best one
+            // rejects the item when simulated, the next one gets a chance.
+            for (Port destination : destinations(ports, source, stack, reachable)) {
+                int amount = Math.min(Math.min(stack.getCount(), LinePipes.MAX_BATCH),
+                    destination.freeSpaceFor(stack));
+                if (amount <= 0) {
+                    continue;
                 }
+                ItemStack simulated = handler.extractItem(slot, amount, true);
+                if (simulated.isEmpty()) {
+                    break;
+                }
+                ItemStack rejected = insertAll(destination.handler, simulated, true);
+                int accepted = simulated.getCount() - rejected.getCount();
+                if (accepted <= 0) {
+                    continue;
+                }
+                ItemStack taken = handler.extractItem(slot, accepted, false);
+                if (taken.isEmpty()) {
+                    continue;
+                }
+                ItemStack leftover = insertAll(destination.handler, taken, false);
+                if (!leftover.isEmpty()) {
+                    ItemStack back = insertAll(handler, leftover, false);
+                    if (!back.isEmpty()) {
+                        Containers.dropItemStack(level, source.inventoryPos.getX() + 0.5,
+                            source.inventoryPos.getY() + 1.0, source.inventoryPos.getZ() + 0.5, back);
+                    }
+                }
+                moved += taken.getCount() - leftover.getCount();
+                break;
             }
-            moved += taken.getCount() - leftover.getCount();
         }
         return moved;
     }
 
-    private static Port bestDestination(List<Port> ports, Port source, ItemStack stack,
-                                        Set<BlockPos> reachable) {
-        Port best = null;
-        long bestScore = Long.MIN_VALUE;
+    /**
+     * Valid destinations for this stack, best score first. Valid means: it can
+     * sink, it is reachable following the arrows, it is not the source itself,
+     * the face and port filters allow the item, and it reports usable room.
+     */
+    private static List<Port> destinations(List<Port> ports, Port source, ItemStack stack,
+                                           Set<BlockPos> reachable) {
+        List<Port> candidates = new ArrayList<>();
         for (Port port : ports) {
             if (!port.canSink()) {
                 continue;
@@ -305,17 +324,19 @@ public final class LineNetwork {
             if (port.freeSpaceFor(stack) <= 0) {
                 continue;
             }
-            long score = (long) port.priority * 1_000_000L
-                + (port.holds(stack) ? 100_000L : 0L)
-                + (long) ((1.0 - port.fillRatio()) * 10_000.0)
-                - (long) port.order * 1_000L
-                - (long) port.distance * 10L;
-            if (score > bestScore) {
-                bestScore = score;
-                best = port;
-            }
+            candidates.add(port);
         }
-        return best;
+        // List.sort is stable: equal scores keep the network order.
+        candidates.sort((left, right) -> Long.compare(score(right, stack), score(left, stack)));
+        return candidates;
+    }
+
+    private static long score(Port port, ItemStack stack) {
+        return (long) port.priority * 1_000_000L
+            + (port.holds(stack) ? 100_000L : 0L)
+            + (long) ((1.0 - port.fillRatio()) * 10_000.0)
+            - (long) port.order * 1_000L
+            - (long) port.distance * 10L;
     }
 
     private static ItemStack insertAll(IItemHandler handler, ItemStack stack, boolean simulate) {

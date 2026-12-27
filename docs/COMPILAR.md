@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.3.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.3.1`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 

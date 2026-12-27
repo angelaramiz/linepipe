@@ -10,6 +10,23 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.3.1] - 2026-12-27
+
+Paquete de correcciones de duplicación y pérdida de objetos, y de resiliencia del despacho.
+
+### Corregido
+
+- **Romper una tubería en creativo ya no duplica puertos ni filtros.** `PipeBlock.playerWillDestroy` marca la tubería cuando la rompe un jugador en creativo y `onRemove` no tira nada en ese caso. En supervivencia siguen cayendo los puertos instalados y los objetos de sus filtros, y las roturas que no hace un jugador (comandos, explosiones) también los siguen tirando.
+- **`/linepipes port ... extract|insert clear` ya no destruye los objetos del filtro.** Antes de vaciar la lista, sus objetos caen al suelo en la posición de la tubería. El puerto y el filtro del otro lado quedan intactos.
+- **`/linepipes port ... remove` devuelve el ítem `linepipes:port` y los objetos de sus filtros**, igual que quitarlo agachado con la mano vacía. Ambos caminos comparten `PipeBlockEntity.uninstallPort`.
+- **El despacho prueba los siguientes destinos válidos si el mejor rechaza el objeto.** `LineNetwork.transferFrom` recorre los destinos candidatos ordenados por puntaje hasta que uno acepta la inserción simulada; un destino bloqueado ya no detiene la línea entera. La puntuación no cambia (prioridad, objeto ya presente, espacio libre, orden y distancia).
+- **`freeSpaceFor` cuenta solo espacio realmente usable para ese objeto.** Cada casilla debe pasar `isItemValid` y una inserción simulada; las casillas de salida o restringidas (por ejemplo un puesto de pociones para lingotes de hierro) ya no cuentan como libres.
+
+### Pruebas
+
+- `tools/test_v031.py` (servidor con RCON): rotura sin jugador con drops, rotura real por jugador en supervivencia (drops) y en creativo (sin drops) mediante un bot de pruebas, `port ... remove` y `port ... clear` con objetos devueltos al suelo, y estación de mayor prioridad que no acepta el objeto sin bloquear la línea.
+- `python tools/check_models.py` sigue en 264 comprobaciones OK.
+
 ## [0.3.0] - 2026-12-27
 
 El puerto de conexión pasa a ser un objeto propio que se instala en la tubería.

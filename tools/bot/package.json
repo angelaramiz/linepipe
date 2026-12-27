@@ -1,0 +1,11 @@
+{
+  "name": "linepipes-test-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot de pruebas para romper tuberias como jugador en tools/test_v031.py",
+  "main": "break_block.mjs",
+  "license": "MIT",
+  "dependencies": {
+    "mineflayer": "^4.25.0"
+  }
+}

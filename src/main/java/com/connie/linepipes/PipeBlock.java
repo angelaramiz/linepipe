@@ -182,9 +182,25 @@ public class PipeBlock extends BaseEntityBlock {
         return state;
     }
 
+    /**
+     * Creative breaks do not throw ports nor filter items. playerWillDestroy runs
+     * right before the block is removed, so it flags the block entity in time;
+     * non-player breaks (commands, explosions, pistons) never set the flag and
+     * keep dropping everything as before.
+     */
+    @Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide && player != null && player.isCreative()
+            && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            pipe.suppressDrops();
+        }
+        super.playerWillDestroy(level, pos, state, player);
+    }
+
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
+            && !pipe.dropsSuppressed()) {
             pipe.dropFilters(level, pos);
             for (Direction direction : Direction.values()) {
                 if (pipe.hasPort(direction)) {
@@ -215,10 +231,7 @@ public class PipeBlock extends BaseEntityBlock {
                 player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
                 return InteractionResult.CONSUME;
             }
-            pipe.setPort(port, false);
-            pipe.dropFaceFilters(level, pos, port);
-            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                new ItemStack(LinePipes.PORT.get()));
+            pipe.uninstallPort(level, port);
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.7F, 1.0F);
             player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
                 Component.translatable("linepipes.face." + port.getName())), true);

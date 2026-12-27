@@ -289,8 +289,7 @@ public final class LinePipesCommand {
                 "La cara " + direction.getName() + " no tiene ningun puerto instalado."), false);
             return 0;
         }
-        be.setPort(direction, false);
-        be.dropFaceFilters(level, be.getBlockPos(), direction);
+        be.uninstallPort(level, direction);
         context.getSource().sendSuccess(() -> Component.literal(
             "Puerto quitado de la cara " + direction.getName() + "."), false);
         return 1;
@@ -349,8 +348,12 @@ public final class LinePipesCommand {
     private static int clearPortFilter(CommandContext<CommandSourceStack> context, boolean extract)
         throws CommandSyntaxException {
         Direction direction = face(context);
-        portFilter(context, extract).clearContent();
-        String message = "Filtro de " + sideName(extract) + " (cara " + direction.getName() + "): borrado.";
+        portFilter(context, extract);
+        PipeBlockEntity be = pipe(context);
+        // Clear the list without destroying the items it held: they fall at the pipe.
+        be.dropPortFilter(context.getSource().getLevel(), be.getBlockPos(), direction, extract);
+        String message = "Filtro de " + sideName(extract) + " (cara " + direction.getName()
+            + "): borrado; sus objetos caen al suelo.";
         context.getSource().sendSuccess(() -> Component.literal(message), false);
         return 1;
     }
