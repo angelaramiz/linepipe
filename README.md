@@ -91,9 +91,11 @@ python tools\test_port_marks.py
 python tools\test_wrench.py
 python tools\test_port_filters.py
 python tools\test_port_item.py
+python tools\test_v031.py
+python tools\test_v040.py
 ```
 
-`check_models.py` no necesita servidor: revisa modelos, flechas, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga.
+`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos.
 
 ## Versión e historial
 
@@ -122,11 +124,12 @@ Qué número subir (mientras el mod está en `0.x`):
 node tools\gen-textures.mjs
 python tools\gen_pipe_wrench.py
 python tools\gen_port.py
+python tools\gen_port_visual_textures.py
 python tools\gen_assets.py
 python tools\gen_port_marker.py
 ```
 
-`gen-textures.mjs` dibuja las texturas de 16x16 (`pipe_core`, `pipe_arm` con la flecha y `pipe_cap`), `gen_pipe_wrench.py` el icono de la llave y `gen_port.py` el del puerto. `gen_assets.py` genera los modelos de cada brazo en sus dos sentidos (normal e `_in`), el blockstate con las propiedades `<cara>_arrow`, la loot table y el modelo del item de la tubería.
+`gen-textures.mjs` dibuja las texturas de 16x16 (`pipe_core`, `pipe_arm` con la flecha y `pipe_cap`), `gen_pipe_wrench.py` el icono de la llave, `gen_port.py` el del puerto y `gen_port_visual_textures.py` las texturas del puerto instalado (`port_collar`, `pipe_socket` y los indicadores `port_indicator_extract/insert/both/off`). `gen_assets.py` genera los modelos de cada brazo en sus dos sentidos (normal e `_in`), el blockstate con las propiedades `<cara>_arrow`, la loot table y el modelo del item de la tubería.
 
 ## Documentación
 

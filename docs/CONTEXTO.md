@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.3.1** (ver `CHANGELOG.md`).
+**0.4.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -58,6 +58,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.2.0` | 2026-12-27 | Flechas que dirigen el flujo, llave de tubería, puerto de conexión con interfaz y filtros, marcador de puerto, recetas, texturas de cobre mate, pestaña creativa y JEI, ritmo de 1 objeto por ciclo. |
 | `0.3.0` | 2026-12-27 | El puerto pasa a ser el item `linepipes:port` instalable y desinstalable; sin puerto instalado no hay flujo; comandos `port ... install|remove`; receta e icono del puerto. |
 | `0.3.1` | 2026-12-27 | Romper en creativo no duplica puertos ni filtros; `port ... clear` y `remove` devuelven los objetos al suelo; el despacho prueba los siguientes destinos válidos y el espacio libre se valida por casilla. |
+| `0.4.0` | 2026-12-27 | El puerto instalado se dibuja sobre el tubo con collar de cobre e indicador de modo (`extract`/`insert`/`both`/`off`); inventario sin puerto muestra boca oscura; estado visual `Visuals` sincronizado con `getUpdateTag`/`getUpdatePacket` y `sendBlockUpdated`. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 
@@ -92,6 +93,6 @@ El detalle de cada versión está en `CHANGELOG.md`.
   persistencia y ritmo.
 - Pendiente de prueba visual en cliente: pantalla del puerto, botones, arrastre de objetos,
   clic derecho real con el puerto, con la llave y con el marcador, y aspecto de las texturas/iconos.
-- No hay animación del objeto viajando por el tubo ni render del puerto instalado sobre la tubería.
+- No hay animación del objeto viajando por el tubo. El puerto instalado sí se dibuja en el cliente con `PipePortRenderer` (collar de cobre e indicador de modo por cara), y un inventario sin puerto muestra la boca oscura; el aspecto en un cliente real queda pendiente de comprobar con el jar nuevo.
 - Solo objetos; sin fluidos ni energía. Sin hilos: una red se procesa desde el tubo de menor
   coordenada.
