@@ -15,6 +15,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -190,14 +191,33 @@ public class PipeBlockEntity extends BlockEntity {
 
     /**
      * Uninstalls the port of one face like the crouching empty-hand click:
-     * removes it, drops its filter items and throws the port item itself.
+     * removes it, drops its filter items and gives back the port item.
      * Shared by the in-game click and /linepipes port ... remove.
      */
     public void uninstallPort(Level level, Direction direction) {
+        uninstallPort(level, direction, null);
+    }
+
+    /**
+     * Uninstalls the port of one face. When a player is given, the port item
+     * goes first into that player's inventory and only falls on the floor if
+     * the inventory is full; without a player it falls next to the pipe as
+     * before (commands and other non-player removals).
+     */
+    public void uninstallPort(Level level, Direction direction, @Nullable Player player) {
         setPort(direction, false);
         dropFaceFilters(level, worldPosition, direction);
+        ItemStack portStack = new ItemStack(LinePipes.PORT.get());
+        if (player != null && !level.isClientSide) {
+            boolean stored = player.getInventory().add(portStack);
+            if (!stored && !portStack.isEmpty()) {
+                Containers.dropItemStack(level, worldPosition.getX() + 0.5,
+                    worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, portStack);
+            }
+            return;
+        }
         Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5,
-            worldPosition.getZ() + 0.5, new ItemStack(LinePipes.PORT.get()));
+            worldPosition.getZ() + 0.5, portStack);
     }
 
     /** Drops the filter items stored in the ports (used when the pipe is broken). */

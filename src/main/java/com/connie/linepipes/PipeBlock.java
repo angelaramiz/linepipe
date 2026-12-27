@@ -302,7 +302,7 @@ public class PipeBlock extends BaseEntityBlock {
                 player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
                 return InteractionResult.CONSUME;
             }
-            pipe.uninstallPort(level, port);
+            pipe.uninstallPort(level, port, player);
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.7F, 1.0F);
             player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
                 Component.translatable("linepipes.face." + port.getName())), true);
@@ -331,6 +331,7 @@ public class PipeBlock extends BaseEntityBlock {
             buffer -> {
                 buffer.writeBlockPos(pos);
                 buffer.writeEnum(port);
+                buffer.writeComponent(PortMenu.connectedInventoryName(player.level(), pos, port));
             });
     }
 

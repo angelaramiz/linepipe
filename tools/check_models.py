@@ -181,7 +181,10 @@ def main():
                 "container.linepipes.port", "linepipes.port.extract", "linepipes.port.insert",
                 "linepipes.port.extract.on", "linepipes.port.insert.on",
                 "linepipes.port.whitelist", "linepipes.port.blacklist",
-                "linepipes.port.meta.on", "linepipes.port.meta.off"):
+                "linepipes.port.meta.on", "linepipes.port.meta.off",
+                "linepipes.port.header", "linepipes.port.no_inventory",
+                "linepipes.port.priority", "linepipes.port.order",
+                "linepipes.port.minus", "linepipes.port.plus"):
         check(key in es and key in en, f"idiomas: falta la clave {key}")
 
     if errors:

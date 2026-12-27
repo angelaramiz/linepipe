@@ -45,5 +45,11 @@
   "linepipes.port.blacklist": "Lista negra",
   "linepipes.port.meta.on": "Metadatos: Si",
   "linepipes.port.meta.off": "Metadatos: No",
-  "linepipes.port.filter": "Filtro (pon un objeto)"
+  "linepipes.port.filter": "Filtro (pon un objeto)",
+  "linepipes.port.header": "Cara: %s · Inventario: %s",
+  "linepipes.port.no_inventory": "sin inventario",
+  "linepipes.port.priority": "Prioridad",
+  "linepipes.port.order": "Orden",
+  "linepipes.port.minus": "-",
+  "linepipes.port.plus": "+"
 }

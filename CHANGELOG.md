@@ -10,6 +10,30 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.5.0] - 2026-12-27
+
+Mejoras de la pantalla del puerto: contexto de cara e inventario, shift-clic a filtros, prioridad y orden en pantalla y devolución del puerto al inventario.
+
+### Añadido
+
+- **Encabezado con contexto en la pantalla del puerto:** `PortScreen` muestra bajo el título la cara del tubo (Norte/Sur/Este/Oeste/Arriba/Abajo, con las claves `linepipes.face.*`) y el nombre traducido del bloque inventario conectado (Cofre, Horno, Barril, Tolva, etc., vía `linepipes.port.header`), para distinguir varios puertos del mismo tubo. `PortMenu` calcula el nombre en el servidor con `connectedInventoryName` y lo envía en los datos extra de apertura del menú; si no hay bloque, usa `linepipes.port.no_inventory`.
+- **Shift-clic del inventario del jugador hacia los filtros (`PortMenu.quickMoveStack`):** al hacer shift-clic en una casilla del inventario se mueve **1 objeto real** como entrada de filtro, sin duplicar ni perder nada. Si el puerto solo tiene activa la inserción (`push`), prioriza el filtro de inserción; en el resto de casos prioriza el de extracción; si el lado preferido está lleno, usa el primer hueco vacío del otro. No repite un objeto que ya esté en el filtro elegido. Shift-clic desde una casilla de filtro sigue devolviendo el objeto al inventario del jugador.
+- **Prioridad y orden desde la GUI:** dos filas nuevas con etiqueta, valor y botones `-` / `+` en `PortScreen` ajustan la prioridad y el orden de línea de esa cara entre 0 y 99. Los cambios se envían con botones del menú (`clickMenuButton`), se guardan en `PipeBlockEntity` (`setPriority` / `setOrder`, que invalidan la caché de red vía `setChanged`), se sincronizan al cliente por `ContainerData` (datos 6 y 7) y son los mismos valores que usan `/linepipes priority` y `/linepipes order`.
+- **Quitar puerto agachado devuelve el ítem al inventario:** `PipeBlockEntity.uninstallPort(level, direction, player)` intenta meter `linepipes:port` en el inventario del jugador con `Inventory.add` y solo lo tira al suelo si no cabe. El clic agachado con la mano vacía en `PipeBlock.use` pasa el jugador; `/linepipes port ... remove` y las roturas sin jugador mantienen la caída al suelo.
+- **Traducciones:** nuevas claves en `en_us.json` y `es_es.json` (`linepipes.port.header`, `linepipes.port.no_inventory`, `linepipes.port.priority`, `linepipes.port.order`, `linepipes.port.minus`, `linepipes.port.plus`), sin texto hardcodeado en pantalla.
+
+### Cambiado
+
+- **Versión:** `mod_version=0.5.0` en `gradle.properties`.
+- **Documentación:** `README.md`, `docs/COMPILAR.md`, `docs/CONTEXTO.md`, `docs/LINE PIPES - DISENO.md` y `docs/REFERENCIAS.md` actualizados para reflejar la GUI de prioridad/orden, el encabezado, el shift-clic y el nuevo comportamiento al quitar puertos.
+
+### Pruebas
+
+- `tools/test_v050.py` (**14 pruebas**, servidor Forge con RCON y bot mineflayer `tools/bot/port_gui.mjs`): prioridad y orden por comando (info, NBT, persistencia tras guardar y recargar un chunk lejano, efecto en el despacho e invalidación inmediata de la caché), encabezado con cara e inventario conectado (barril y horno en dos caras del mismo tubo), botones `-`/`+` con sincronización por `ContainerData`, persistencia en el bloque, límites 0..99 y efecto en el despacho, shift-clic del inventario al filtro de extracción y al de inserción priorizado, sin duplicar y de vuelta al inventario, uso del otro filtro cuando el preferido está lleno 9/9, y quitar puerto agachado devolviéndolo al inventario (incluido el último hueco con 35/36 casillas ocupadas; el comando sin jugador sigue tirándolo al suelo).
+- `python tools/check_models.py`: **282 comprobaciones OK** (incluye las 6 claves nuevas de idioma).
+- Suite completa de servidor: **98 pruebas OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13 y `test_v050` 14), con el bot mineflayer disponible.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.5.0.jar` (SHA-256 `713eb627737dbbc51018253b211c27443395b73c9eb8da1f7e5bc16857eafd7e`).
+
 ## [0.4.2] - 2026-12-27
 
 Pruebas de integración con hornos, tolvas, cofres dobles, creativo y drops; dos correcciones reales en `LineNetwork`.

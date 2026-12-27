@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.4.2`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.5.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -55,6 +55,7 @@ python tools\test_v031.py
 python tools\test_v040.py
 python tools\test_v041.py
 python tools\test_v042.py
+python tools\test_v050.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -66,6 +67,7 @@ python tools\test_v042.py
 - `test_v040.py` (7): estado visual sincronizado (`Visuals`/`Ports`) al instalar, quitar, cambiar modo y marcar puertos.
 - `test_v041.py` (10): distancia desde la fuente, invalidación inmediata de la caché de red, red con bucle y ramas y resiliencia con un chunk descargado.
 - `test_v042.py` (13): cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos con bot mineflayer en supervivencia y creativo.
+- `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a filtros, quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
 - `test_v040.py` (7): estado visual `Visuals` por cara al instalar, quitar, cambiar modo, marcar y persistir.
 

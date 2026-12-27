@@ -192,7 +192,7 @@ Requieren permiso de operador.
 /linepipes port <pos> <cara> extract|insert meta on|off
 ```
 
-`<cara>` es `north`, `south`, `east`, `west`, `up` o `down`.
+`<cara>` es `north`, `south`, `east`, `west`, `up` o `down`. La prioridad y el orden de una cara también se ajustan con los botones `-`/`+` de su pantalla.
 Los comandos `extract`/`insert` exigen que la cara tenga un puerto instalado; si no, responden con un error
 que indica cómo instalarlo.
 
@@ -221,12 +221,12 @@ La fuente entrega, por ejemplo, hierro y cobre mezclados:
 
 Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hierro.
 
-## Límites de la versión 0.4.1
+## Límites de la versión 0.5.0
 
 - No hay animación del item viajando por el tubo: el movimiento es instantáneo entre puertos.
 - Solo items. Sin fluidos ni energía.
 - El puerto instalado se dibuja con un renderizador de entidad de bloque: collar e indicador de modo por cara; el inventario sin puerto muestra la boca oscura. Se complementa con `/linepipes info` y los mensajes.
-- La interfaz del puerto configura Extraer/Insertar y los filtros de cada cara. Prioridad, orden y reglas por etiqueta/mod siguen por comando.
+- La interfaz del puerto configura Extraer/Insertar, los filtros y la prioridad y el orden de cada cara (botones `-`/`+`, mismo valor que `/linepipes priority` y `/linepipes order`). Las reglas por etiqueta/mod siguen por comando.
 - Los filtros del puerto comparan por tipo de objeto o por NBT completo; no usan etiquetas (`#forge:ingots`) ni mods (`@create`): para eso están las reglas de `/linepipes filter`.
 - Una red se procesa por el tubo de menor coordenada de su componente cargada; sin hilos. El BFS se hace una vez por componente y ciclo gracias a la caché de red, y nunca se leen chunks descargados ni se fuerzan cargas.
 - Una componente de más de 4096 tubos cargados no se despacha (límite de seguridad `MAX_NETWORK_PIPES`).
@@ -238,7 +238,7 @@ Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hier
 ## Siguientes pasos
 
 1. Dibujar el puerto instalado sobre el tubo (modelo o renderizador) y abrir la interfaz desde el cliente con clic real.
-2. Prioridad, orden y reglas por etiqueta/mod también en la pantalla del puerto (ahora se abren con clic derecho y cubren extracción, inserción y filtros).
-3. Copiar/pegar filtros entre puertos o guardar plantillas.
+2. Copiar/pegar filtros entre puertos o guardar plantillas.
+3. Reglas por etiqueta/mod también en la pantalla del puerto.
 4. Sensor de estación: señal de redstone cuando falta un item concreto.
 5. Animación del item viajando y sonido.

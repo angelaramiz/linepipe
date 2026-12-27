@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.4.0** (ver `CHANGELOG.md`).
+**0.5.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -32,7 +32,7 @@ enlaces en `REFERENCIAS.md`.
   tubería distinta para extraer, otra para insertar, otra para filtrar).
 - **El puerto es un item aparte de la tubería.** Desde la 0.3.0, `linepipes:port` se instala en una
   cara del tubo junto a un inventario; sin puerto, esa cara no intercambia nada. El puerto tiene su
-  propia pantalla con Extracción e Inserción, lista blanca/negra, metadatos y 9 casillas de filtro.
+  propia pantalla con encabezado de cara e inventario conectado, Extracción e Inserción, lista blanca/negra, metadatos, 9 casillas de filtro por lado y controles de prioridad y orden.
 - **Las flechas dirigen el flujo.** Cada brazo lleva una flecha `in` (entra a la unión) u `out`
   (sale de la unión). Los objetos solo pasan entre dos tubos si las flechas continúan el mismo
   sentido. Una tubería nueva nace con las seis en `out` hasta que se alinean con la llave o con
@@ -59,6 +59,9 @@ enlaces en `REFERENCIAS.md`.
 | `0.3.0` | 2026-12-27 | El puerto pasa a ser el item `linepipes:port` instalable y desinstalable; sin puerto instalado no hay flujo; comandos `port ... install|remove`; receta e icono del puerto. |
 | `0.3.1` | 2026-12-27 | Romper en creativo no duplica puertos ni filtros; `port ... clear` y `remove` devuelven los objetos al suelo; el despacho prueba los siguientes destinos válidos y el espacio libre se valida por casilla. |
 | `0.4.0` | 2026-12-27 | El puerto instalado se dibuja sobre el tubo con collar de cobre e indicador de modo (`extract`/`insert`/`both`/`off`); inventario sin puerto muestra boca oscura; estado visual `Visuals` sincronizado con `getUpdateTag`/`getUpdatePacket` y `sendBlockUpdated`. |
+| `0.4.1` | 2026-12-27 | Caché de red por dimensión, distancia desde la fuente, resiliencia con chunks descargados y límite de 4096 tubos por componente. |
+| `0.4.2` | 2026-12-27 | Cofres dobles como un solo inventario, hornos por cara, tolvas con backpressure y correcciones de drops en creativo. |
+| `0.5.0` | 2026-12-27 | GUI del puerto con cara e inventario visible, shift-clic del inventario a filtros, botones de prioridad y orden, y quitar puerto agachado lo devuelve al inventario. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

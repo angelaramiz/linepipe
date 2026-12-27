@@ -86,14 +86,14 @@ reparto por estación.
 
 ## Cuadro comparativo
 
-| Aspecto | LinePipes 0.3.0 | Classic Pipes 1.1.7 | Pretty Pipes (1.20.1) | BuildCraft CE 8.0.34 |
+| Aspecto | LinePipes 0.5.0 | Classic Pipes 1.1.7 | Pretty Pipes (1.20.1) | BuildCraft CE 8.0.34 |
 |---|---|---|---|---|
 | Enfoque | Despacho por estación sobre una tubería base | Familias de tuberías básicas + red de ordenación y fabricación | Tubería simple + módulos de tres niveles + terminales | Transporte clásico por tuberías especializadas |
 | Cómo conecta con inventarios | Item `linepipes:port` instalado en una cara del tubo | Cada tubería se conecta según su tipo | Tubería + módulos colocados en ella | Tuberías especializadas (extracción con cobre, etc.) |
 | Dirección del flujo | Flechas `in`/`out` por brazo, giran con llave | Según tipo de tubería, redstone y filtros de lado | Módulos de extracción/recuperación + llave para cubrir conexiones | Reglas de cada tubería |
 | Filtros | 9 ranuras por lado del puerto (extracción e inserción), lista blanca/negra, metadatos NBT, reglas por etiqueta/mod por comando | Filtros por objeto, etiqueta o mod; "Match Components" en varias tuberías | Módulos de filtro y modificadores (daño, NBT, etiqueta, mod, ranuras, orden) | Filtros/extracción según tubería |
 | Ritmo | 1 objeto por ciclo, ciclo cada 0,5 s por red | 1 objeto cada 8 ticks (0,4 s) en cobre básica; avanzada extrae pilas | Depende del nivel de módulo de velocidad/extracción | El de cada tubería |
-| Prioridad/orden | Prioridad por cara (0-99) y orden de línea (0-99) por comando | Enrutado por filtros y red | Módulos de prioridad alta/baja y velocidad | Lógica de cada tubería |
+| Prioridad/orden | Prioridad por cara (0-99) y orden de línea (0-99) por comando o en la pantalla del puerto | Enrutado por filtros y red | Módulos de prioridad alta/baja y velocidad | Lógica de cada tubería |
 | Extra * | Marcador de puerto opcional, comandos de administración | Red de tuberías, artesanía automática, fluidos | Terminales, artesanía automática, cubiertas, redstone | Amplio ecosistema de máquinas y energía |
 | Licencia | Código del proyecto bajo MIT (ver `mods.toml`) | CC BY-NC-SA 4.0 | MIT | MPL-2.0 |
 

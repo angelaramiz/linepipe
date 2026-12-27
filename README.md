@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.4.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.5.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Uso rápido
 
@@ -15,9 +15,12 @@ Versión actual: **0.4.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
    - Para invertir el sentido, gira las flechas al oeste (`out` en el brazo oeste, `in` en el este).
 4. **Puerto de conexión (`linepipes:port`, item aparte de la tubería).** Sin un puerto instalado en esa cara, el tubo no intercambia nada con el inventario. Con el Puerto de conexión en la mano, haz clic derecho en una tubería que toque un cofre, barril o máquina:
    - Se instala en la cara que toca el inventario (si esa cara está oculta, en la cara con inventario más cercana al punto pulsado), gasta 1 puerto en supervivencia, suena y abre la pantalla del puerto.
-   - **Quitar el puerto:** agachado y clic derecho con la mano vacía sobre la tubería con puerto. Devuelve 1 puerto al suelo y caen los objetos de sus filtros.
+   - **Quitar el puerto:** agachado y clic derecho con la mano vacía sobre la tubería con puerto. Devuelve 1 puerto al inventario del jugador (y solo cae al suelo si el inventario está lleno); los objetos de sus filtros caen al suelo.
    - **Romper la tubería:** caen sus puertos instalados y los objetos de todos sus filtros.
    - **Abrir la interfaz:** con la **mano vacía**, clic derecho en una tubería con puerto instalado (se abre el puerto más cercano al punto pulsado, o el de la cara pulsada si tiene puerto). Si el tubo no tiene ningún puerto, avisa de que hay que instalar uno.
+   - **Encabezado con contexto:** la pantalla muestra la **cara** del tubo (Norte/Sur/Este/Oeste/Arriba/Abajo) y el **inventario conectado** (Cofre, Horno, Barril, Tolva, etc.) para saber qué puerto editas cuando el mismo tubo tiene varios.
+   - **Shift-clic a filtros:** con shift-clic en un objeto de tu inventario se coloca 1 objeto real como entrada de filtro, sin duplicar ni perder nada. Si el puerto solo tiene activa la inserción, prioriza el filtro de inserción; si no, el de extracción, y si está lleno usa el primer hueco libre del otro lado. Shift-clic en una casilla de filtro devuelve su objeto al inventario.
+   - **Prioridad y orden en pantalla:** los botones `-` / `+` ajustan la **Prioridad** y el **Orden** de esa cara entre 0 y 99. El valor se ve en pantalla, se guarda en el bloque, invalida la caché de red y es el mismo que usan `/linepipes priority` y `/linepipes order`.
    - **Extracción** (izquierda): objetos que salen del inventario. **Inserción** (derecha): objetos que entran en él.
    - `Extraer: Sí/No` e `Insertar: Sí/No`: permiten o cortan ese sentido en el puerto. Si está en No, el puerto no saca o no mete aunque la flecha apunte hacia allí.
    - `Lista blanca` / `Lista negra`: con lista blanca solo pasan los objetos de la lista; con lista negra se bloquean los de la lista. Lista vacía = sin filtro (pasa todo).
@@ -42,7 +45,7 @@ Versión actual: **0.4.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 /linepipes run 1 100 0
 ```
 
-Siguen existiendo `/linepipes mode`, `/linepipes priority`, `/linepipes order`, `/linepipes filter` (reglas por etiqueta o mod), `/linepipes mark` y `/linepipes recipes`. Los comandos de filtro `port ... extract|insert` exigen que la cara tenga un puerto instalado.
+También existen `/linepipes mode`, `/linepipes priority`, `/linepipes order` (mismos valores que los botones de la pantalla del puerto), `/linepipes filter` (reglas por etiqueta o mod), `/linepipes mark` y `/linepipes recipes`. Los comandos de filtro `port ... extract|insert` exigen que la cara tenga un puerto instalado.
 
 ## Aspecto
 
@@ -88,7 +91,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.2`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.5.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -105,9 +108,10 @@ python tools\test_v031.py
 python tools\test_v040.py
 python tools\test_v041.py
 python tools\test_v042.py
+python tools\test_v050.py
 ```
 
-`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer.
+`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a filtros en ambos sentidos, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo).
 
 ## Versión e historial
 
