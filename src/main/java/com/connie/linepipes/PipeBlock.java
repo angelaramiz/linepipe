@@ -141,6 +141,7 @@ public class PipeBlock extends BaseEntityBlock {
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
         if (!level.isClientSide) {
+            LineNetwork.invalidate(level);
             level.setBlock(pos, computeConnections(level, pos, state), Block.UPDATE_ALL);
         }
     }
@@ -152,12 +153,16 @@ public class PipeBlock extends BaseEntityBlock {
         if (level.isClientSide) {
             return;
         }
+        LineNetwork.invalidate(level);
         BlockState updated = computeConnections(level, pos, state);
         if (updated != state) {
             level.setBlock(pos, updated, Block.UPDATE_ALL);
         }
         for (Direction direction : Direction.values()) {
             BlockPos neighbour = pos.relative(direction);
+            if (!level.isLoaded(neighbour)) {
+                continue;
+            }
             BlockState neighbourState = level.getBlockState(neighbour);
             if (neighbourState.getBlock() instanceof PipeBlock) {
                 BlockState fixed = computeConnections(level, neighbour, neighbourState);
@@ -168,19 +173,64 @@ public class PipeBlock extends BaseEntityBlock {
         }
     }
 
-    /** Connects to pipes and to any inventory that offers an item handler. */
+    /** True when the position is inside a loaded chunk; never forces a chunk load. */
+    static boolean isLoaded(LevelAccessor level, BlockPos pos) {
+        if (level instanceof Level actual) {
+            return actual.isLoaded(pos);
+        }
+        return !level.isOutsideBuildHeight(pos) && level.hasChunkAt(pos);
+    }
+
+    /** Connects to loaded pipes and to loaded inventories that offer an item handler. */
     public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
         for (Direction direction : Direction.values()) {
             BlockPos neighbour = pos.relative(direction);
-            boolean connect = level.getBlockState(neighbour).getBlock() instanceof PipeBlock;
-            if (!connect && level.getBlockEntity(neighbour) != null) {
-                connect = level.getBlockEntity(neighbour)
-                    .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
-                    .isPresent();
+            boolean connect = false;
+            if (isLoaded(level, neighbour)) {
+                connect = level.getBlockState(neighbour).getBlock() instanceof PipeBlock;
+                if (!connect) {
+                    BlockEntity entity = level.getBlockEntity(neighbour);
+                    if (entity != null) {
+                        connect = entity
+                            .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
+                            .isPresent();
+                    }
+                }
             }
             state = state.setValue(CONNECTIONS.get(direction), connect);
         }
         return state;
+    }
+
+    /** Recomputes this pipe and its loaded pipe neighbours (used after a chunk loads). */
+    static void refreshConnectionsAround(Level level, BlockPos pos) {
+        if (level.isClientSide) {
+            return;
+        }
+        refreshConnectionsAt(level, pos);
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbour = pos.relative(direction);
+            if (!level.isLoaded(neighbour)) {
+                continue;
+            }
+            if (level.getBlockState(neighbour).getBlock() instanceof PipeBlock) {
+                refreshConnectionsAt(level, neighbour);
+            }
+        }
+    }
+
+    private static void refreshConnectionsAt(Level level, BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock)) {
+            return;
+        }
+        BlockState updated = computeConnections(level, pos, state);
+        if (updated != state) {
+            level.setBlock(pos, updated, Block.UPDATE_ALL);
+        }
     }
 
     /** Refreshes every pipe touching an inventory whose port marker changed. */
@@ -188,8 +238,12 @@ public class PipeBlock extends BaseEntityBlock {
         if (!(level instanceof ServerLevel server)) {
             return;
         }
+        LineNetwork.invalidate(server);
         for (Direction direction : Direction.values()) {
             BlockPos pipePos = inventoryPos.relative(direction);
+            if (!server.isLoaded(pipePos)) {
+                continue;
+            }
             if (server.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe) {
                 pipe.refreshVisualState();
             }
@@ -213,6 +267,9 @@ public class PipeBlock extends BaseEntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+        if (!level.isClientSide) {
+            LineNetwork.invalidate(level);
+        }
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
             && !pipe.dropsSuppressed()) {
             pipe.dropFilters(level, pos);
@@ -326,9 +383,13 @@ public class PipeBlock extends BaseEntityBlock {
         return best;
     }
 
-    /** True when the block on the other side of this face offers an item handler. */
+    /** True when the loaded block on the other side of this face offers an item handler. */
     public static boolean hasInventoryAt(Level level, BlockPos pos, Direction direction) {
-        BlockEntity neighbour = level.getBlockEntity(pos.relative(direction));
+        BlockPos neighbourPos = pos.relative(direction);
+        if (!level.isLoaded(neighbourPos)) {
+            return false;
+        }
+        BlockEntity neighbour = level.getBlockEntity(neighbourPos);
         return neighbour != null && neighbour
             .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
             .isPresent();

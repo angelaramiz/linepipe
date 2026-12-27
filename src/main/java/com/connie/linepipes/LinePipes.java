@@ -101,6 +101,10 @@ public final class LinePipes {
         TABS.register(bus);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onBuildCreativeTab);
+        MinecraftForge.EVENT_BUS.addListener(LineNetwork::onChunkLoad);
+        MinecraftForge.EVENT_BUS.addListener(LineNetwork::onChunkUnload);
+        MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
         LOGGER.info("LinePipes listo: despachador de linea cargado.");
     }
 

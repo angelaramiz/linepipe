@@ -255,6 +255,7 @@ public final class LinePipesCommand {
             }
         }
         level.setBlock(pos, state.setValue(property, next), Block.UPDATE_ALL);
+        LineNetwork.invalidate(level);
         String message = "Flecha " + direction.getName() + ": " + next.getSerializedName()
             + (next == FlowArrow.IN ? " (entra al tubo)" : " (sale del tubo)") + ".";
         context.getSource().sendSuccess(() -> Component.literal(message), false);

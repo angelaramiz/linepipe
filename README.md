@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.4.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.4.1** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Uso rápido
 
@@ -64,9 +64,13 @@ Para que un objeto salga de la fuente y llegue a una estación:
 1. La cara de la fuente debe tener un puerto instalado, la flecha del brazo debe apuntar hacia dentro (`in`), el puerto debe permitir extraer y el filtro de extracción debe dejar pasar el objeto.
 2. Debe existir un camino de tubos con las flechas alineadas en el mismo sentido desde el tubo de la fuente hasta el tubo de la estación.
 3. La cara de la estación debe tener un puerto instalado, la flecha del brazo debe apuntar hacia fuera (`out`), el puerto debe permitir insertar y tanto el filtro de inserción como las reglas antiguas de la cara deben aceptar el objeto.
-4. Entre las estaciones que cumplen lo anterior, el orden de decisión es: prioridad de la cara, si la estación ya tiene ese objeto, estación más vacía, orden de línea y distancia en tubos.
+4. Entre las estaciones que cumplen lo anterior, el orden de decisión es: prioridad de la cara, si la estación ya tiene ese objeto, estación más vacía, orden de línea y distancia en tubos contada desde el tubo de la fuente siguiendo las flechas que forman el camino.
 
 Si ninguna estación acepta, el objeto no sale de la fuente. Nada al piso, nada perdido.
+
+### Redes grandes y chunks descargados
+
+La red solo mira los chunks cargados: nunca fuerza la carga de un chunk para alcanzar una tubería. El controlador es el tubo de menor coordenada de la parte conectada que está cargada; si un tubo queda en un chunk descargado, la parte cargada sigue trabajando con su controlador y al recargar el chunk se reconecta. El recorrido de la red se cachea durante un ciclo (10 ticks) y se invalida al instante con cualquier cambio de tubos, flechas, puertos, filtros o inventarios vecinos, y al cargar o descargar chunks. Como límite de seguridad, una red de más de 4096 tubos cargados en una misma componente no se despacha y `/linepipes info` lo avisa.
 
 ## Compilar
 
@@ -78,7 +82,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.4.1`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -93,9 +97,10 @@ python tools\test_port_filters.py
 python tools\test_port_item.py
 python tools\test_v031.py
 python tools\test_v040.py
+python tools\test_v041.py
 ```
 
-`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos.
+`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo y marcar puertos. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado.
 
 ## Versión e historial
 

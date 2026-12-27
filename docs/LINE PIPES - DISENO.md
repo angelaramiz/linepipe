@@ -133,9 +133,15 @@ Para cada item, la red puntúa todos los puertos de salida y gana el de mayor pu
 2. **Demanda:** si la estación ya tiene ese item, gana. Así se llena una estación entera antes de pasar a la siguiente, que es la secuencia de ensamblaje.
 3. **Espacio libre:** prefiere la estación más vacía.
 4. **Orden de línea** (0-99): desempata entre estaciones equivalentes.
-5. **Distancia:** menos tubos primero.
+5. **Distancia desde la fuente:** menos tubos primero, contando el camino más corto desde el tubo de la fuente hasta el tubo del destino siguiendo las flechas válidas (no desde el tubo controlador).
 
 Solo son candidatos los destinos que de verdad pueden recibir **ese** objeto: su puerto puede insertar, las flechas lo alcanzan, ni las reglas ni los filtros lo bloquean y tienen espacio útil. El espacio se comprueba casilla a casilla con `isItemValid` y una inserción simulada, así que una casilla de salida o restringida (por ejemplo la salida de un horno o el puesto de pociones para un lingote de hierro) no cuenta como libre. La red prueba los candidatos en orden de puntaje: si el primero rechaza el objeto al simular la inserción, pasa al siguiente válido hasta que uno lo acepte.
+
+### Caché de red y chunks descargados
+
+La red se calcula solo con chunks cargados: cada lectura de bloque, BlockEntity o inventario vecino comprueba `level.isLoaded(pos)` y nunca fuerza la carga de un chunk. El **controlador efectivo** es el tubo de menor coordenada de la componente conectada que está cargada en ese momento. Si una parte de la red cae en un chunk descargado, la parte cargada sigue despachando con su propio controlador; al recargar el chunk se refrescan las conexiones de las tuberías del borde y la red vuelve a unirse. El ciclo natural lo ejecuta el tubo de menor coordenada de la componente que esté en un chunk con tick de bloques (`shouldTickBlocksAt`); si ninguno lo está, `/linepipes run` usa el controlador. Así una franja de chunks cargados pero sin tick no deja la red parada.
+
+Para no repetir el BFS por cada tubo, el resultado de cada componente se guarda en una caché por dimensión durante un ciclo de despacho (`TRANSFER_INTERVAL`, 10 ticks): los demás tubos de la componente solo consultan el mapa y el controlador ejecuta el despacho. La caché se invalida al instante al colocar o romper tubos, girar flechas, instalar, quitar o modificar puertos, modos, filtros, reglas, prioridades u órdenes, al cambiar un bloque o inventario vecino, y al cargar o descargar chunks o niveles; además caduca sola al terminar el ciclo. Como límite de seguridad, una componente de más de **4096 tubos cargados** (`LineNetwork.MAX_NETWORK_PIPES`) no se despacha; `/linepipes info` lo avisa. El turno entre varias fuentes es rotativo y guarda el índice siguiente dentro de la lista actual de fuentes, sin recortes arbitrarios a 1000.
 
 Si ninguna estación acepta el item, no se saca nada de la fuente. Es el **backpressure**:
 la línea no escupe items al piso ni los pierde.
@@ -215,14 +221,15 @@ La fuente entrega, por ejemplo, hierro y cobre mezclados:
 
 Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hierro.
 
-## Límites de la versión 0.3 (actualizados en 0.4)
+## Límites de la versión 0.4.1
 
 - No hay animación del item viajando por el tubo: el movimiento es instantáneo entre puertos.
 - Solo items. Sin fluidos ni energía.
 - El puerto instalado se dibuja con un renderizador de entidad de bloque: collar e indicador de modo por cara; el inventario sin puerto muestra la boca oscura. Se complementa con `/linepipes info` y los mensajes.
 - La interfaz del puerto configura Extraer/Insertar y los filtros de cada cara. Prioridad, orden y reglas por etiqueta/mod siguen por comando.
 - Los filtros del puerto comparan por tipo de objeto o por NBT completo; no usan etiquetas (`#forge:ingots`) ni mods (`@create`): para eso están las reglas de `/linepipes filter`.
-- Una red se procesa por el tubo de menor coordenada; sin hilos.
+- Una red se procesa por el tubo de menor coordenada de su componente cargada; sin hilos. El BFS se hace una vez por componente y ciclo gracias a la caché de red, y nunca se leen chunks descargados ni se fuerzan cargas.
+- Una componente de más de 4096 tubos cargados no se despacha (límite de seguridad `MAX_NETWORK_PIPES`).
 - `auto` ya no nivela entre puertos: con la flecha en `in` el puerto es fuente y con la flecha en `out` es destino, así que no hay rebotes entre cofres.
 - El marcador no se dibuja pegado al bloque: se consulta con `/linepipes info` y el mensaje al marcarlo (sin holograma ni integración con Jade).
 - Las flechas no se mueven solas: fijan el camino y se giran a mano con la llave o con `/linepipes arrow`; si una unión no las tiene continuas, el flujo se corta ahí.

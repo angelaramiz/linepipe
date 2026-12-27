@@ -7,16 +7,27 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.level.ChunkEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.items.IItemHandler;
 
 /**
@@ -33,10 +44,29 @@ import net.minecraftforge.items.IItemHandler;
  *
  * <p>Each item is sent to the best reachable outlet by: priority, existing
  * stock (fills one station before moving to the next), free space, line order
- * and pipe distance. That is what turns a bundle of pipes into a dispatcher
- * for a multi-purpose line.
+ * and pipe distance measured from the source pipe following the arrows. That
+ * is what turns a bundle of pipes into a dispatcher for a multi-purpose line.
+ *
+ * <p>Only loaded chunks take part: every block or block entity lookup checks
+ * {@code level.isLoaded(pos)} first, so a pipe in an unloaded chunk never
+ * forces a chunk load and never blocks the loaded part of the network. The
+ * effective controller is the lowest-coordinate pipe of the connected
+ * component that is loaded right now. Component lookups are cached for one
+ * dispatch cycle and invalidated immediately on any relevant change.
  */
 public final class LineNetwork {
+    /** Safety cap for one connected component; larger networks are not dispatched. */
+    public static final int MAX_NETWORK_PIPES = 4096;
+    /** Ticks a cached component stays valid without an explicit invalidation. */
+    private static final int CACHE_TTL = LinePipes.TRANSFER_INTERVAL;
+
+    private static final Map<ResourceKey<Level>, LevelCache> CACHES = new ConcurrentHashMap<>();
+    private static final Queue<PendingChunk> PENDING_CHUNKS = new ConcurrentLinkedQueue<>();
+
+    /** Chunk whose pipe connections must be refreshed on the next server tick. */
+    private record PendingChunk(ServerLevel level, ChunkPos pos) {
+    }
+
     private LineNetwork() {
     }
 
@@ -52,6 +82,7 @@ public final class LineNetwork {
         final PortRole mark;
         final int priority;
         final int order;
+        /** Distance to the controller pipe, for /linepipes info. */
         final int distance;
         final PipeBlockEntity owner;
         /** Arrow of this arm: in points into the junction, out away from it. */
@@ -138,30 +169,73 @@ public final class LineNetwork {
         }
     }
 
-    /** Ticked every cycle by the lowest pipe of a network. */
+    /** Cached connected component of loaded pipes and its effective controller. */
+    private static final class Component {
+        /** Lowest-coordinate pipe of the loaded component (reported by /linepipes info). */
+        final BlockPos controller;
+        /**
+         * Lowest-coordinate pipe that actually ticks blocks in the loaded
+         * component; it runs the cycle. Falls back to the controller when no
+         * pipe of the component is in a block-ticking chunk.
+         */
+        final BlockPos dispatcher;
+        final List<BlockPos> pipes;
+        final boolean tooLarge;
+        final long builtTick;
+
+        Component(BlockPos controller, BlockPos dispatcher, List<BlockPos> pipes,
+                  boolean tooLarge, long builtTick) {
+            this.controller = controller;
+            this.dispatcher = dispatcher;
+            this.pipes = pipes;
+            this.tooLarge = tooLarge;
+            this.builtTick = builtTick;
+        }
+    }
+
+    /** Per-dimension map from every pipe of a cached component to that component. */
+    private static final class LevelCache {
+        final Map<BlockPos, Component> byPipe = new HashMap<>();
+    }
+
+    /** Ticked every cycle by every loaded pipe; only the component controller dispatches. */
     static void serve(ServerLevel level, BlockPos start, PipeBlockEntity self) {
-        List<BlockPos> pipes = collectPipes(level, start);
+        if (!level.isLoaded(start)) {
+            return;
+        }
+        Component component = componentAt(level, start);
+        if (component.tooLarge || component.pipes.isEmpty()) {
+            return;
+        }
+        if (!component.dispatcher.equals(start)) {
+            return;
+        }
+        List<BlockPos> pipes = loadedPipes(level, component.pipes);
         if (pipes.isEmpty()) {
             return;
         }
-        BlockPos controller = Collections.min(pipes);
-        if (!controller.equals(start)) {
-            return;
-        }
-        run(level, controller, self, pipes);
+        run(level, component.controller, self, pipes);
     }
 
     /** Forces one dispatch cycle. Used by /linepipes run. */
     public static int force(ServerLevel level, BlockPos origin) {
-        List<BlockPos> pipes = collectPipes(level, origin);
+        if (!level.isLoaded(origin)) {
+            return 0;
+        }
+        Component component = componentAt(level, origin);
+        if (component.tooLarge || component.pipes.isEmpty()) {
+            return 0;
+        }
+        BlockPos runner = component.dispatcher;
+        if (!level.isLoaded(runner)
+            || !(level.getBlockEntity(runner) instanceof PipeBlockEntity be)) {
+            return 0;
+        }
+        List<BlockPos> pipes = loadedPipes(level, component.pipes);
         if (pipes.isEmpty()) {
             return 0;
         }
-        BlockPos controller = Collections.min(pipes);
-        if (!(level.getBlockEntity(controller) instanceof PipeBlockEntity be)) {
-            return 0;
-        }
-        return run(level, controller, be, pipes);
+        return run(level, component.controller, be, pipes);
     }
 
     private static int run(ServerLevel level, BlockPos controller, PipeBlockEntity be, List<BlockPos> pipes) {
@@ -183,15 +257,17 @@ public final class LineNetwork {
         }
         // Items only reach outlets whose pipes can be reached following arrows.
         Map<BlockPos, List<BlockPos>> edges = directedEdges(level, pipes);
-        Map<BlockPos, Set<BlockPos>> reachableByPipe = new HashMap<>();
+        Map<BlockPos, Map<BlockPos, Integer>> distancesByPipe = new HashMap<>();
         int cursor = Math.floorMod(be.cursor(), sources.size());
         for (int index = 0; index < sources.size() && moved < LinePipes.MAX_MOVES_PER_CYCLE; index++) {
             Port source = sources.get((cursor + index) % sources.size());
-            Set<BlockPos> reachable = reachableByPipe.computeIfAbsent(
-                source.pipe, start -> reachableFrom(start, edges));
-            moved += transferFrom(level, source, ports, reachable);
+            Map<BlockPos, Integer> fromSource = distancesByPipe.computeIfAbsent(
+                source.pipe, start -> directedDistances(start, edges));
+            moved += transferFrom(level, source, ports, fromSource);
         }
-        be.setCursor(be.cursor() + 1);
+        // Store the next index within the current source list, so the rotation
+        // never resets at an arbitrary 1000 when sources do not divide it.
+        be.setCursor((cursor + 1) % sources.size());
         be.setLastMoved(moved);
         return moved;
     }
@@ -206,6 +282,10 @@ public final class LineNetwork {
         Map<BlockPos, List<BlockPos>> edges = new HashMap<>();
         for (BlockPos pipePos : pipes) {
             List<BlockPos> next = new ArrayList<>();
+            if (!level.isLoaded(pipePos)) {
+                edges.put(pipePos, next);
+                continue;
+            }
             BlockState state = level.getBlockState(pipePos);
             if (state.getBlock() instanceof PipeBlock) {
                 for (Direction direction : Direction.values()) {
@@ -213,7 +293,7 @@ public final class LineNetwork {
                         continue;
                     }
                     BlockPos neighbourPos = pipePos.relative(direction);
-                    if (!allowed.contains(neighbourPos)) {
+                    if (!allowed.contains(neighbourPos) || !level.isLoaded(neighbourPos)) {
                         continue;
                     }
                     BlockState neighbourState = level.getBlockState(neighbourPos);
@@ -233,24 +313,27 @@ public final class LineNetwork {
         return edges;
     }
 
-    private static Set<BlockPos> reachableFrom(BlockPos start, Map<BlockPos, List<BlockPos>> edges) {
-        Set<BlockPos> seen = new HashSet<>();
+    /** Shortest pipe distance from one source pipe following the arrows. */
+    private static Map<BlockPos, Integer> directedDistances(BlockPos start, Map<BlockPos, List<BlockPos>> edges) {
+        Map<BlockPos, Integer> distances = new HashMap<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
-        seen.add(start);
+        distances.put(start, 0);
         queue.add(start);
         while (!queue.isEmpty()) {
             BlockPos current = queue.poll();
+            int nextDistance = distances.get(current) + 1;
             for (BlockPos next : edges.getOrDefault(current, List.of())) {
-                if (seen.add(next)) {
+                if (!distances.containsKey(next)) {
+                    distances.put(next, nextDistance);
                     queue.add(next);
                 }
             }
         }
-        return seen;
+        return distances;
     }
 
     private static int transferFrom(ServerLevel level, Port source, List<Port> ports,
-                                    Set<BlockPos> reachable) {
+                                    Map<BlockPos, Integer> distancesFromSource) {
         IItemHandler handler = source.handler;
         int moved = 0;
         for (int slot = 0; slot < handler.getSlots() && moved < LinePipes.MAX_MOVES_PER_CYCLE; slot++) {
@@ -263,7 +346,7 @@ public final class LineNetwork {
             }
             // Try every valid destination in score order: if the best one
             // rejects the item when simulated, the next one gets a chance.
-            for (Port destination : destinations(ports, source, stack, reachable)) {
+            for (Port destination : destinations(ports, source, stack, distancesFromSource)) {
                 int amount = Math.min(Math.min(stack.getCount(), LinePipes.MAX_BATCH),
                     destination.freeSpaceFor(stack));
                 if (amount <= 0) {
@@ -299,17 +382,20 @@ public final class LineNetwork {
 
     /**
      * Valid destinations for this stack, best score first. Valid means: it can
-     * sink, it is reachable following the arrows, it is not the source itself,
-     * the face and port filters allow the item, and it reports usable room.
+     * sink, it is reachable from the source pipe following the arrows, it is
+     * not the source itself, the face and port filters allow the item, and it
+     * reports usable room. The distance tiebreak uses the pipe distance from
+     * the source pipe to the destination pipe, not the distance to the
+     * controller.
      */
     private static List<Port> destinations(List<Port> ports, Port source, ItemStack stack,
-                                           Set<BlockPos> reachable) {
+                                           Map<BlockPos, Integer> distancesFromSource) {
         List<Port> candidates = new ArrayList<>();
         for (Port port : ports) {
             if (!port.canSink()) {
                 continue;
             }
-            if (!reachable.contains(port.pipe)) {
+            if (!distancesFromSource.containsKey(port.pipe)) {
                 continue;
             }
             if (port.inventoryPos.equals(source.inventoryPos)) {
@@ -327,16 +413,18 @@ public final class LineNetwork {
             candidates.add(port);
         }
         // List.sort is stable: equal scores keep the network order.
-        candidates.sort((left, right) -> Long.compare(score(right, stack), score(left, stack)));
+        candidates.sort((left, right) -> Long.compare(
+            score(right, stack, distancesFromSource.get(right.pipe)),
+            score(left, stack, distancesFromSource.get(left.pipe))));
         return candidates;
     }
 
-    private static long score(Port port, ItemStack stack) {
+    private static long score(Port port, ItemStack stack, int distance) {
         return (long) port.priority * 1_000_000L
             + (port.holds(stack) ? 100_000L : 0L)
             + (long) ((1.0 - port.fillRatio()) * 10_000.0)
             - (long) port.order * 1_000L
-            - (long) port.distance * 10L;
+            - (long) distance * 10L;
     }
 
     private static ItemStack insertAll(IItemHandler handler, ItemStack stack, boolean simulate) {
@@ -353,6 +441,9 @@ public final class LineNetwork {
         PortMarks marks = PortMarks.get(level);
         Set<BlockPos> seenInventories = new HashSet<>();
         for (BlockPos pipePos : pipes) {
+            if (!level.isLoaded(pipePos)) {
+                continue;
+            }
             BlockState state = level.getBlockState(pipePos);
             if (!(state.getBlock() instanceof PipeBlock)) {
                 continue;
@@ -368,6 +459,9 @@ public final class LineNetwork {
                     continue;
                 }
                 BlockPos neighbourPos = pipePos.relative(direction);
+                if (!level.isLoaded(neighbourPos)) {
+                    continue;
+                }
                 if (level.getBlockState(neighbourPos).getBlock() instanceof PipeBlock) {
                     continue;
                 }
@@ -401,17 +495,34 @@ public final class LineNetwork {
         return ports;
     }
 
+    /** Connected loaded pipes from {@code start}, capped at {@link #MAX_NETWORK_PIPES}. */
     static List<BlockPos> collectPipes(ServerLevel level, BlockPos start) {
+        return collectComponent(level, start).pipes;
+    }
+
+    private static Component collectComponent(ServerLevel level, BlockPos start) {
+        long now = level.getGameTime();
+        if (!level.isLoaded(start)) {
+            return new Component(start, start, List.of(), false, now);
+        }
         List<BlockPos> pipes = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start);
         seen.add(start);
+        boolean tooLarge = false;
         while (!queue.isEmpty()) {
             BlockPos current = queue.poll();
+            if (!level.isLoaded(current)) {
+                continue;
+            }
             BlockState state = level.getBlockState(current);
             if (!(state.getBlock() instanceof PipeBlock)) {
                 continue;
+            }
+            if (pipes.size() >= MAX_NETWORK_PIPES) {
+                tooLarge = true;
+                break;
             }
             pipes.add(current);
             for (Direction direction : Direction.values()) {
@@ -422,30 +533,174 @@ public final class LineNetwork {
                 if (!seen.add(next)) {
                     continue;
                 }
+                if (!level.isLoaded(next)) {
+                    continue;
+                }
                 if (level.getBlockState(next).getBlock() instanceof PipeBlock) {
                     queue.add(next);
                 }
             }
         }
-        return pipes;
+        BlockPos controller = pipes.isEmpty() ? start : Collections.min(pipes);
+        BlockPos dispatcher = null;
+        for (BlockPos pipe : pipes) {
+            if (!canTick(level, pipe)) {
+                continue;
+            }
+            if (dispatcher == null || pipe.compareTo(dispatcher) < 0) {
+                dispatcher = pipe;
+            }
+        }
+        if (dispatcher == null) {
+            dispatcher = controller;
+        }
+        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now);
+    }
+
+    /** True when the pipe is in a chunk whose block entities tick right now. */
+    private static boolean canTick(ServerLevel level, BlockPos pos) {
+        return level.shouldTickBlocksAt(ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+    }
+
+    /**
+     * Returns the cached component of {@code start}, building it once for the
+     * whole component when needed. Every other pipe of the component resolves
+     * its controller with a map lookup instead of another BFS.
+     */
+    private static Component componentAt(ServerLevel level, BlockPos start) {
+        if (!level.isLoaded(start)) {
+            return new Component(start, start, List.of(), false, level.getGameTime());
+        }
+        LevelCache cache = cacheFor(level);
+        long now = level.getGameTime();
+        Component cached = cache.byPipe.get(start);
+        if (cached != null) {
+            boolean fresh = now >= cached.builtTick && now - cached.builtTick < CACHE_TTL;
+            boolean runnable = cached.tooLarge
+                || (level.isLoaded(cached.controller) && level.isLoaded(cached.dispatcher)
+                    && (!canTick(level, start) || canTick(level, cached.dispatcher)));
+            if (fresh && runnable) {
+                return cached;
+            }
+            forget(cache, cached);
+        }
+        Component built = collectComponent(level, start);
+        for (BlockPos pipe : built.pipes) {
+            cache.byPipe.put(pipe, built);
+        }
+        return built;
+    }
+
+    private static List<BlockPos> loadedPipes(ServerLevel level, List<BlockPos> pipes) {
+        List<BlockPos> loaded = new ArrayList<>(pipes.size());
+        for (BlockPos pipe : pipes) {
+            if (level.isLoaded(pipe)) {
+                loaded.add(pipe);
+            }
+        }
+        return loaded;
+    }
+
+    private static LevelCache cacheFor(ServerLevel level) {
+        return CACHES.computeIfAbsent(level.dimension(), key -> new LevelCache());
+    }
+
+    private static void forget(LevelCache cache, Component component) {
+        for (BlockPos pipe : component.pipes) {
+            cache.byPipe.remove(pipe, component);
+        }
+    }
+
+    /** Drops the cached topology of a level; it is rebuilt on demand. */
+    public static void invalidate(@Nullable LevelAccessor level) {
+        if (level instanceof ServerLevel server) {
+            CACHES.remove(server.dimension());
+        }
+    }
+
+    /**
+     * Forge chunk load hook: invalidate the cache and queue the connection
+     * refresh for the end of the next server tick. The chunk is not safe to
+     * touch during ChunkEvent.Load (it may still be loading).
+     */
+    public static void onChunkLoad(ChunkEvent.Load event) {
+        if (!(event.getLevel() instanceof ServerLevel server)) {
+            return;
+        }
+        invalidate(server);
+        PENDING_CHUNKS.add(new PendingChunk(server, event.getChunk().getPos()));
+    }
+
+    /** Forge chunk unload hook: the loaded component changed, drop the cache. */
+    public static void onChunkUnload(ChunkEvent.Unload event) {
+        invalidate(event.getLevel());
+    }
+
+    /** Forge level unload hook: release the cache of that dimension. */
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        invalidate(event.getLevel());
+        if (event.getLevel() instanceof ServerLevel server) {
+            PENDING_CHUNKS.removeIf(pending -> pending.level() == server);
+        }
+    }
+
+    /** Processes queued chunk-load connection refreshes at the end of the server tick. */
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        PendingChunk pending;
+        while ((pending = PENDING_CHUNKS.poll()) != null) {
+            refreshConnectionsInChunk(pending.level(), pending.pos());
+        }
+    }
+
+    /**
+     * On a freshly loaded chunk, fix pipe connections around its pipes. A pipe
+     * placed while the neighbour chunk was unloaded could not see that
+     * neighbour and stayed disconnected; this reconnects both sides without
+     * ever forcing a chunk load.
+     */
+    private static void refreshConnectionsInChunk(ServerLevel level, ChunkPos chunkPos) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
+        if (chunk == null) {
+            return;
+        }
+        for (BlockPos pipePos : new ArrayList<>(chunk.getBlockEntities().keySet())) {
+            if (!level.isLoaded(pipePos)
+                || !(level.getBlockEntity(pipePos) instanceof PipeBlockEntity)) {
+                continue;
+            }
+            PipeBlock.refreshConnectionsAround(level, pipePos);
+        }
+        invalidate(level);
     }
 
     private static Map<BlockPos, Integer> distances(ServerLevel level, BlockPos start, List<BlockPos> pipes) {
         Set<BlockPos> allowed = new HashSet<>(pipes);
         Map<BlockPos, Integer> distances = new HashMap<>();
+        if (!level.isLoaded(start)) {
+            return distances;
+        }
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start);
         distances.put(start, 0);
         while (!queue.isEmpty()) {
             BlockPos current = queue.poll();
             int nextDistance = distances.get(current) + 1;
+            if (!level.isLoaded(current)) {
+                continue;
+            }
             BlockState state = level.getBlockState(current);
+            if (!(state.getBlock() instanceof PipeBlock)) {
+                continue;
+            }
             for (Direction direction : Direction.values()) {
                 if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
                     continue;
                 }
                 BlockPos next = current.relative(direction);
-                if (!allowed.contains(next) || distances.containsKey(next)) {
+                if (!allowed.contains(next) || distances.containsKey(next) || !level.isLoaded(next)) {
                     continue;
                 }
                 distances.put(next, nextDistance);
@@ -457,17 +712,22 @@ public final class LineNetwork {
 
     /** Human-readable network dump for /linepipes info. */
     public static List<String> describe(ServerLevel level, BlockPos origin) {
-        List<BlockPos> pipes = collectPipes(level, origin);
+        Component component = componentAt(level, origin);
+        List<BlockPos> pipes = component.pipes;
         List<String> lines = new ArrayList<>();
         if (pipes.isEmpty()) {
             lines.add("No hay tuberias en " + origin.toShortString());
             return lines;
         }
-        BlockPos controller = Collections.min(pipes);
+        BlockPos controller = component.controller;
         Map<BlockPos, Integer> distances = distances(level, controller, pipes);
         List<Port> ports = collectPorts(level, pipes, distances);
         lines.add("Red de " + pipes.size() + " tubos, controlador en " + controller.toShortString());
         lines.add("Puertos: " + ports.size());
+        if (component.tooLarge) {
+            lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES
+                + " tubos cargados): no se despacha.");
+        }
         for (Port port : ports) {
             String role = port.canSource() ? "fuente" : port.canSink() ? "destino" : "bloqueada";
             lines.add("  " + port.inventoryPos.toShortString() + " cara " + port.face.getName()

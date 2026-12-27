@@ -286,7 +286,20 @@ public class PipeBlockEntity extends BlockEntity {
     }
 
     public void setCursor(int cursor) {
-        this.cursor = Math.floorMod(cursor, 1000);
+        this.cursor = Math.max(0, cursor);
+    }
+
+    /**
+     * Any change of the pipe configuration (ports, modes, filters, rules,
+     * priorities, visual state) invalidates the cached network topology so
+     * the next cycle already works with the new state.
+     */
+    @Override
+    public void setChanged() {
+        super.setChanged();
+        if (level instanceof ServerLevel server) {
+            LineNetwork.invalidate(server);
+        }
     }
 
     public int lastMoved() {

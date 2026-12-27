@@ -55,6 +55,7 @@ public class PipeWrenchItem extends Item {
             EnumProperty<FlowArrow> property = PipeBlock.ARROWS.get(arm);
             FlowArrow next = state.getValue(property).next();
             level.setBlock(pos, state.setValue(property, next), Block.UPDATE_ALL);
+            LineNetwork.invalidate(level);
             level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
                 SoundSource.BLOCKS, 0.6F, 1.35F);
             if (player != null) {

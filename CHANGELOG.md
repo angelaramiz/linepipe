@@ -10,6 +10,26 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.4.1] - 2026-12-27
+
+Resiliencia con chunks descargados, caché de red por ciclo y distancia real desde la fuente.
+
+### Añadido
+
+- **Caché de red por dimensión (`LineNetwork`):** cada componente conectada se recorre una vez con BFS y se guarda en caché para todos sus tubos durante un ciclo de despacho (`TRANSFER_INTERVAL`, 10 ticks). Los demás tubos de la misma componente resuelven su controlador con una consulta al mapa, sin repetir el BFS. La caché se invalida al instante al colocar o romper tubos, girar flechas, instalar, quitar o modificar puertos, modos, filtros, reglas, prioridades u órdenes, al cambiar un bloque o inventario vecino, y al cargar o descargar chunks o niveles; además caduca sola al terminar el ciclo.
+- **Límite de seguridad de red:** una componente conectada de más de `MAX_NETWORK_PIPES = 4096` tubos cargados no se despacha y `/linepipes info` lo avisa. Evita recorridos descontrolados en redes enormes.
+
+### Corregido
+
+- **Chunks descargados sin detener la red:** el BFS y todas las consultas a bloques, BlockEntities e inventarios vecinos comprueban `level.isLoaded(pos)` antes de leer nada, sin forzar nunca la carga de chunks. El controlador efectivo pasa a ser el tubo de menor coordenada de la componente conectada que está cargada en ese momento; si el controlador original queda en un chunk descargado, la parte cargada sigue despachando con su propio controlador. El ciclo natural lo ejecuta el tubo de menor coordenada de la componente que esté en un chunk con tick de bloques, para que una franja cargada pero sin tick no detenga la red. Al cargar un chunk se refrescan las conexiones de las tuberías vecinas en el tick siguiente (sin tocar el chunk durante su carga) para reconectar ambos lados, y al descargarlo se invalida la caché.
+- **Distancia desde la fuente:** el desempate por distancia ya no mide desde el tubo controlador. Para cada fuente se calcula la distancia en tubos desde su tubo hasta cada destino alcanzable siguiendo las flechas válidas, y se puntúa con esa distancia. La distancia a los puertos en `/linepipes info` sigue siendo la del controlador, solo como dato de inspección.
+- **Cursor de turno entre fuentes:** `PipeBlockEntity.setCursor` ya no recorta a 1000; el ciclo guarda directamente el índice siguiente dentro de la lista actual de fuentes (`(cursor + 1) % fuentes`). La rotación entre fuentes es continua y no salta cuando el número de fuentes no divide a 1000.
+
+### Pruebas
+
+- `tools/test_v041.py` (servidor con RCON): desempate real por distancia desde la fuente con el controlador lejos de ella; invalidación inmediata de la caché al romper/colocar tubos, girar flechas, quitar/instalar puertos y romper/colocar el inventario vecino; red con bucle, ramas y filtros por destino; y red que sigue funcionando cuando el tubo controlador queda en un chunk descargado y se reconecta al recargarlo.
+- `python tools/check_models.py`, la suite completa de servidor y `gradle build --no-daemon --console=plain`.
+
 ## [0.4.0] - 2026-12-27
 
 El puerto instalado se dibuja sobre el tubo y el estado visual se sincroniza con el cliente.
