@@ -10,6 +10,23 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.7.2] - 2026-12-28
+
+Actualización visual de los iconos de inventario y mano: las 4 tuberías y los 4 puertos usan ya las texturas 16×16 aprobadas por Angel, sin recolorear ni modificar los PNG originales.
+
+### Cambiado
+
+- **Iconos de ítem:** se instalaron los 8 PNG 16×16 RGBA del paquete aprobado `linepipes-v072-icons-16x16.zip` en `src/main/resources/assets/linepipes/textures/item/`: `line_pipe.png`, `iron_line_pipe.png`, `gold_line_pipe.png`, `diamond_line_pipe.png`, `port.png`, `iron_port.png`, `gold_port.png` y `diamond_port.png`.
+- **Modelos de ítem de tubería:** `line_pipe.json`, `iron_line_pipe.json`, `gold_line_pipe.json` y `diamond_line_pipe.json` usan `minecraft:item/generated` con `layer0: linepipes:item/<item>` en lugar de heredar el cubo `linepipes:block/*_core`. Los blockstates y modelos 3D del bloque colocado no cambian.
+- **Validación de modelos e iconos:** `tools/check_models.py` comprueba que los 4 modelos de ítem de tubería usan `minecraft:item/generated` y el `layer0` correcto, valida los 4 iconos `textures/item/*_line_pipe.png` y mantiene la decodificación PNG completa (firma, CRC, zlib, filtros y píxeles RGBA) de todos los PNG del mod.
+- **Versión y documentación:** `mod_version=0.7.2` en `gradle.properties`; log de carga, README y documentos actualizados.
+
+### Pruebas
+
+- `tools/check_models.py`: **1686 comprobaciones OK**, con los 4 modelos de ítem de tubería en `minecraft:item/generated`, sus 4 iconos `textures/item/*_line_pipe.png` y los 34 PNG del mod decodificados completos.
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14, `test_v051` 9, `test_v060` 13 y `test_v070` 16).
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.7.2.jar` (SHA-256 `5ef3f5cc4f76d08f6d80e28f64a172e83182fceb2dfca3099180903b819682f6`).
+
 ## [0.7.1] - 2026-12-27
 
 Hotfix visual tras la QA en vivo en `runClient`: corrige los 3 iconos de puerto que salían como textura faltante, blinda la validación de texturas y da más aire vertical al encabezado de la GUI.

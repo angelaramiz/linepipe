@@ -1,3 +1,6 @@
 {
-  "parent": "linepipes:block/diamond_line_pipe_core"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "linepipes:item/diamond_line_pipe"
+  }
 }

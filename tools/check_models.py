@@ -7,7 +7,8 @@ Verifica que para cada tier (cobre, hierro, oro, diamante):
   y pixeles RGBA) sin errores, no solo se comprueba su cabecera;
 - la flecha de cada cara lateral de cada brazo apunta hacia fuera (out) o
   hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
-- existen modelo de item, loot table, receta e icono de puerto con su textura;
+- existen modelo de item, loot table, receta e icono de cada tuberia y puerto,
+  con su textura 16x16;
 - las texturas de collar del renderizador y de boca de inventario existen;
 - las recetas y los idiomas (en_us, es_es y es_mx) son JSON validos y con las
   mismas claves;
@@ -372,8 +373,12 @@ def check_pipe_tier(check, tier):
     check(os.path.exists(item_model_path), f"falta el modelo de item {pipe}")
     if os.path.exists(item_model_path):
         item_model = load_json(item_model_path)
-        check(item_model.get("parent") == f"{MOD}:block/{prefix}line_pipe_core",
+        check(item_model.get("parent") == "minecraft:item/generated",
               f"modelo de item {pipe}: parent inesperado {item_model.get('parent')}")
+        layer = item_model.get("textures", {}).get("layer0", "")
+        check(layer == f"{MOD}:item/{pipe}",
+              f"modelo de item {pipe}: layer0 inesperado {layer}")
+    check_png(check, f"textures/item/{pipe}.png", f"icono {pipe}")
 
     for suffix in ("pipe_core", "pipe_arm", "pipe_cap", "pipe_socket"):
         check_png(check, f"textures/block/{prefix}{suffix}.png", f"{tid}:{suffix}")

@@ -1,3 +1,6 @@
 {
-  "parent": "linepipes:block/line_pipe_core"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "linepipes:item/line_pipe"
+  }
 }
