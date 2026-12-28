@@ -2,6 +2,19 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.8.3 (28 de diciembre de 2026)
+
+- `python tools/check_models.py`: **2732 comprobaciones OK**: las 2726 base con las 6 texturas nuevas de triángulos (los 52 modelos sin cambios y 0 caras coplanares solapadas) más 6 comprobaciones de las 2 claves de mensaje nuevas (`face_disconnected`/`face_reconnected`) en los 3 idiomas.
+- Paquete `linepipes-v083-triangle-textures.zip` (2324 bytes, SHA-256 `0c3ec1e0d83b67ac665f43d272b7b3b985f1aa1e39e999d222c68570d7d48c7e`): los 6 PNG quedaron instalados byte a byte en `src/main/resources/assets/linepipes/textures/block/` con los SHA-256 de la tarea (`port_indicator_extract` `7f5977b2…e83c`, `port_indicator_insert` `4c17898e…6914`, los 4 `*_arm` idénticos `0f6f0ce5…f833`). Sin cambios en modelos, UV, blockstates, `PipePortRenderer` ni la tabla `k`.
+- `python tools/test_v083.py`: **18/18 comprobaciones OK** (9 estáticas sin servidor y 9 en servidor Forge 1.20.1 con RCON y bot mineflayer):
+  - `getStateForPlacement`: cofre → tubería → tubería → tubería colocado con jugador; cada tubería nace con `west_arrow=in` y `east_arrow=out` (resto `out`), la cadena mueve los 4 objetos de punta a punta; un barril/piedra añadido después cambia `CONNECTIONS` sin reorientar flechas; contra piedra las 6 flechas quedan en `out`.
+  - `Shift + clic derecho` con llave sobre la cara este de la tubería 1: `Disconnected` `[0,0,0,0,0,1]` y `[0,0,0,0,1,0]`, `CONNECTIONS=false` en ambas caras, puertos y flechas intactos y 0 objetos movidos; repetirlo desde una cara no-brazo reconecta ambas (el brazo desconectado más cercano) y vuelve el flujo. Con vecino barril solo cambia esa cara.
+  - Persistencia NBT: `Disconnected` sobrevive a `save-all flush` + descarga/recarga del chunk, sigue desconectado tras `neighborChanged` al colocar/quitar bloques vecinos y la llave reconecta tras la recarga.
+  - Precedencia: clic derecho normal alterna `in ↔ out` sin tocar `CONNECTIONS`; `Shift + clic derecho` sobre cara con puerto lo quita y devuelve el ítem de su tier; sin puerto alterna desconexión/reconexión.
+- Suites de servidor: **145/145 pruebas OK** (las 136 anteriores más las 9 nuevas con bot mineflayer, 0 omitidas).
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.8.3.jar` (SHA-256 `c22ef9c704d1067c371a00a0e9fe4dbfc4bf4ba947506607d4d6e66042b6caa5`).
+- Verificación visual en cliente real (`runClient`) pendiente para el QA de Angel.
+
 ## Pruebas 0.8.2 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **2726 comprobaciones OK**, con el vidrio del núcleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`, los 52 modelos delgados con `render_type: minecraft:cutout`, y 0 caras coplanares solapadas.

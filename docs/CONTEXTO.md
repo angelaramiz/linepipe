@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.8.2** (ver `CHANGELOG.md`).
+**0.8.3** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -39,11 +39,16 @@ enlaces en `REFERENCIAS.md`.
   la unión) u `out` (sale de la unión). Los objetos solo pasan entre dos tubos si las flechas
   continúan el mismo sentido. En una cara con puerto instalado, `in` es modo Extracción (banda
   ámbar activa) y `out` es modo Inserción (banda azul activa); la llave gira la flecha y cambia el
-  modo al instante, y pausado se ve gris con aspa. Una tubería nueva nace con las seis en `out`
-  hasta que se alinean con la llave o con comandos.
-- **Configuración en el bloque.** Modos, prioridad, orden, reglas, flechas, puertos y filtros se
-  guardan en el propio bloque (`Ports`, `PortFilters`, flechas en el blockstate) y sobreviven a
-  recargar el mundo.
+  modo al instante, y pausado se ve gris con aspa. Desde la 0.8.3 una tubería nueva nace orientada
+  según se coloca: la cara que toca el bloque anterior (tubería del mismo tier o inventario) queda
+  en `in` y el resto en `out`; si el bloque anterior no conecta, las seis nacen en `out`. Las
+  flechas ya orientadas no se reescriben al cambiar vecinos ni al recargar. Con `Shift + clic
+  derecho` y la llave, una cara sin puerto se desconecta o reconecta a mano (y la opuesta si al
+  otro lado hay una tubería del mismo tier); con puerto instalado, la llave agachada sigue
+  quitando el puerto.
+- **Configuración en el bloque.** Modos, prioridad, orden, reglas, flechas, puertos, filtros y
+  caras desconectadas a mano se guardan en el propio bloque (`Ports`, `PortFilters`, `Disconnected`,
+  flechas en el blockstate) y sobreviven a recargar el mundo.
 - **Tiers y ritmo de fábrica.** Cuatro tiers de tubería y puerto: cobre 1 ítem/ciclo (2/s, 3 slots),
   hierro 4 (8/s, 6 slots), oro 16 (32/s, 9 slots) y diamante 32 (64/s, 15 slots). Un ciclo cada 10
   ticks (medio segundo) por red; solo conectan tuberías del mismo tier y cada red reparte su
@@ -78,6 +83,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.8.0` | 2026-12-28 | Rediseño 3D de las tuberías de los 4 tiers estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro (núcleo de 13 elementos, brazos de 9), 20 PNG 16×16 opacos con `*_frame.png` y 52 modelos de referencia copiados tal cual; `check_models.py` valida la nueva geometría, decodifica los `*_frame.png` y comprueba que no haya caras coplanares solapadas; render sólido, colisión, blockstates, iconos de ítem y `PipePortRenderer` sin cambios. |
 | `0.8.1` | 2026-12-28 | Ventanas de vidrio transparente estilo cristal vanilla (`minecraft:cutout`): 8 PNG nuevos `*_core.png` y `*_arm.png` (alpha 0/255, destellos y flecha legible) y 52 modelos con `render_type`; sin cambios de geometría, blockstates, colisión, iconos ni renderizador. `check_models.py` exige `render_type`, alpha 0/255 con ambos tipos de píxel en las ventanas y alpha 255 en marco, tapa y boca. |
 | `0.8.2` | 2026-12-28 | Tuberías más delgadas (~5 px con marco, postes 5.45..10.55) con `VoxelShape` y puertos proporcionados (collar 5.15..10.85, banda 4.85..11.15, boca 5.10..10.90); 52 modelos nuevos copiados tal cual (solo cambian `from`/`to`). `PipePortRenderer` dibuja `BANDS` con `drawBandBox(..., Direction port)` y rotación cíclica `k` explícita por `Direction` (sin `ordinal()`) para que la flecha siga el eje del tubo: 24/24 caras laterales correctas y tapas intactas. `check_models.py` OK 2726 con vidrio `[6,6,6]`..`[10,10,10]`; nuevo `test_v082.py` (23 comprobaciones). |
+| `0.8.3` | 2026-12-28 | Triángulo puro (sin palito) en las 4 texturas `*_arm.png` y en los indicadores `port_indicator_extract/insert.png` (6 PNG verificados byte a byte; modelos, UV, blockstates, `PipePortRenderer` y tabla `k` sin cambios). `PipeBlock.getStateForPlacement` orienta la cara contra el bloque anterior en `in` (y el resto en `out`) al colocar, para tender la línea sin corregir a mano; los refrescos de conexiones no reescriben flechas. `Shift + clic derecho` con `pipe_wrench`: si la cara/brazo objetivo tiene puerto lo quita como antes; si no, alterna la desconexión manual (`Disconnected[6]` en NBT, `CONNECTIONS=false`, simétrica con la vecina del mismo tier, sin flujo, con mensaje y sonido), y `targetArm` incluye las caras desconectadas para reconectar. Nuevo `test_v083.py` (18 comprobaciones); `check_models.py` OK 2732 (2726 base + 6 de las 2 claves nuevas en los 3 idiomas). |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

@@ -43,27 +43,40 @@ public class PipeWrenchItem extends Item {
         }
         Player player = context.getPlayer();
         if (!level.isClientSide) {
-            // Sneak + wrench removes the installed port and returns its tier item.
-            if (player != null && player.isShiftKeyDown()) {
-                if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
-                    return InteractionResult.CONSUME;
-                }
-                Direction port = PipeBlock.installedPortFor(pipe, context.getClickedFace(),
-                    context.getClickLocation());
-                if (port == null) {
-                    player.displayClientMessage(
-                        Component.translatable("linepipes.message.no_port"), true);
-                    return InteractionResult.CONSUME;
-                }
-                pipe.uninstallPort(level, port, player);
-                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
-                    SoundSource.BLOCKS, 0.7F, 1.0F);
-                player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
-                    Component.translatable("linepipes.face." + port.getName())), true);
+            if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
                 return InteractionResult.CONSUME;
             }
-            Direction arm = targetArm(state, Vec3.atCenterOf(pos),
-                context.getClickLocation(), context.getClickedFace());
+            Direction clickedFace = context.getClickedFace();
+            Vec3 center = Vec3.atCenterOf(pos);
+            Vec3 hit = context.getClickLocation();
+            Direction arm = targetArm(state, pipe, center, hit, clickedFace);
+            if (player != null && player.isShiftKeyDown()) {
+                // Sneak + wrench: an installed port on the target face still comes
+                // off first (legacy behaviour and item return); without a port it
+                // toggles the manual disconnection of that face.
+                Direction port = portTarget(pipe, clickedFace, arm, hit);
+                if (port != null) {
+                    pipe.uninstallPort(level, port, player);
+                    level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+                        SoundSource.BLOCKS, 0.7F, 1.0F);
+                    player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
+                        Component.translatable("linepipes.face." + port.getName())), true);
+                    return InteractionResult.CONSUME;
+                }
+                if (arm == null) {
+                    player.displayClientMessage(
+                        Component.translatable("linepipes.message.wrench_no_arm"), true);
+                    return InteractionResult.CONSUME;
+                }
+                boolean disconnected = PipeBlock.toggleManualConnection(level, pos, arm);
+                level.playSound(null, pos, SoundEvents.LEVER_CLICK, SoundSource.BLOCKS,
+                    0.6F, disconnected ? 0.8F : 1.1F);
+                player.displayClientMessage(Component.translatable(
+                    disconnected ? "linepipes.message.face_disconnected"
+                        : "linepipes.message.face_reconnected",
+                    Component.translatable("linepipes.face." + arm.getName())), true);
+                return InteractionResult.CONSUME;
+            }
             if (arm == null) {
                 if (player != null) {
                     player.displayClientMessage(
@@ -80,7 +93,7 @@ public class PipeWrenchItem extends Item {
                 Component message = Component.translatable("linepipes.message.arrow",
                     Component.translatable("linepipes.face." + arm.getName()),
                     next.label());
-                if (level.getBlockEntity(pos) instanceof PipeBlockEntity pipe && pipe.hasPort(arm)) {
+                if (pipe.hasPort(arm)) {
                     Component mode = Component.translatable(next == FlowArrow.IN
                         ? "linepipes.mode.pull" : "linepipes.mode.push");
                     message = Component.translatable("linepipes.message.arrow_mode",
@@ -101,18 +114,38 @@ public class PipeWrenchItem extends Item {
     }
 
     /**
-     * Arm the wrench should turn: the clicked face when it is a connected arm,
-     * otherwise the connected arm closest to the point that was clicked.
+     * Installed port a sneak click should remove: the clicked face when it has
+     * a port, otherwise the target arm's port. Only when no arm can be targeted
+     * (orphaned port on a pipe without arms) it falls back to the nearest port.
      */
     @Nullable
-    private static Direction targetArm(BlockState state, Vec3 center, Vec3 hit, Direction clickedFace) {
-        if (state.getValue(PipeBlock.CONNECTIONS.get(clickedFace))) {
+    private static Direction portTarget(PipeBlockEntity pipe, Direction clickedFace,
+                                        @Nullable Direction arm, Vec3 hit) {
+        if (pipe.hasPort(clickedFace)) {
+            return clickedFace;
+        }
+        if (arm != null) {
+            return pipe.hasPort(arm) ? arm : null;
+        }
+        return PipeBlock.installedPortFor(pipe, clickedFace, hit);
+    }
+
+    /**
+     * Arm the wrench should act on: the clicked face when it is a connected arm
+     * or a face manually disconnected with the wrench, otherwise the closest of
+     * those arms to the point that was clicked. Including manually disconnected
+     * faces lets a second Shift + click find and reconnect them.
+     */
+    @Nullable
+    private static Direction targetArm(BlockState state, PipeBlockEntity pipe, Vec3 center,
+                                       Vec3 hit, Direction clickedFace) {
+        if (isArm(state, pipe, clickedFace)) {
             return clickedFace;
         }
         Direction best = null;
         double bestDistance = Double.MAX_VALUE;
         for (Direction direction : Direction.values()) {
-            if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
+            if (!isArm(state, pipe, direction)) {
                 continue;
             }
             Vec3 axis = Vec3.atLowerCornerOf(direction.getNormal());
@@ -124,5 +157,9 @@ public class PipeWrenchItem extends Item {
             }
         }
         return best;
+    }
+
+    private static boolean isArm(BlockState state, PipeBlockEntity pipe, Direction direction) {
+        return state.getValue(PipeBlock.CONNECTIONS.get(direction)) || pipe.isDisconnected(direction);
     }
 }

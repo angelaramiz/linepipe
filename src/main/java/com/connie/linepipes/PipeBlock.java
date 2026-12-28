@@ -14,6 +14,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -103,6 +104,26 @@ public class PipeBlock extends BaseEntityBlock {
     @Override
     public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
+    }
+
+    /**
+     * New pipes are born pointing the way the line is being laid: the face
+     * against the block that was clicked (the previous pipe or an inventory)
+     * starts as IN, so items enter the new junction from that side, and the
+     * opposite face keeps the default OUT. When the clicked block does not
+     * connect (stone, air, another tier) every arrow stays OUT as before.
+     * Later connection refreshes only touch CONNECTIONS, never the arrows.
+     */
+    @Nullable
+    @Override
+    public BlockState getStateForPlacement(BlockPlaceContext context) {
+        BlockState state = computeConnections(context.getLevel(), context.getClickedPos(),
+            defaultBlockState());
+        Direction against = context.getClickedFace().getOpposite();
+        if (state.getValue(CONNECTIONS.get(against))) {
+            state = state.setValue(ARROWS.get(against), FlowArrow.IN);
+        }
+        return state;
     }
 
     @Override
@@ -203,25 +224,75 @@ public class PipeBlock extends BaseEntityBlock {
      */
     public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
         PipeTier ownTier = state.getBlock() instanceof PipeBlock pipe ? pipe.tier() : PipeTier.COPPER;
+        PipeBlockEntity pipeEntity = isLoaded(level, pos)
+            && level.getBlockEntity(pos) instanceof PipeBlockEntity entity ? entity : null;
         for (Direction direction : Direction.values()) {
-            BlockPos neighbour = pos.relative(direction);
             boolean connect = false;
-            if (isLoaded(level, neighbour)) {
-                Block neighbourBlock = level.getBlockState(neighbour).getBlock();
-                if (neighbourBlock instanceof PipeBlock other) {
-                    connect = other.tier() == ownTier;
-                } else {
-                    BlockEntity entity = level.getBlockEntity(neighbour);
-                    if (entity != null) {
-                        connect = entity
-                            .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
-                            .isPresent();
+            if (pipeEntity == null || !pipeEntity.isDisconnected(direction)) {
+                BlockPos neighbour = pos.relative(direction);
+                if (isLoaded(level, neighbour)) {
+                    Block neighbourBlock = level.getBlockState(neighbour).getBlock();
+                    if (neighbourBlock instanceof PipeBlock other) {
+                        connect = other.tier() == ownTier;
+                    } else {
+                        BlockEntity entity = level.getBlockEntity(neighbour);
+                        if (entity != null) {
+                            connect = entity
+                                .getCapability(ForgeCapabilities.ITEM_HANDLER, direction.getOpposite())
+                                .isPresent();
+                        }
                     }
                 }
             }
             state = state.setValue(CONNECTIONS.get(direction), connect);
         }
         return state;
+    }
+
+    /**
+     * Toggles the manual disconnection of one face. A face disconnected by
+     * hand stays with CONNECTIONS=false whatever lies next to it, until it is
+     * toggled again. When the neighbour is a pipe of the same tier its
+     * opposite face follows the same state, so both ends of a joint hide and
+     * come back together. Both pipes are recomputed, synced to clients and the
+     * cached network topology is dropped. Returns true when the selected face
+     * is left manually disconnected.
+     */
+    public static boolean toggleManualConnection(Level level, BlockPos pos, Direction direction) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock pipe)
+            || !(level.getBlockEntity(pos) instanceof PipeBlockEntity entity)) {
+            return false;
+        }
+        boolean disconnected = !entity.isDisconnected(direction);
+        entity.setDisconnected(direction, disconnected);
+        BlockPos neighbourPos = pos.relative(direction);
+        PipeBlockEntity neighbourEntity = null;
+        if (isLoaded(level, neighbourPos)
+            && level.getBlockState(neighbourPos).getBlock() instanceof PipeBlock other
+            && other.tier() == pipe.tier()
+            && level.getBlockEntity(neighbourPos) instanceof PipeBlockEntity otherEntity) {
+            neighbourEntity = otherEntity;
+            neighbourEntity.setDisconnected(direction.getOpposite(), disconnected);
+        }
+        refreshManualConnection(level, pos, entity);
+        if (neighbourEntity != null) {
+            refreshManualConnection(level, neighbourPos, neighbourEntity);
+        }
+        LineNetwork.invalidate(level);
+        return disconnected;
+    }
+
+    private static void refreshManualConnection(Level level, BlockPos pos, PipeBlockEntity entity) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock)) {
+            return;
+        }
+        BlockState updated = computeConnections(level, pos, state);
+        if (updated != state) {
+            level.setBlock(pos, updated, Block.UPDATE_ALL);
+        }
+        entity.refreshVisualState();
     }
 
     /** Recomputes this pipe and its loaded pipe neighbours (used after a chunk loads). */

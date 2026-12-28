@@ -29,6 +29,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public class PipeBlockEntity extends BlockEntity {
     private final PortMode[] modes = new PortMode[6];
     private final boolean[] ports = new boolean[6];
+    /** Faces hidden by hand with Shift + wrench; they never connect while set. */
+    private final boolean[] disconnected = new boolean[6];
     /** Material tier of the port installed on each face (COPPER when none). */
     private final PipeTier[] portTiers = new PipeTier[6];
     /** Visual state per face (no port / extract / insert / both / off), synced to clients. */
@@ -104,6 +106,20 @@ public class PipeBlockEntity extends BlockEntity {
     /** True when a connection port item is installed on this face. */
     public boolean hasPort(Direction direction) {
         return ports[direction.ordinal()];
+    }
+
+    /** True when this face was manually disconnected with Shift + wrench. */
+    public boolean isDisconnected(Direction direction) {
+        return disconnected[direction.ordinal()];
+    }
+
+    /** Marks or clears the manual disconnection flag of one face. */
+    public void setDisconnected(Direction direction, boolean value) {
+        int index = direction.ordinal();
+        if (disconnected[index] != value) {
+            disconnected[index] = value;
+            setChanged();
+        }
     }
 
     /** Tier of the port installed on this face; COPPER when none is installed. */
@@ -463,6 +479,12 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.putByteArray("Ports", portBytes);
 
+        byte[] disconnectedBytes = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            disconnectedBytes[i] = (byte) (disconnected[i] ? 1 : 0);
+        }
+        tag.putByteArray("Disconnected", disconnectedBytes);
+
         byte[] portTierBytes = new byte[6];
         for (Direction direction : Direction.values()) {
             portTierBytes[direction.ordinal()] = (byte) portTier(direction).ordinal();
@@ -521,6 +543,15 @@ public class PipeBlockEntity extends BlockEntity {
             byte[] tierBytes = tag.getByteArray("PortTiers");
             for (int i = 0; i < Math.min(6, tierBytes.length); i++) {
                 portTiers[i] = PipeTier.fromOrdinal(tierBytes[i] & 0xFF);
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            disconnected[i] = false;
+        }
+        if (tag.contains("Disconnected", Tag.TAG_BYTE_ARRAY)) {
+            byte[] disconnectedBytes = tag.getByteArray("Disconnected");
+            for (int i = 0; i < Math.min(6, disconnectedBytes.length); i++) {
+                disconnected[i] = disconnectedBytes[i] != 0;
             }
         }
         for (Direction direction : Direction.values()) {
