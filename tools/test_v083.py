@@ -1,15 +1,16 @@
-"""Pruebas de LinePipes 0.8.3: triangulos puros, flujo encadenado y desconexion manual.
+"""Pruebas de LinePipes 0.8.3 (actualizadas para 0.8.4): triangulos puros, flujo encadenado y desconexion manual.
 
 Cubre:
   1. Sin servidor:
      - los 6 PNG de triangulos instalados byte a byte con su SHA-256, 16x16 RGBA,
        alpha 0/255 en los 4 brazos y alpha 255 en los 2 indicadores de puerto;
      - contrato de PipeBlock/PipeBlockEntity/PipeWrenchItem: getStateForPlacement
-       orienta IN la cara contra el bloque anterior, computeConnections respeta
-       Disconnected, NBT ByteArray "Disconnected" guardado/cargado y sincronizado
-       por getUpdateTag/getUpdatePacket, y la llave prioriza el puerto instalado
-       antes de alternar la desconexion manual;
-     - claves nuevas en en_us/es_es/es_mx y version/documentacion 0.8.3.
+       orienta IN la cara contra el bloque anterior (tambien si es inventario sin
+       puerto), computeConnections exige puerto hasPort en caras a inventario y
+       respeta Disconnected, NBT ByteArray "Disconnected" guardado/cargado y
+       sincronizado por getUpdateTag/getUpdatePacket, y la llave prioriza el
+       puerto instalado antes de alternar la desconexion manual;
+     - claves nuevas en en_us/es_es/es_mx y version/documentacion 0.8.3/0.8.4.
   2. En servidor Forge con RCON y bot mineflayer:
      - flujo encadenado al colocar con jugador: cofre -> tuberia -> tuberia ->
        tuberia, con oeste_arrow=in y este_arrow=out en cada una, resto out;
@@ -168,15 +169,18 @@ def test_static_java(check):
         and "defaultBlockState()" in placement
         and "context.getClickedFace().getOpposite()" in placement
         and "state.getValue(CONNECTIONS.get(against))" in placement
+        and "hasInventoryAt(context.getLevel(), context.getClickedPos(), against)" in placement
         and "state.setValue(ARROWS.get(against), FlowArrow.IN)" in placement
         and placement.count("FlowArrow.IN") == 1
     )
-    check("PipeBlock.getStateForPlacement: parte de computeConnections sobre defaultBlockState y pone IN solo la cara opuesta a clickedFace si conecta",
+    check("PipeBlock.getStateForPlacement: parte de computeConnections sobre defaultBlockState y pone IN la cara opuesta a clickedFace si conecta o toca un inventario (aunque sin puerto el brazo quede oculto)",
           placement_ok, placement[:400])
 
     compute = method_body(pipe, "computeConnections")
     compute_ok = ("pipeEntity.isDisconnected(direction)" in compute
                   and "level.getBlockEntity(pos)" in compute
+                  and "pipeEntity != null && pipeEntity.hasPort(direction)" in compute
+                  and "ForgeCapabilities.ITEM_HANDLER" in compute
                   and "SET" not in compute)
     onplace = method_body(pipe, "onPlace")
     neighbor = method_body(pipe, "neighborChanged")
@@ -271,21 +275,21 @@ def test_static_lang_and_version(check):
     version = version_match.group(1) if version_match else None
     changelog = read(CHANGELOG_PATH)
     doc_problems = []
-    if version != "0.8.3":
+    if version not in ("0.8.3", "0.8.4"):
         doc_problems.append(f"mod_version={version}")
     if "## [0.8.3]" not in changelog or "## [0.8.2]" not in changelog:
         doc_problems.append("CHANGELOG sin [0.8.3] o sin conservar [0.8.2]")
     if version not in read(README_PATH):
-        doc_problems.append("README sin 0.8.3")
+        doc_problems.append(f"README sin {version}")
     for name in ("COMPILAR.md", "CONTEXTO.md", "LINE PIPES - DISENO.md", "LINE PIPES - PRUEBA.md"):
         path = os.path.join(DOCS_DIR, name)
         if not os.path.isfile(path) or (version and version not in read(path)):
             doc_problems.append(f"docs/{name} sin {version}")
     if "test_v083.py" not in read(os.path.join(DOCS_DIR, "COMPILAR.md")):
         doc_problems.append("COMPILAR.md no lista test_v083.py")
-    if "LinePipes 0.8.3 listo" not in read(LINEPIPES):
-        doc_problems.append("log de carga no dice 0.8.3")
-    check("Version y documentacion 0.8.3: mod_version, CHANGELOG [0.8.3]/[0.8.2], README, docs y log de carga",
+    if f"LinePipes {version} listo" not in read(LINEPIPES):
+        doc_problems.append(f"log de carga no dice {version}")
+    check("Version y documentacion 0.8.3/0.8.4: mod_version acepta 0.8.3 o 0.8.4, conserva CHANGELOG [0.8.3]/[0.8.2] y actualiza README, docs y log de carga",
           not doc_problems, "; ".join(doc_problems))
 
 
@@ -359,19 +363,19 @@ def test_auto_orientation_chain(rc, bot, check):
     placed = [block_is(rc, (x, 100, 0), "line_pipe") for x in (1, 2, 3)]
     arrows = [block_is(rc, (x, 100, 0), "line_pipe", CHAIN_ARROWS) for x in (1, 2, 3)]
     connections = (
-        block_is(rc, (1, 100, 0), "line_pipe", "west=true,east=true")
+        block_is(rc, (1, 100, 0), "line_pipe", "west=false,east=true")
         and block_is(rc, (2, 100, 0), "line_pipe", "west=true,east=true")
         and block_is(rc, (3, 100, 0), "line_pipe", "west=true,east=false")
     )
-    check("Colocacion encadenada cofre->tuberia->tuberia->tuberia: cada nueva nace con west_arrow=in, east_arrow=out y el resto out; CONNECTIONS se calcula aparte",
+    check("Colocacion encadenada cofre->tuberia->tuberia->tuberia: cada nueva nace con west_arrow=in, east_arrow=out y el resto out; junto al cofre sin puerto west=false,east=true",
           all(placed) and all(arrows) and connections
           and inventory_after.get("linepipes:line_pipe") == 5,
           f"puestas={placed} flechas={arrows} conexiones={connections} inventario={inventory_after}")
 
-    # Un vecino nuevo (barril al sur de la primera) cambia CONNECTIONS pero no las flechas.
+    # Un vecino nuevo (barril al sur de la primera) no conecta sin puerto y no cambia las flechas.
     rc.cmd(f"setblock {pos((1, 100, 1))} minecraft:barrel")
     time.sleep(0.25)
-    south_connected = block_is(rc, (1, 100, 0), "line_pipe", "south=true")
+    south_connected = block_is(rc, (1, 100, 0), "line_pipe", "south=false")
     arrows_neighbor = [block_is(rc, (x, 100, 0), "line_pipe", CHAIN_ARROWS) for x in (1, 2, 3)]
     rc.cmd(f"setblock {pos((1, 100, 1))} minecraft:air")
     rc.cmd(f"setblock {pos((3, 100, 1))} minecraft:stone")
@@ -379,9 +383,9 @@ def test_auto_orientation_chain(rc, bot, check):
     arrows_neighbor2 = [block_is(rc, (x, 100, 0), "line_pipe", CHAIN_ARROWS) for x in (1, 2, 3)]
     rc.cmd(f"setblock {pos((3, 100, 1))} minecraft:air")
     time.sleep(0.15)
-    check("Cambiar vecinos despues de colocar (barril/piedra al lado) actualiza CONNECTIONS sin reorientar ninguna flecha",
+    check("Cambiar vecinos despues de colocar (barril sin puerto/piedra al lado) deja south=false y no reorienta ninguna flecha",
           south_connected and all(arrows_neighbor) and all(arrows_neighbor2),
-          f"sur={south_connected} flechas={arrows_neighbor}/{arrows_neighbor2}")
+          f"sur_sin_puerto_false={south_connected} flechas={arrows_neighbor}/{arrows_neighbor2}")
 
     # Contra piedra (no conecta) las 6 flechas quedan en out.
     rc.cmd(f"setblock {pos((6, 100, 0))} minecraft:stone")
@@ -467,20 +471,22 @@ def test_wrench_inventory_only_that_face(rc, bot, check):
     rc.cmd(f"setblock {pos((1, 100, 0))} linepipes:line_pipe")
     rc.cmd(f"setblock {pos((2, 100, 0))} minecraft:barrel")
     time.sleep(0.25)
+    initial_off = block_is(rc, (1, 100, 0), "line_pipe", "west=false,east=false")
     bot_reset(rc, bot, x=2.5, z=2.5)
     give_wrench(rc, bot)
     bot.cmd(f"REMOVE {pos((1, 100, 0))} {WEST}")
     time.sleep(0.35)
     off = disconnected_bytes(rc, (1, 100, 0))
-    off_state = (block_is(rc, (1, 100, 0), "line_pipe", "west=false,east=true")
+    off_state = (block_is(rc, (1, 100, 0), "line_pipe", "west=false,east=false")
                  and command_ok(rc, f"execute if block {pos((0, 100, 0))} minecraft:barrel"))
     bot.cmd(f"REMOVE {pos((1, 100, 0))} {WEST}")
     time.sleep(0.35)
     on = disconnected_bytes(rc, (1, 100, 0))
-    on_state = block_is(rc, (1, 100, 0), "line_pipe", "west=true,east=true")
-    check("Con vecino inventario (barril) la desconexion manual solo apaga esa cara y repetirla la reconecta sin tocar el barril ni el otro brazo",
-          off == [0, 0, 0, 0, 1, 0] and off_state and on == [0, 0, 0, 0, 0, 0] and on_state,
-          f"apagado={off}/{off_state} encendido={on}/{on_state}")
+    on_state = block_is(rc, (1, 100, 0), "line_pipe", "west=false,east=false")
+    check("Sin puerto las caras hacia barril ya estan en false y Shift+clic con llave no las conecta (ni marca desconexion manual)",
+          initial_off and off == [0, 0, 0, 0, 0, 0] and off_state
+          and on == [0, 0, 0, 0, 0, 0] and on_state,
+          f"inicial={initial_off} tras_shift={off}/{off_state} segundo_shift={on}/{on_state}")
 
 
 def test_persistence_and_neighbor_changed(rc, bot, check):
@@ -565,20 +571,22 @@ def test_port_precedence_and_normal_click(rc, bot, check):
     bot_reset(rc, bot, x=2.5, z=2.5)
     give_wrench(rc, bot)
 
-    # Clic derecho normal: alterna in <-> out en el brazo pulsado sin tocar conexiones.
-    use1 = bot.cmd(f"USE {pos(pipe)} {EAST}")
+    # Con puerto solo al oeste: el oeste conecta y el este (barril sin puerto) no.
+    initial_ok = block_is(rc, pipe, "gold_line_pipe", "west=true,east=false")
+    # Clic derecho normal sobre el brazo oeste: alterna in <-> out sin tocar conexiones.
+    use1 = bot.cmd(f"USE {pos(pipe)} {WEST}")
     time.sleep(0.2)
-    in_ok = (block_is(rc, pipe, "gold_line_pipe", "east_arrow=in,west_arrow=out")
-             and block_is(rc, pipe, "gold_line_pipe", "west=true,east=true")
+    in_ok = (block_is(rc, pipe, "gold_line_pipe", "west_arrow=in,east_arrow=out")
+             and block_is(rc, pipe, "gold_line_pipe", "west=true,east=false")
              and disconnected_bytes(rc, pipe) == [0, 0, 0, 0, 0, 0])
-    use2 = bot.cmd(f"USE {pos(pipe)} {EAST}")
+    use2 = bot.cmd(f"USE {pos(pipe)} {WEST}")
     time.sleep(0.2)
-    out_ok = (block_is(rc, pipe, "gold_line_pipe", "east_arrow=out,west_arrow=out")
-              and block_is(rc, pipe, "gold_line_pipe", "west=true,east=true")
+    out_ok = (block_is(rc, pipe, "gold_line_pipe", "west_arrow=out,east_arrow=out")
+              and block_is(rc, pipe, "gold_line_pipe", "west=true,east=false")
               and disconnected_bytes(rc, pipe) == [0, 0, 0, 0, 0, 0])
-    normal_ok = use1.get("ok") and use2.get("ok") and in_ok and out_ok
+    normal_ok = initial_ok and use1.get("ok") and use2.get("ok") and in_ok and out_ok
 
-    # Shift + clic con puerto: quita el puerto y devuelve el item, sin desconectar.
+    # Shift + clic con puerto: quita el puerto, devuelve el item y deja de conectar.
     bot.cmd(f"REMOVE {pos(pipe)} {WEST}")
     time.sleep(0.35)
     ports_after = port_bytes(rc, pipe)
@@ -587,24 +595,25 @@ def test_port_precedence_and_normal_click(rc, bot, check):
                and inventory.get("linepipes:gold_port") == 1
                and inventory.get("linepipes:pipe_wrench") == 1
                and disconnected_bytes(rc, pipe) == [0, 0, 0, 0, 0, 0]
-               and block_is(rc, pipe, "gold_line_pipe", "west=true,east=true"))
+               and block_is(rc, pipe, "gold_line_pipe", "west=false,east=false")
+               and block_is(rc, pipe, "gold_line_pipe", "west_arrow=out"))
 
-    # Sin puerto, el siguiente Shift + clic desconecta; otro mas reconecta.
+    # Sin puerto, los Shift + clic siguientes no reconectan el oeste.
     bot.cmd(f"REMOVE {pos(pipe)} {WEST}")
     time.sleep(0.35)
     off_bytes = disconnected_bytes(rc, pipe)
-    off_ok = (off_bytes == [0, 0, 0, 0, 1, 0]
-              and block_is(rc, pipe, "gold_line_pipe", "west=false,east=true")
-              and block_is(rc, pipe, "gold_line_pipe", "west_arrow=out"))
+    off_ok = (off_bytes == [0, 0, 0, 0, 0, 0]
+              and block_is(rc, pipe, "gold_line_pipe", "west=false,east=false"))
     bot.cmd(f"REMOVE {pos(pipe)} {WEST}")
     time.sleep(0.35)
     on_bytes = disconnected_bytes(rc, pipe)
     on_ok = (on_bytes == [0, 0, 0, 0, 0, 0]
-             and block_is(rc, pipe, "gold_line_pipe", "west=true,east=true"))
-    check("Precedencia: clic normal alterna in<->out sin tocar CONNECTIONS; Shift+clic con puerto quita el puerto y devuelve su item; sin puerto alterna desconexion/reconexion de la cara",
+             and block_is(rc, pipe, "gold_line_pipe", "west=false,east=false"))
+    check("Precedencia: con puerto solo al oeste west=true,east=false; clic normal alterna in<->out sin tocar CONNECTIONS; Shift+clic con puerto quita el puerto y devuelve su item; sin puerto west=false,east=false y los Shift siguientes no reconectan",
           normal_ok and port_ok and off_ok and on_ok,
-          f"normal={normal_ok} (in={in_ok},out={out_ok}) puerto={port_ok} (puertos={ports_after},inv={inventory}) "
-          f"desconecta={off_ok} ({off_bytes}) reconecta={on_ok} ({on_bytes})")
+          f"normal={normal_ok} (inicial={initial_ok},in={in_ok},out={out_ok}) "
+          f"puerto={port_ok} (puertos={ports_after},inv={inventory}) "
+          f"sin_puerto={off_ok} ({off_bytes}) sigue_sin_puerto={on_ok} ({on_bytes})")
 
 
 def main():
@@ -632,15 +641,15 @@ def main():
                 bot.close()
         else:
             for name in (
-                "Colocacion encadenada cofre->tuberia->tuberia->tuberia: cada nueva nace con west_arrow=in, east_arrow=out y el resto out; CONNECTIONS se calcula aparte",
-                "Cambiar vecinos despues de colocar (barril/piedra al lado) actualiza CONNECTIONS sin reorientar ninguna flecha",
+                "Colocacion encadenada cofre->tuberia->tuberia->tuberia: cada nueva nace con west_arrow=in, east_arrow=out y el resto out; junto al cofre sin puerto west=false,east=true",
+                "Cambiar vecinos despues de colocar (barril sin puerto/piedra al lado) deja south=false y no reorienta ninguna flecha",
                 "Colocar una tuberia contra piedra (no conecta) deja las 6 flechas en out y sin conexiones",
                 "Flujo encadenado real: con los puertos oeste/este la cadena orientada mueve los 4 objetos del cofre al barril final sin girar flechas a mano",
                 "Shift+clic con llave en la cara este de la tuberia 1: desconecta su este y el oeste de la tuberia 2, CONNECTIONS=false en ambas, conserva flechas y puertos, y no fluye ningun objeto",
                 "Repetir Shift+clic (desde una cara no-brazo) reconecta ambas caras simetricamente, y la cadena vuelve a mover los 4 objetos",
-                "Con vecino inventario (barril) la desconexion manual solo apaga esa cara y repetirla la reconecta sin tocar el barril ni el otro brazo",
+                "Sin puerto las caras hacia barril ya estan en false y Shift+clic con llave no las conecta (ni marca desconexion manual)",
                 "Persistencia NBT: Disconnected sobrevive a save-all + descarga/recarga del chunk, sigue desconectado tras neighborChanged (colocar/quitar vecinos) y la llave reconecta tras la recarga",
-                "Precedencia: clic normal alterna in<->out sin tocar CONNECTIONS; Shift+clic con puerto quita el puerto y devuelve su item; sin puerto alterna desconexion/reconexion de la cara",
+                "Precedencia: con puerto solo al oeste west=true,east=false; clic normal alterna in<->out sin tocar CONNECTIONS; Shift+clic con puerto quita el puerto y devuelve su item; sin puerto west=false,east=false y los Shift siguientes no reconectan",
             ):
                 check(name, None, "OMITIDA: falta node o tools/bot/node_modules/mineflayer")
     finally:

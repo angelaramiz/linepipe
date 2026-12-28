@@ -2,6 +2,26 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.8.4 (28 de diciembre de 2026)
+
+- `python tools/check_models.py`: **2732 comprobaciones OK** (modelos, texturas, recetas, loot tables, idiomas y renderizador sin cambios; la regla nueva no añade claves de idioma).
+- `python tools/test_v082.py`: **23/23 comprobaciones OK** (tubería delgada y flechas de banda sin cambios).
+- `python tools/test_v083.py`: **18/18 comprobaciones OK** (9 estáticas y 9 en servidor, actualizadas a la regla 0.8.4):
+  - colocación encadenada cofre → tubería → tubería → tubería: la tubería junto al cofre sin puerto queda `west=false,east=true` con `west_arrow=in`; un barril sin puerto al sur deja `south=false`; contra piedra todo `out`;
+  - instalar puertos oeste/este en los extremos mueve los 4 objetos de punta a punta sin girar flechas;
+  - `Shift + llave` entre tuberías sigue desconectando/reconectando la unión simétrica con `Disconnected` persistente y flujo cortado; junto a barriles sin puerto las caras ya están en `false` y la llave no las conecta;
+  - precedencia: oro entre dos barriles con puerto solo al oeste tiene `west=true,east=false`; el clic normal alterna `in ↔ out`; quitar el puerto devuelve el ítem y deja `west=false,east=false`; los Shift siguientes no reconectan el oeste.
+- `python tools/test_v084.py`: **8/8 comprobaciones OK** (2 estáticas sin servidor y 6 en servidor con bot mineflayer):
+  1. tubería junto a cofre sin puerto: `CONNECTIONS=false` en esa cara, sin brazo, y 0 objetos transferidos;
+  2. instalar puerto con el ítem (clic derecho sobre la tubería) y con `/linepipes port ... install`: `CONNECTIONS=true` en ambas caras y los 4 objetos llegan al barril;
+  3. quitar el puerto con `Shift + llave`: `west=false`, puerto devuelto al inventario y sin transferencia;
+  4. tubería con tubería del mismo tier conecta y mueve objetos; `Shift + llave` desconecta la unión (sin flujo) y repetirlo la reconecta;
+  5. colocar la primera tubería contra un cofre: brazo oculto (`west=false`), `west_arrow=in`; al instalar el puerto aparece el brazo (`west=true`) sin girar flechas.
+  - extra: mundo 0.8.3 simulado (`west=true` guardado en blockstate y `Ports` sin puerto en el BlockEntity): al descargar/recargar el chunk se recalcula `west=false`, la tubería sigue en pie, conserva sus flechas y el cofre queda intacto.
+- Suites de servidor anteriores: **136/136 comprobaciones OK** en 15 suites (`test_linepipes.py` 8, `test_arrows.py` 6, `test_port_marks.py` 10, `test_wrench.py` 5, `test_port_filters.py` 10, `test_port_item.py` 7, `test_v031.py` 8, `test_v040.py` 7, `test_v041.py` 10, `test_v042.py` 13, `test_v050.py` 14, `test_v051.py` 9, `test_v060.py` 13 y `test_v070.py` 16), con el bot mineflayer disponible y 0 omitidas.
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.8.4.jar` (180434 bytes, SHA-256 `b0bb01115264b3235cdf93339e76e62e3806c60a7df6d426c90c6f975892003e`).
+- Verificación visual en cliente real (`runClient`) pendiente para el QA de Angel.
+
 ## Pruebas 0.8.3 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **2732 comprobaciones OK**: las 2726 base con las 6 texturas nuevas de triángulos (los 52 modelos sin cambios y 0 caras coplanares solapadas) más 6 comprobaciones de las 2 claves de mensaje nuevas (`face_disconnected`/`face_reconnected`) en los 3 idiomas.

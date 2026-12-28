@@ -10,6 +10,27 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.8.4] - 2026-12-28
+
+Regla nueva pedida por Angel: **sin puerto, una tubería no se conecta a un contenedor con inventario**; solo se conecta con otras tuberías del mismo tier y con contenedores a través de un puerto instalado.
+
+### Cambiado
+
+- **Conexiones sin puerto (`PipeBlock.computeConnections`):** una cara hacia un bloque que no es tubería solo queda `CONNECTIONS=true` si el vecino cargado ofrece `ITEM_HANDLER` y `pipeEntity.hasPort(direction)`; si no hay puerto o `pipeEntity` es null, la cara queda en `false` (sin brazo, sin socket oscuro y sin hitbox de brazo). Tubería con tubería del mismo tier sigue conectando, tiers distintos siguen sin conectar y `isDisconnected` manda sobre todo. Al cargar un chunk, `refreshConnectionsAround` recalcula las tuberías guardadas junto a cofres sin puerto y les quita el brazo sin romper la tubería.
+- **Instalar y quitar puertos (`PipeBlockEntity.installPort`/`uninstallPort`):** ambos recalculan `CONNECTIONS` por un camino común (`refreshPortConnections`: `computeConnections`, `setBlock` si cambia e invalidación de `LineNetwork`). Instalar el puerto (ítem `PortItem` o `/linepipes port ... install`) pone la cara de inmediato en `CONNECTIONS=true` y limpia la marca `Disconnected` de esa cara; quitar el puerto (llave con Shift, mano vacía agachada o comando) devuelve a `CONNECTIONS=false` si el vecino es un contenedor. `inventoryFaceFor`/`hasInventoryAt` siguen basándose en el inventario vecino, así que el puerto se puede seguir instalando aunque el brazo esté oculto. `Shift + clic derecho` con `pipe_wrench` sobre una cara a contenedor sin puerto nunca la conecta: la reconexión manual solo aplica entre tuberías.
+- **Red y colocación:** `LineNetwork.collectPorts` sigue interactuando con inventarios solo por caras con puerto y `CONNECTIONS=true`. `getStateForPlacement` conserva la orientación de 0.8.3: contra una tubería del mismo tier o un inventario sin puerto, la cara opuesta a `clickedFace` nace `IN` (aunque el brazo al inventario esté oculto hasta instalar el puerto); contra piedra, aire u otro tier todo queda `OUT`. Los refrescos posteriores no tocan flechas.
+- **Pruebas:** `tools/test_v083.py` actualizado a la regla nueva (18/18 comprobaciones: 9 estáticas y 9 en servidor) y nuevo `tools/test_v084.py` (8/8 comprobaciones: 2 estáticas y 6 en servidor, los 5 casos pedidos más la recarga de un mundo 0.8.3). Suites de servidor anteriores: 136/136 comprobaciones OK en 15 suites (0 omitidas). `tools/check_models.py`: 2732 OK; `tools/test_v082.py`: 23/23 OK.
+- **Versión y documentación:** `mod_version=0.8.4`, `mods.toml` (descripción con la regla nueva), log de carga, CHANGELOG, README y docs actualizados; tooltips de puerto y llave en `en_us`, `es_es` y `es_mx` aclaran que sin puerto no hay brazo ni conexión hacia contenedores.
+
+### Pruebas
+
+- `tools/check_models.py`: **2732 comprobaciones OK** (modelos, texturas, recetas, loot tables, idiomas y renderizador sin cambios).
+- `tools/test_v082.py`: **23/23 comprobaciones OK**.
+- `tools/test_v083.py`: **18/18 comprobaciones OK** (9 estáticas sin servidor y 9 en servidor con bot; actualizadas a la regla de puertos).
+- `tools/test_v084.py`: **8/8 comprobaciones OK** (2 estáticas sin servidor y 6 en servidor con bot: los 5 casos de la sección 4 más la carga de chunk de un mundo 0.8.3 con brazo obsoleto).
+- Suites de servidor anteriores: **136/136 comprobaciones OK** (15 suites, 0 omitidas).
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.8.4.jar` (180434 bytes, SHA-256 `b0bb01115264b3235cdf93339e76e62e3806c60a7df6d426c90c6f975892003e`).
+
 ## [0.8.3] - 2026-12-28
 
 Tres cambios pedidos por Angel sobre 0.8.2: triángulo puro sin palito en bandas y brazos, flujo encadenado al colocar y desconexión manual de caras con `Shift + clic derecho` y la llave.

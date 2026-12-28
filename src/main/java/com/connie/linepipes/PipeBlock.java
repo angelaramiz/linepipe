@@ -108,11 +108,12 @@ public class PipeBlock extends BaseEntityBlock {
 
     /**
      * New pipes are born pointing the way the line is being laid: the face
-     * against the block that was clicked (the previous pipe or an inventory)
-     * starts as IN, so items enter the new junction from that side, and the
-     * opposite face keeps the default OUT. When the clicked block does not
-     * connect (stone, air, another tier) every arrow stays OUT as before.
-     * Later connection refreshes only touch CONNECTIONS, never the arrows.
+     * against the block that was clicked starts as IN when it touches a
+     * same-tier pipe or an inventory (even if the inventory has no port yet, so
+     * the arm stays hidden until the port is installed), and the opposite
+     * face keeps the default OUT. When the clicked block does not qualify
+     * (stone, air, another tier) every arrow stays OUT as before. Later
+     * connection refreshes only touch CONNECTIONS, never the arrows.
      */
     @Nullable
     @Override
@@ -120,7 +121,8 @@ public class PipeBlock extends BaseEntityBlock {
         BlockState state = computeConnections(context.getLevel(), context.getClickedPos(),
             defaultBlockState());
         Direction against = context.getClickedFace().getOpposite();
-        if (state.getValue(CONNECTIONS.get(against))) {
+        if (state.getValue(CONNECTIONS.get(against))
+            || hasInventoryAt(context.getLevel(), context.getClickedPos(), against)) {
             state = state.setValue(ARROWS.get(against), FlowArrow.IN);
         }
         return state;
@@ -218,9 +220,12 @@ public class PipeBlock extends BaseEntityBlock {
     }
 
     /**
-     * Connects to loaded pipes of exactly the same tier and to loaded
-     * inventories that offer an item handler. Pipes of different tiers never
-     * connect, so parallel lines stay independent.
+     * Connects to loaded pipes of exactly the same tier and, only when this
+     * pipe has a port installed on that face, to loaded inventories that offer
+     * an item handler. Without a port the face stays disconnected (no arm, no
+     * socket and no arm hitbox); a pipe without a block entity counts as
+     * having no ports. Pipes of different tiers never connect, so parallel
+     * lines stay independent, and a manual disconnection always wins.
      */
     public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
         PipeTier ownTier = state.getBlock() instanceof PipeBlock pipe ? pipe.tier() : PipeTier.COPPER;
@@ -234,7 +239,7 @@ public class PipeBlock extends BaseEntityBlock {
                     Block neighbourBlock = level.getBlockState(neighbour).getBlock();
                     if (neighbourBlock instanceof PipeBlock other) {
                         connect = other.tier() == ownTier;
-                    } else {
+                    } else if (pipeEntity != null && pipeEntity.hasPort(direction)) {
                         BlockEntity entity = level.getBlockEntity(neighbour);
                         if (entity != null) {
                             connect = entity

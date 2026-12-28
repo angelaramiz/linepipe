@@ -18,6 +18,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -132,6 +133,8 @@ public class PipeBlockEntity extends BlockEntity {
      * Installs one port of the given tier on a face. A face that already has
      * a port is left untouched and this returns false (replacement is
      * rejected so filters and the installed tier are never lost by accident).
+     * Installing clears a manual disconnection on that face and recomputes the
+     * pipe connections so the arm appears at once next to an inventory.
      */
     public boolean installPort(Direction direction, PipeTier tier) {
         int index = direction.ordinal();
@@ -141,6 +144,7 @@ public class PipeBlockEntity extends BlockEntity {
         PipeTier installed = tier == null ? PipeTier.COPPER : tier;
         ports[index] = true;
         portTiers[index] = installed;
+        disconnected[index] = false;
         int slots = installed.filterSlots();
         extractFilters.get(direction).setActiveSlots(slots);
         insertFilters.get(direction).setActiveSlots(slots);
@@ -148,6 +152,7 @@ public class PipeBlockEntity extends BlockEntity {
             modes[index] = arrowMode(direction);
         }
         refreshVisualState();
+        refreshPortConnections(level);
         return true;
     }
 
@@ -164,6 +169,26 @@ public class PipeBlockEntity extends BlockEntity {
         refreshVisualState();
     }
 
+    /**
+     * Recomputes CONNECTIONS from the current block state and synchronises it
+     * to clients. Shared by install and uninstall so both the item and the
+     * command keep the arm state in sync with the installed ports.
+     */
+    private void refreshPortConnections(@Nullable Level currentLevel) {
+        if (!(currentLevel instanceof ServerLevel server) || !server.isLoaded(worldPosition)) {
+            return;
+        }
+        BlockState state = server.getBlockState(worldPosition);
+        if (!(state.getBlock() instanceof PipeBlock)) {
+            return;
+        }
+        BlockState updated = PipeBlock.computeConnections(server, worldPosition, state);
+        if (updated != state) {
+            server.setBlock(worldPosition, updated, Block.UPDATE_ALL);
+        }
+        LineNetwork.invalidate(server);
+    }
+
     /** Installs or removes the connection port of one face (legacy API, copper). */
     public void setPort(Direction direction, boolean installed) {
         if (installed) {
@@ -173,6 +198,7 @@ public class PipeBlockEntity extends BlockEntity {
             return;
         }
         removePort(direction);
+        refreshPortConnections(level);
     }
 
     /** Arrow painted on the arm of this face. */
@@ -320,6 +346,7 @@ public class PipeBlockEntity extends BlockEntity {
         }
         PipeTier tier = portTier(direction);
         removePort(direction);
+        refreshPortConnections(level);
         dropFaceFilters(level, worldPosition, direction);
         ItemStack portStack = new ItemStack(LinePipes.portItemFor(tier));
         if (player != null && !level.isClientSide) {
