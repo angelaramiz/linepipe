@@ -1,11 +1,12 @@
 """Genera los recursos de las tuberias de liquidos multi-canal H6-F1 (1.2.0).
 
-Cuatro metales x cuatro grosores (16 bloques e items) con marco metalico y
-ventana de vidrio azulada, mas el tanque de prueba. Por cada bloque salen 13
+Cuatro metales x cuatro grosores (16 bloques e items) con marco metalico,
+sello verde de slime en el borde interior y ventana de vidrio azulada, mas el
+tanque de prueba. Por cada bloque salen 13
 modelos (nucleo + 6 brazos x out/in) clonando la geometria de la tuberia fisica
 del mismo metal y grosor y cambiando las texturas por las de liquido; blockstate
 multipart de 13 entradas, icono de item, receta (1x: tuberia fisica 1x + 4
-cristales + cubo; 2x/4x/8x: 8 lingotes alrededor del grosor anterior), loot
+cristales + 1 bola de slime; 2x/4x/8x: 8 lingotes alrededor del grosor anterior), loot
 table, tag de pico y textos completos en en_us, es_es y es_mx.
 
 Uso: python tools/gen_liquid.py
@@ -68,6 +69,10 @@ WHITE = (232, 250, 255)
 STEEL_LIGHT = (208, 218, 228)
 STEEL = (132, 146, 160)
 STEEL_DARK = (66, 78, 92)
+# Sello verde de slime en la union marco/vidrio (core, arm, cap e iconos).
+SLIME_LIGHT = (156, 232, 96)
+SLIME = (92, 198, 66)
+SLIME_DARK = (44, 128, 42)
 
 
 def read_json(path):
@@ -100,6 +105,23 @@ def set_px(pixels, width, x, y, color):
 
 def blend(color, accent, amount):
     return tuple(int(round(color[k] * (1.0 - amount) + accent[k] * amount)) for k in range(3))
+
+
+def slime_seal_color(x, y, lo_x, hi_x, lo_y, hi_y):
+    """Color del anillo de sello verde de slime (o None si cae fuera)."""
+    if not (lo_x <= x <= hi_x and lo_y <= y <= hi_y):
+        return None
+    on_x = x in (lo_x, hi_x)
+    on_y = y in (lo_y, hi_y)
+    if not (on_x or on_y):
+        return None
+    if on_x and on_y:
+        return SLIME_DARK
+    if x == lo_x or y == lo_y:
+        return SLIME_LIGHT if (x + y) % 3 == 0 else SLIME
+    if x == hi_x or y == hi_y:
+        return SLIME if (x + y) % 3 == 0 else SLIME_DARK
+    return SLIME
 
 
 def droplet_color(x, y):
@@ -165,6 +187,16 @@ def transform_texture(src_path, kind):
                     color = blend(color, BLUE, 0.5)
                 elif (x + 2 * y) % 5 == 0:
                     color = blend(color, CYAN, 0.5)
+            # Sello verde de slime justo en el borde interior marco/vidrio.
+            # En core y arm el marco es el anillo exterior 1 px; en cap es el
+            # anillo interior 2..13 que rodea la ventana (sin tocar la gota).
+            seal = None
+            if kind in ("core", "arm"):
+                seal = slime_seal_color(x, y, 0, 15, 0, 15)
+            elif kind == "cap":
+                seal = slime_seal_color(x, y, 2, 13, 2, 13)
+            if seal is not None:
+                color = seal
             set_px(out, width, x, y, color + (255,))
     return width, height, out
 
@@ -218,6 +250,13 @@ def icon_for(metal, thickness_index):
                 else:
                     color = BLUE_DARK
                 put(x, y, color + (255,))
+    # Sello verde de slime en el borde interior del marco, sin tocar la gota
+    # ni los puntos de grosor de la base.
+    for y in range(height):
+        for x in range(width):
+            seal = slime_seal_color(x, y, border, 15 - border, border + 1, 14 - border)
+            if seal is not None:
+                put(x, y, seal + (255,))
     # Puntos de grosor (1..4) en la base del marco.
     for i in range(thickness_index):
         put(5 + i * 2, 13, LIGHT + (255,))
@@ -406,7 +445,7 @@ def generate_models_and_blocks():
                     "key": {
                         "G": {"item": "minecraft:glass"},
                         "P": {"item": f"linepipes:{metal['pipe']}"},
-                        "B": {"item": "minecraft:bucket"},
+                        "B": {"item": "minecraft:slime_ball"},
                     },
                     "result": {"item": f"linepipes:{block_id}", "count": 1},
                 })

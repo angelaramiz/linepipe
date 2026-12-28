@@ -2,7 +2,8 @@
 
 Cubre:
   1. Estaticas: 16 bloques/items (4 metales x 4 grosores), 208 modelos,
-     texturas de marco+vidrio azulado, iconos, blockstates reducidos con
+     texturas de marco+vidrio azulado con sello verde de slime, iconos,
+     receta 1x con bola de slime, blockstates reducidos con
      ArmState (3^6 = 729 estados/bloque), recetas encadenadas, loot, tag,
      tanque de prueba (4 x 16 000 mB), textos en en_us/es_es/es_mx, tabla de
      caudal/capacidad por metal y grosor, contrato Java (IFluidHandler,
@@ -52,6 +53,7 @@ if TOOLS not in sys.path:
 
 from test_linepipes import Rcon
 from test_v050 import PortBot, bot_available, pos
+from check_models import decode_png
 
 JAVA_DIR = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes")
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -80,6 +82,23 @@ LIQUID_PREFIX = {"copper": "", "iron": "iron_", "gold": "gold_", "netherite": "n
 def read(path):
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+def is_slime_pixel(pixels, width, x, y):
+    i = (y * width + x) * 4
+    r, g, b, a = pixels[i:i + 4]
+    return a == 255 and g >= 120 and g - r >= 45 and g - b >= 45
+
+
+def ring_ok(pixels, width, lo_x, hi_x, lo_y, hi_y):
+    ring = set()
+    for x in range(lo_x, hi_x + 1):
+        ring.add((x, lo_y))
+        ring.add((x, hi_y))
+    for y in range(lo_y, hi_y + 1):
+        ring.add((lo_x, y))
+        ring.add((hi_x, y))
+    return all(is_slime_pixel(pixels, width, x, y) for x, y in ring)
 
 
 def load(path):
@@ -210,8 +229,15 @@ def test_static_contract(check):
     for metal, prefix, ingot, physical, _, base_flow, base_buffer in METALS:
         for kind in ("frame", "core", "arm", "cap"):
             rel = f"textures/block/liquid_{metal}_pipe_{kind}.png"
-            if not os.path.isfile(os.path.join(ASSETS, rel)):
+            path = os.path.join(ASSETS, rel)
+            if not os.path.isfile(path):
                 problems.append(f"falta textura {rel}")
+                continue
+            if kind in ("core", "arm", "cap"):
+                width, height, pixels = decode_png(path)
+                bounds = (0, 15, 0, 15) if kind in ("core", "arm") else (2, 13, 2, 13)
+                if not ring_ok(pixels, width, *bounds):
+                    problems.append(f"sello verde incompleto en {rel}")
         for t_index, (tag_name, suffix, mult, _) in enumerate(THICKNESSES):
             block_id = f"{prefix}liquid_line_pipe{suffix}"
             full = f"linepipes:{block_id}"
@@ -219,6 +245,13 @@ def test_static_contract(check):
                         f"textures/item/{block_id}.png"):
                 if not os.path.isfile(os.path.join(ASSETS, rel)):
                     problems.append(f"falta {rel}")
+            icon_path = os.path.join(ASSETS, f"textures/item/{block_id}.png")
+            if os.path.isfile(icon_path):
+                width, height, pixels = decode_png(icon_path)
+                border = 2 if t_index < 2 else 3
+                if not ring_ok(pixels, width, border, 15 - border,
+                               border + 1, 14 - border):
+                    problems.append(f"icono {block_id} sin sello verde completo")
             state_path = os.path.join(ASSETS, "blockstates", block_id + ".json")
             if os.path.isfile(state_path):
                 state = load(state_path)
@@ -251,9 +284,12 @@ def test_static_contract(check):
                 if tag_name == "1x":
                     if key.get("P", {}).get("item") != f"linepipes:{physical}":
                         problems.append(f"receta {block_id} no parte de {physical}")
-                    if "minecraft:glass" not in [v.get("item") for v in key.values()] \
-                            or "minecraft:bucket" not in [v.get("item") for v in key.values()]:
-                        problems.append(f"receta {block_id} sin cristal o cubo")
+                    recipe_items = [v.get("item") for v in key.values()]
+                    if "minecraft:glass" not in recipe_items \
+                            or "minecraft:slime_ball" not in recipe_items:
+                        problems.append(f"receta {block_id} sin cristal o bola de slime")
+                    if "minecraft:bucket" in recipe_items:
+                        problems.append(f"receta {block_id} conserva cubo")
                 else:
                     previous = f"linepipes:{prefix}liquid_line_pipe{THICKNESSES[t_index - 1][1]}"
                     if key.get("P", {}).get("item") != previous:
@@ -424,7 +460,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1 estatico: 16 tuberias de liquidos (4 metales x 4 grosores, 208 modelos, ArmState 3^6=729 estados, texturas marco+vidrio, recetas, loot, tag, tanque de prueba 4x16000 mB, textos en 3 idiomas, tabla 250/500/1000/2000 x grosor, contrato Java/NBT/IFluidHandler/puertos/llave/comandos, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
+    check("H6-F1 estatico: 16 tuberias de liquidos (4 metales x 4 grosores, 208 modelos, ArmState 3^6=729 estados, texturas marco+vidrio con sello verde de slime, receta 1x con bola de slime, recetas encadenadas, loot, tag, tanque de prueba 4x16000 mB, textos en 3 idiomas, tabla 250/500/1000/2000 x grosor, contrato Java/NBT/IFluidHandler/puertos/llave/comandos, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 

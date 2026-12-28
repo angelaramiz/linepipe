@@ -1151,8 +1151,8 @@ def check_liquids(check):
                 if tag_name == "1x":
                     check(key.get("P", {}).get("item") == f"{MOD}:{metal['pipe']}",
                           f"liquidos: receta {block_id} debe partir de {metal['pipe']}")
-                    check("minecraft:glass" in ingredients and "minecraft:bucket" in ingredients,
-                          f"liquidos: receta {block_id} sin cristal o cubo")
+                    check("minecraft:glass" in ingredients and "minecraft:slime_ball" in ingredients,
+                          f"liquidos: receta {block_id} sin cristal o bola de slime")
                 else:
                     previous_tag, previous_suffix = LIQUID_THICKNESSES[
                         [t for t, _ in LIQUID_THICKNESSES].index(tag_name) - 1]
