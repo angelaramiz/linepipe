@@ -1,0 +1,125 @@
+{
+  "parent": "block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "linepipes:block/liquid_copper_pipe_frame",
+    "frame": "linepipes:block/liquid_copper_pipe_frame",
+    "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+  },
+  "elements": [
+    {
+      "from": [
+        3.28,
+        10.078,
+        3.28
+      ],
+      "to": [
+        12.72,
+        10.13,
+        12.72
+      ],
+      "faces": {
+        "north": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        3.45,
+        10.092,
+        6.05
+      ],
+      "to": [
+        7.35,
+        10.15,
+        9.95
+      ],
+      "faces": {
+        "up": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        8.65,
+        10.092,
+        6.05
+      ],
+      "to": [
+        12.55,
+        10.15,
+        9.95
+      ],
+      "faces": {
+        "up": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

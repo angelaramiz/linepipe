@@ -34,14 +34,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /**
- * Tuberia de liquidos multi-canal (H6-F1): haces de tubos con marco metalico y
- * ventana de vidrio azulada, con los mismos cuatro metales que las tuberias de
- * items y cinco grosores (1x/2x/4x/8x/16x; el 16x es exclusivo de liquidos y
- * Tier 5). Cada grosor dibuja 1, 2, 4, 6 o 9 tubos individuales (1x legado de
- * tubo unico; 2x en 2x1, 4x en 2x2, 8x en 3x2 y 16x en 3x3 dentro del bloque) y
- * tiene 1, 2, 4, 6 o 9 canales independientes; nunca mezcla fluidos distintos.
- * Las formas de colision son propias del envolvente de cada haz (nucleo y
- * brazos con el collar) y no cambian los limites compartidos de PipeThickness.
+ * Tuberia de liquidos multi-canal (H6-F1): 1x conserva el tubo legado con
+ * marco metalico, cristal y sello verde; de 2x a 16x cada tramo es una carcasa
+ * continua del metal del tier (2x 9.4x4.2, 4x 9.4x9.4, 8x 14.6x9.4 y 16x
+ * 14.6x14.6 px) con ventanas laterales de cristal transparente, marco de
+ * bordes y travesanos, sello verde de slime y flechas de flujo; las puntas
+ * muestran rejillas de bocas 2x1/2x2/3x2/3x3 en puntas libres, puertos y
+ * Adaptador. Cada grosor tiene 1, 2, 4, 6 o 9 canales independientes y nunca
+ * mezcla fluidos distintos. Las formas de colision son propias del envolvente
+ * de la carcasa (nucleo y brazos con su labio de 0.02 px) y no cambian los
+ * limites compartidos de PipeThickness.
  *
  * <p>Reglas de red: solo conecta con tuberias de liquidos del mismo metal y
  * grosor (o a traves del Adaptador universal del mismo metal), y a un tanque o
@@ -59,10 +61,11 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         Direction.DOWN, EnumProperty.create("down_arm", ArmState.class)
     );
 
-    /** Medidas del haz de tubos por grosor (2x..16x); 1x conserva el tubo legado. */
+    /** Medidas de la carcasa de vidrio con marco (2x..16x); 1x es el tubo legado. */
     private static final float BUNDLE_TUBE = 4.2F;
     private static final float BUNDLE_GAP = 1.0F;
-    private static final float BUNDLE_BULGE = 0.08F;
+    /** Labio de las tapas de punta y del marco de los brazos (0.02 px). */
+    private static final float BUNDLE_BULGE = 0.02F;
 
     private static final VoxelShape[][] SHAPES =
         new VoxelShape[PipeThickness.values().length][64];
@@ -130,13 +133,13 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         float bz1 = 8.0F + hy / 2.0F;
         float b = BUNDLE_BULGE;
         parts[0] = Block.box(x0, y0, z0, x1, y1, z1);
-        // North (-Z) y sur (+Z): el haz ocupa X x Y; el brazo llega a la cara.
+        // North (-Z) y sur (+Z): la carcasa ocupa X x Y; el brazo llega a la cara.
         parts[1 + Direction.NORTH.ordinal()] = Block.box(x0 - b, y0 - b, 0, x1 + b, y1 + b, z0);
         parts[1 + Direction.SOUTH.ordinal()] = Block.box(x0 - b, y0 - b, z1, x1 + b, y1 + b, 16);
-        // Oeste (-X) y este (+X): el haz ocupa Z x Y.
+        // Oeste (-X) y este (+X): la carcasa ocupa Z x Y.
         parts[1 + Direction.WEST.ordinal()] = Block.box(0, y0 - b, z0 - b, x0, y1 + b, z1 + b);
         parts[1 + Direction.EAST.ordinal()] = Block.box(x1, y0 - b, z0 - b, 16, y1 + b, z1 + b);
-        // Abajo (-Y) y arriba (+Y): el haz ocupa X x Z (banda de filas centrada).
+        // Abajo (-Y) y arriba (+Y): la carcasa ocupa X x Z (banda de filas centrada).
         parts[1 + Direction.DOWN.ordinal()] = Block.box(x0 - b, 0, bz0 - b, x1 + b, y0, bz1 + b);
         parts[1 + Direction.UP.ordinal()] = Block.box(x0 - b, y1, bz0 - b, x1 + b, 16, bz1 + b);
         return parts;

@@ -212,9 +212,9 @@ def check_models(check):
     names = [name for name in all_names
              if not name.startswith("adapter_") and "wireless" not in name
              and not name.startswith("liquid_") and name != "test_tank.json"]
-    check("modelos: hay 892 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5 + 260 de las 20 tuberias de liquidos 1x-16x + 1 del tanque de prueba)",
-          len(all_names) == 892 and len(names) == 364 and len(wireless_names) == 260
-          and len(liquid_names) == 260 and len(tank_names) == 1,
+    check("modelos: hay 1020 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5 + 388 de las 20 tuberias de liquidos 1x-16x con tapas de punta y overlays de flujo + 1 del tanque de prueba)",
+          len(all_names) == 1020 and len(names) == 364 and len(wireless_names) == 260
+          and len(liquid_names) == 388 and len(tank_names) == 1,
           f"hay {len(all_names)} (fisicas {len(names)}, inalambricas {len(wireless_names)}, liquidos {len(liquid_names)}, tanque {len(tank_names)})")
     prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
     thickness_prefixes = []

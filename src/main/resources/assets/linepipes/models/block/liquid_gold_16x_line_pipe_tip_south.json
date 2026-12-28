@@ -1,0 +1,286 @@
+{
+  "parent": "block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "linepipes:block/liquid_gold_pipe_frame",
+    "frame": "linepipes:block/liquid_gold_pipe_frame",
+    "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+  },
+  "elements": [
+    {
+      "from": [
+        0.68,
+        0.68,
+        15.278
+      ],
+      "to": [
+        15.32,
+        15.32,
+        15.33
+      ],
+      "faces": {
+        "north": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0.85,
+        0.85,
+        15.292
+      ],
+      "to": [
+        4.75,
+        4.75,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.05,
+        0.85,
+        15.292
+      ],
+      "to": [
+        9.95,
+        4.75,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        11.25,
+        0.85,
+        15.292
+      ],
+      "to": [
+        15.15,
+        4.75,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0.85,
+        6.05,
+        15.292
+      ],
+      "to": [
+        4.75,
+        9.95,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.05,
+        6.05,
+        15.292
+      ],
+      "to": [
+        9.95,
+        9.95,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        11.25,
+        6.05,
+        15.292
+      ],
+      "to": [
+        15.15,
+        9.95,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0.85,
+        11.25,
+        15.292
+      ],
+      "to": [
+        4.75,
+        15.15,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.05,
+        11.25,
+        15.292
+      ],
+      "to": [
+        9.95,
+        15.15,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        11.25,
+        11.25,
+        15.292
+      ],
+      "to": [
+        15.15,
+        15.15,
+        15.35
+      ],
+      "faces": {
+        "south": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

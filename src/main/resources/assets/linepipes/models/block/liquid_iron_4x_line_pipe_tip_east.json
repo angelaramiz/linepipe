@@ -1,0 +1,171 @@
+{
+  "parent": "block/block",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "linepipes:block/liquid_iron_pipe_frame",
+    "frame": "linepipes:block/liquid_iron_pipe_frame",
+    "mouth": "linepipes:block/liquid_iron_pipe_mouth"
+  },
+  "elements": [
+    {
+      "from": [
+        12.678,
+        3.28,
+        3.28
+      ],
+      "to": [
+        12.73,
+        12.72,
+        12.72
+      ],
+      "faces": {
+        "north": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#frame",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.692,
+        3.45,
+        3.45
+      ],
+      "to": [
+        12.75,
+        7.35,
+        7.35
+      ],
+      "faces": {
+        "east": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.692,
+        3.45,
+        8.65
+      ],
+      "to": [
+        12.75,
+        7.35,
+        12.55
+      ],
+      "faces": {
+        "east": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.692,
+        8.65,
+        3.45
+      ],
+      "to": [
+        12.75,
+        12.55,
+        7.35
+      ],
+      "faces": {
+        "east": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        12.692,
+        8.65,
+        8.65
+      ],
+      "to": [
+        12.75,
+        12.55,
+        12.55
+      ],
+      "faces": {
+        "east": {
+          "texture": "#mouth",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}
