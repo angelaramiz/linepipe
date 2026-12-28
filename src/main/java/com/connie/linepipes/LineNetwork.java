@@ -22,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -340,7 +341,7 @@ public final class LineNetwork {
             networkTier.itemsPerCycleAtThickness(thickness), sourceLeft, sinkLeft);
 
         // Items only reach outlets whose pipes can be reached following arrows.
-        Map<BlockPos, List<BlockPos>> edges = directedEdges(level, pipes, networkThickness);
+        Map<BlockPos, List<BlockPos>> edges = directedEdges(level, pipes);
         Map<BlockPos, Map<BlockPos, Integer>> distancesByPipe = new HashMap<>();
         // Lo que ya estaba retenido en buffers internos sale antes de extraer
         // nueva carga de las fuentes.
@@ -442,13 +443,93 @@ public final class LineNetwork {
         return moved;
     }
 
+    /** Salida de un Adaptador hacia una tuberia del mismo metal. */
+    private record AdapterExit(BlockPos pipe, Direction face) {
+    }
+
+    /**
+     * Recorre un Adaptador (y adaptadores encadenados) y devuelve las tuberias
+     * del mismo tier que toca por caras conectadas. No mezcla metales.
+     */
+    private static void collectAdapterExits(Level level, BlockPos adapterPos, PipeTier tier,
+                                            Set<BlockPos> visitedAdapters, List<AdapterExit> exits) {
+        if (!level.isLoaded(adapterPos) || !visitedAdapters.add(adapterPos)) {
+            return;
+        }
+        BlockState state = level.getBlockState(adapterPos);
+        if (!(state.getBlock() instanceof AdapterBlock)) {
+            return;
+        }
+        for (Direction direction : Direction.values()) {
+            if (!state.getValue(AdapterBlock.CONNECTIONS.get(direction))) {
+                continue;
+            }
+            BlockPos next = adapterPos.relative(direction);
+            if (!level.isLoaded(next)) {
+                continue;
+            }
+            BlockState nextState = level.getBlockState(next);
+            Block nextBlock = nextState.getBlock();
+            if (nextBlock instanceof AdapterBlock) {
+                collectAdapterExits(level, next, tier, visitedAdapters, exits);
+            } else if (nextBlock instanceof PipeBlock pipe && pipe.tier() == tier) {
+                Direction pipeFace = direction.getOpposite();
+                if (nextState.getValue(PipeBlock.CONNECTIONS.get(pipeFace))) {
+                    exits.add(new AdapterExit(next, pipeFace));
+                }
+            }
+        }
+    }
+
+    private static List<AdapterExit> adapterExits(Level level, BlockPos adapterPos, PipeTier tier) {
+        List<AdapterExit> exits = new ArrayList<>();
+        collectAdapterExits(level, adapterPos, tier, new HashSet<>(), exits);
+        return exits;
+    }
+
+    /** Vecinos de tuberia (sin flechas) del mismo tier, directos o via Adaptador. */
+    private static List<BlockPos> undirectedPipeNeighbors(ServerLevel level, BlockPos pipePos,
+                                                           BlockState state, PipeTier tier) {
+        List<BlockPos> result = new ArrayList<>();
+        if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != tier) {
+            return result;
+        }
+        for (Direction direction : Direction.values()) {
+            if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
+                continue;
+            }
+            BlockPos next = pipePos.relative(direction);
+            if (!level.isLoaded(next)) {
+                continue;
+            }
+            BlockState nextState = level.getBlockState(next);
+            Block nextBlock = nextState.getBlock();
+            if (nextBlock instanceof PipeBlock other) {
+                if (other.tier() != tier || other.thickness() != pipeBlock.thickness()) {
+                    continue;
+                }
+                if (nextState.getValue(PipeBlock.CONNECTIONS.get(direction.getOpposite()))) {
+                    result.add(next);
+                }
+            } else if (nextBlock instanceof AdapterBlock) {
+                for (AdapterExit exit : adapterExits(level, next, tier)) {
+                    if (!exit.pipe().equals(pipePos)) {
+                        result.add(exit.pipe());
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     /**
      * Pipes each pipe can deliver to following the arrows. The joint between
      * two pipes is open only when the arrow of the first arm leaves its
      * junction (out) and the facing arrow of the second enters its own (in).
+     * Un Adaptador deja pasar del mismo metal entre grosores distintos con la
+     * misma regla: sale (out) de la tuberia origen y entra (in) en la destino.
      */
-    private static Map<BlockPos, List<BlockPos>> directedEdges(ServerLevel level, List<BlockPos> pipes,
-                                                                PipeThickness thickness) {
+    private static Map<BlockPos, List<BlockPos>> directedEdges(ServerLevel level, List<BlockPos> pipes) {
         Set<BlockPos> allowed = new HashSet<>(pipes);
         Map<BlockPos, List<BlockPos>> edges = new HashMap<>();
         for (BlockPos pipePos : pipes) {
@@ -463,21 +544,44 @@ public final class LineNetwork {
                     if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
                         continue;
                     }
+                    FlowArrow leaving = state.getValue(PipeBlock.ARROWS.get(direction));
                     BlockPos neighbourPos = pipePos.relative(direction);
-                    if (!allowed.contains(neighbourPos) || !level.isLoaded(neighbourPos)) {
+                    if (!level.isLoaded(neighbourPos)) {
                         continue;
                     }
                     BlockState neighbourState = level.getBlockState(neighbourPos);
-                    if (!(neighbourState.getBlock() instanceof PipeBlock otherPipe)
-                        || otherPipe.tier() != pipeBlock.tier()
-                        || otherPipe.thickness() != thickness) {
-                        continue;
-                    }
-                    FlowArrow leaving = state.getValue(PipeBlock.ARROWS.get(direction));
-                    FlowArrow entering = neighbourState.getValue(
-                        PipeBlock.ARROWS.get(direction.getOpposite()));
-                    if (leaving == FlowArrow.OUT && entering == FlowArrow.IN) {
-                        next.add(neighbourPos);
+                    Block neighbourBlock = neighbourState.getBlock();
+                    if (neighbourBlock instanceof PipeBlock otherPipe) {
+                        if (!allowed.contains(neighbourPos) || otherPipe.tier() != pipeBlock.tier()
+                            || otherPipe.thickness() != pipeBlock.thickness()
+                            || !neighbourState.getValue(
+                                PipeBlock.CONNECTIONS.get(direction.getOpposite()))) {
+                            continue;
+                        }
+                        FlowArrow entering = neighbourState.getValue(
+                            PipeBlock.ARROWS.get(direction.getOpposite()));
+                        if (leaving == FlowArrow.OUT && entering == FlowArrow.IN) {
+                            next.add(neighbourPos);
+                        }
+                    } else if (neighbourBlock instanceof AdapterBlock) {
+                        if (leaving != FlowArrow.OUT) {
+                            continue;
+                        }
+                        for (AdapterExit exit : adapterExits(level, neighbourPos, pipeBlock.tier())) {
+                            if (exit.pipe().equals(pipePos) || !allowed.contains(exit.pipe())) {
+                                continue;
+                            }
+                            BlockState exitState = level.getBlockState(exit.pipe());
+                            if (!(exitState.getBlock() instanceof PipeBlock exitPipe)
+                                || exitPipe.tier() != pipeBlock.tier()) {
+                                continue;
+                            }
+                            FlowArrow entering = exitState.getValue(
+                                PipeBlock.ARROWS.get(exit.face()));
+                            if (entering == FlowArrow.IN) {
+                                next.add(exit.pipe());
+                            }
+                        }
                     }
                 }
             }
@@ -557,10 +661,18 @@ public final class LineNetwork {
                     break;
                 }
                 // Extrae un lote al buffer interno de esta tubería y lo entrega
-                // al destino; si el destino solo tiene hueco para parte, el
-                // resto queda retenido en el buffer para el siguiente ciclo.
+                // al destino; si el destino solo tiene hueco fisico para parte,
+                // el resto queda retenido en el buffer para el siguiente ciclo.
+                // El lote nunca supera el presupuesto por ciclo de los puertos
+                // destino (asi un puerto lento no recibe de mas ni deja el
+                // sobrante inmovilizado en el buffer).
+                int sinkAllowance = 0;
+                for (Port destination : destinations) {
+                    sinkAllowance += Math.max(0, budget.sinkLeft[destination.index]);
+                }
                 int capacityFree = source.owner.bufferCapacity() - source.owner.bufferCount();
-                int chunk = Math.min(stack.getCount(), Math.min(allowance, capacityFree));
+                int chunk = Math.min(stack.getCount(),
+                    Math.min(Math.min(allowance, sinkAllowance), capacityFree));
                 if (chunk <= 0) {
                     break;
                 }
@@ -846,11 +958,11 @@ public final class LineNetwork {
             return new Component(start, start, List.of(), false, now, PipeTier.COPPER);
         }
         PipeTier tier = PipeTier.COPPER;
-        PipeThickness thickness = PipeThickness.NORMAL;
+        PipeThickness bottleneck = PipeThickness.NORMAL;
         BlockState startState = level.getBlockState(start);
         if (startState.getBlock() instanceof PipeBlock startPipe) {
             tier = startPipe.tier();
-            thickness = startPipe.thickness();
+            bottleneck = startPipe.thickness();
         }
         List<BlockPos> pipes = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
@@ -865,8 +977,7 @@ public final class LineNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(current);
-            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != tier
-                || pipeBlock.thickness() != thickness) {
+            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != tier) {
                 continue;
             }
             if (pipes.size() >= MAX_NETWORK_PIPES) {
@@ -874,22 +985,17 @@ public final class LineNetwork {
                 break;
             }
             pipes.add(current);
+            if (pipeBlock.thickness().multiplier() < bottleneck.multiplier()) {
+                bottleneck = pipeBlock.thickness();
+            }
             if (tier == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
                 maxOxidation = Math.max(maxOxidation, state.getValue(PipeBlock.OXIDATION).stage());
             }
-            for (Direction direction : Direction.values()) {
-                if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
-                    continue;
-                }
-                BlockPos next = current.relative(direction);
+            for (BlockPos next : undirectedPipeNeighbors(level, current, state, tier)) {
                 if (!seen.add(next)) {
                     continue;
                 }
-                if (!level.isLoaded(next)) {
-                    continue;
-                }
-                if (level.getBlockState(next).getBlock() instanceof PipeBlock neighbour
-                    && neighbour.tier() == tier && neighbour.thickness() == thickness) {
+                if (level.isLoaded(next)) {
                     queue.add(next);
                 }
             }
@@ -907,8 +1013,9 @@ public final class LineNetwork {
         if (dispatcher == null) {
             dispatcher = controller;
         }
-        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now, tier,
-            maxOxidation, thickness);
+        Component component = new Component(controller, dispatcher, List.copyOf(pipes), tooLarge,
+            now, tier, maxOxidation, bottleneck);
+        return component;
     }
 
     /** True when the pipe is in a chunk whose block entities tick right now. */
@@ -1059,22 +1166,16 @@ public final class LineNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(current);
-            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != networkTier
-                || pipeBlock.thickness() != networkThickness) {
+            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != networkTier) {
                 continue;
             }
-            for (Direction direction : Direction.values()) {
-                if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
-                    continue;
-                }
-                BlockPos next = current.relative(direction);
+            for (BlockPos next : undirectedPipeNeighbors(level, current, state, networkTier)) {
                 if (!allowed.contains(next) || distances.containsKey(next) || !level.isLoaded(next)) {
                     continue;
                 }
                 BlockState nextState = level.getBlockState(next);
                 if (!(nextState.getBlock() instanceof PipeBlock nextPipe)
-                    || nextPipe.tier() != networkTier
-                    || nextPipe.thickness() != networkThickness) {
+                    || nextPipe.tier() != networkTier) {
                     continue;
                 }
                 distances.put(next, nextDistance);

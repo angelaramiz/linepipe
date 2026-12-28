@@ -148,18 +148,18 @@ def update_lang():
     names_es = {"copper": "cobre", "iron": "hierro", "gold": "oro", "netherite": "netherita"}
     en_labels = {tag: label for tag, _, _, label, _ in THICKNESSES}
     es_labels = {tag: label for tag, _, _, _, label in THICKNESSES}
-    en_labels["1x"], es_labels["1x"] = "Normal", "Normal"
+    en_labels["1x"], es_labels["1x"] = "Normal", "Estándar"
     thickness_names = {
         "en_us": {
             "linepipes.thickness.1x": "Normal", "linepipes.thickness.2x": "Wide",
             "linepipes.thickness.4x": "Huge", "linepipes.thickness.8x": "Colossal",
         },
         "es_es": {
-            "linepipes.thickness.1x": "Normal", "linepipes.thickness.2x": "Ancha",
+            "linepipes.thickness.1x": "Estándar", "linepipes.thickness.2x": "Ancha",
             "linepipes.thickness.4x": "Enorme", "linepipes.thickness.8x": "Colosal",
         },
         "es_mx": {
-            "linepipes.thickness.1x": "Normal", "linepipes.thickness.2x": "Ancha",
+            "linepipes.thickness.1x": "Estándar", "linepipes.thickness.2x": "Ancha",
             "linepipes.thickness.4x": "Enorme", "linepipes.thickness.8x": "Colosal",
         },
     }

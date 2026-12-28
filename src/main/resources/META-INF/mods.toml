@@ -12,13 +12,15 @@ displayTest="MATCH_VERSION"
 description='''
 Despachador inteligente de objetos para lineas de produccion multiproposito.
 Tuberias con flechas que dirigen el flujo en cuatro tiers (cobre, hierro, oro y
-netherita) y puerto de conexion instalable con visual propio del tier. La llave
-gira la flecha y cambia entre extraccion e insercion; la GUI muestra un solo
-modo con filtros por tier, prioridad y orden por cara. Sin un puerto
-instalado no hay brazo ni conexion hacia un contenedor; las tuberias se
-conectan entre si y con los inventarios solo a traves de un puerto. Cobre se
-oxida y se encera con panal, Hierro reparte en round-robin, Oro impulsa la
-velocidad y Netherita resiste explosiones.
+netherita) y cuatro grosores exponenciales (1x, 2x, 4x y 8x), con puerto de
+conexion instalable, filtros por tier, prioridad, orden y GUI. La llave gira la
+flecha y cambia entre extraccion e insercion; sin un puerto instalado no hay
+brazo ni conexion hacia un contenedor. Cobre se oxida y se encera con panal,
+Hierro reparte en round-robin, Oro impulsa la velocidad y Netherita resiste
+explosiones. Cada bloque tiene un buffer interno tipo tolva sin GUI (4/8/16/32
+items segun grosor, persistente y con drops). Integracion opcional con Jade
+para ver metal, grosor, estado y buffer, y Adaptador universal que conecta
+grosores distintos del mismo metal limitado por el tramo mas lento.
 '''
 
 [[dependencies.linepipes]]

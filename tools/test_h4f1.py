@@ -117,9 +117,9 @@ def test_static_contract(check):
     problems = []
     # Recursos: 364 modelos, 16 blockstates, 16 iconos/modelos de item, 16 recetas y loot.
     models = sorted(name for name in os.listdir(os.path.join(ASSETS, "models", "block"))
-                    if name.endswith(".json"))
+                    if name.endswith(".json") and not name.startswith("adapter_"))
     if len(models) != 364:
-        problems.append(f"modelos de bloque={len(models)} (esperados 364)")
+        problems.append(f"modelos de bloque de tuberias={len(models)} (esperados 364)")
     for tier, base_pipe, _ in TIERS:
         for tag, suffix, mult, buffer_cap, *_ in THICKNESSES:
             pid = base_pipe + suffix

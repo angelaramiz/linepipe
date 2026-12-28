@@ -153,6 +153,17 @@ public final class LinePipes {
     public static final RegistryObject<Item> PIPE_WRENCH = ITEMS.register("pipe_wrench",
         () -> new PipeWrenchItem(new Item.Properties().stacksTo(1)));
 
+    /** Adaptador universal entre grosores del mismo metal (H4-F3). */
+    public static final RegistryObject<Block> ADAPTER = BLOCKS.register("adapter",
+        () -> new AdapterBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL)
+            .strength(2.0F)
+            .sound(SoundType.METAL)
+            .noOcclusion()));
+
+    public static final RegistryObject<Item> ADAPTER_ITEM = ITEMS.register("adapter",
+        () -> new BlockItem(ADAPTER.get(), new Item.Properties()));
+
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
@@ -181,6 +192,7 @@ public final class LinePipes {
                 }
                 output.accept(PORT_MARKER.get());
                 output.accept(PIPE_WRENCH.get());
+                output.accept(ADAPTER_ITEM.get());
             })
             .build());
 
@@ -221,7 +233,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
-        LOGGER.info("LinePipes 0.9.0 listo: 4 tiers x 4 grosores de tuberias, puertos y buffer interno cargados.");
+        LOGGER.info("LinePipes 1.0.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador y Jade opcional cargados.");
     }
 
     /** Block item registered for a pipe tier at 1x. */
@@ -332,6 +344,7 @@ public final class LinePipes {
                     event.accept(pipeItemFor(tier, thickness));
                 }
             }
+            event.accept(ADAPTER_ITEM.get());
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));

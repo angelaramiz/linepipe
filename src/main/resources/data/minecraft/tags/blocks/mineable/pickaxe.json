@@ -16,6 +16,7 @@
     "linepipes:gold_line_pipe_8x",
     "linepipes:netherite_line_pipe_2x",
     "linepipes:netherite_line_pipe_4x",
-    "linepipes:netherite_line_pipe_8x"
+    "linepipes:netherite_line_pipe_8x",
+    "linepipes:adapter"
   ]
 }

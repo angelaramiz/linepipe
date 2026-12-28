@@ -100,5 +100,7 @@
   "linepipes.oxidation.exposed": "exposed",
   "linepipes.oxidation.weathered": "weathered",
   "linepipes.oxidation.oxidized": "oxidized",
-  "config.jade.plugin_linepipes.pipe": "LinePipes pipe"
+  "config.jade.plugin_linepipes.pipe": "LinePipes pipe",
+  "block.linepipes.adapter": "Pipe Adapter",
+  "linepipes.tooltip.adapter": "Connects pipes of different thickness of the same metal. The flow is limited by the slowest section. It does not mix metals and does not connect to inventories without a port."
 }

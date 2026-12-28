@@ -253,6 +253,8 @@ public class PipeBlock extends BaseEntityBlock {
                 if (fixed != neighbourState) {
                     level.setBlock(neighbour, fixed, Block.UPDATE_ALL);
                 }
+            } else if (neighbourState.getBlock() instanceof AdapterBlock) {
+                AdapterBlock.refreshConnectionsAt(level, neighbour);
             }
         }
     }
@@ -289,6 +291,10 @@ public class PipeBlock extends BaseEntityBlock {
                         // Sin Adaptador, solo se conectan tubos del mismo metal
                         // y del mismo grosor.
                         connect = other.tier() == ownTier && other.thickness() == ownThickness;
+                    } else if (neighbourBlock instanceof AdapterBlock) {
+                        // El Adaptador universal une grosores distintos del mismo
+                        // metal; la red decide el tier al atravesarlo.
+                        connect = true;
                     } else if (pipeEntity != null && pipeEntity.hasPort(direction)) {
                         BlockEntity entity = level.getBlockEntity(neighbour);
                         if (entity != null) {
@@ -362,8 +368,11 @@ public class PipeBlock extends BaseEntityBlock {
             if (!level.isLoaded(neighbour)) {
                 continue;
             }
-            if (level.getBlockState(neighbour).getBlock() instanceof PipeBlock) {
+            Block neighbourBlock = level.getBlockState(neighbour).getBlock();
+            if (neighbourBlock instanceof PipeBlock) {
                 refreshConnectionsAt(level, neighbour);
+            } else if (neighbourBlock instanceof AdapterBlock) {
+                AdapterBlock.refreshConnectionsAt(level, neighbour);
             }
         }
     }

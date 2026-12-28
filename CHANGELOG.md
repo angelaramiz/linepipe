@@ -10,6 +10,47 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [1.0.0] - 2026-12-28
+
+Hito 4 completo de LinePipes: «Grosores exponenciales, buffer interno, Jade y Adaptador». Entrega en tres commits atomicos: H4-F1 (`d8c8303316c90d6f3b374723b1f995e169356afbea5daebaf11a21b35f35391f`), H4-F2 (`560114f62c2b5a7dbdc6c02e2f67d5e23fd2f7ea6c46ed2df626ad3b8f740610`) y H4-F3 (este commit). Los mundos de v0.9.0 cargan sin migracion: los ids originales de tuberia (`line_pipe`, `iron_line_pipe`, `gold_line_pipe`, `netherite_line_pipe`) son el grosor 1x.
+
+### H4-F1 - Grosores exponenciales y buffer interno
+
+- **Cuatro grosores por metal:** `PipeThickness` define `1x` Normal, `2x` Ancha, `4x` Enorme y `8x` Colosal para Cobre, Hierro, Oro y Netherita. Cada combinacion tiene bloque, item, blockstate, loot table, receta, modelo de item e icono propios (`line_pipe_2x`, `iron_line_pipe_8x`, etc.; 16 tuberias en total). El ancho 3D, la caja de colision y los collares/bandas/bocas de `PipePortRenderer` crecen con el grosor (5,45..10,55 → 4,40..11,60 → 3,20..12,80 → 1,70..14,30). `PipeBlock` cachea las 64 formas de conexion por grosor para no recalcularlas en cada consulta de soporte.
+- **Modelos y recursos:** `tools/gen_thickness.py` replica los 91 modelos base de 1x (4 tiers y 4 etapas de oxidacion del Cobre) en 2x/4x/8x: **364 modelos de tuberia** (28 nucleos, 336 brazos) y blockstates de 13 entradas por tier/grosor (52 en Cobre por oxidacion). `check_models.py` valida los 4 grosores, texturas, blockstates, recetas, loot, tags y los 3 idiomas.
+- **Nombres y recetas:** nombres distintos por grosor en `en_us` («Copper Line Pipe (2x Wide)»...), `es_es` y `es_mx` («Tubería de cobre (2x Ancha)»...). Recetas: 1x usa 4 lingotes/netheritas y rinde 2; 2x usa 8 lingotes alrededor de 1 tuberia 1x y rinde 2; 4x usa 8 lingotes alrededor de 1 tuberia 2x y rinde 1; 8x usa 8 lingotes alrededor de 1 tuberia 4x y rinde 1. Coste equivalente por tuberia: 2 → 5 → 13 → 21 lingotes.
+- **Capacidades por grosor:** Cobre 1/4/16/16 items/ciclo (2/8/32/32 items/s, tope 32/s), Hierro 4/8/16/32 (8/16/32/64/s), Oro 16/32/64/128 a 5 ticks (64/128/256/512/s efectivos) y Netherita 32/64/128/256 (64/128/256/512/s). Se conservan las propiedades de cada metal: oxidacion y encerado del Cobre, Round-Robin del Hierro, impulso x2 del Oro y resistencia/velocidad de Netherita. `freeSpaceFor` sigue usando `getSlotLimit(slot)` y `getMaxStackSize()` sin tope fijo de 64 (Bigger Stacks).
+- **Buffer interno tipo tolva sin GUI:** `PipeBuffer` en `PipeBlockEntity` retiene **4 / 8 / 16 / 32 items por bloque** en 1x / 2x / 4x / 8x. El despacho extrae del inventario fuente a un lote que cabe en el buffer de la tuberia y lo entrega a destinos validos; si el destino solo tiene hueco para parte, el sobrante queda retenido y sale al inicio de ciclos posteriores antes de extraer nueva carga. Se persiste en NBT (`Buffer`) como lista de stacks respetando `maxStackSize`, sobrevive a guardar/recargar y a descargar/recargar el chunk, no abre GUI y al romper la tuberia en supervivencia suelta exactamente su contenido (en creativo, como puertos y filtros, no suelta nada). `/linepipes info` muestra `grosor` y `buffer ocupado/capacidad`.
+- **Pruebas:** `tools/test_h4f1.py` (5 comprobaciones): contrato estatico, tabla de capacidades por comando, existencia/caudal real de los 16 bloques, retencion de 15 items en buffer 32 con salida posterior conservando el total, persistencia tras descarga/recarga de chunk y drops exactos al romper sin duplicar.
+
+### H4-F2 - Integracion opcional con Jade
+
+- **Dependencia opcional:** `build.gradle` anade el repositorio Maven de Modrinth y `compileOnly 'maven.modrinth:jade:11.13.1+forge'`; el jar de Jade no se empaqueta y el nucleo no importa clases `snownee.jade`. `mods.toml` declara Jade como dependencia opcional (`mandatory=false`). Sin Jade, LinePipes carga y funciona igual sin errores ni avisos de clases faltantes.
+- **Plugin:** `JadePlugin` lleva `@WailaPlugin(LinePipes.MOD_ID)` e implementa `IWailaPlugin`; registra `PipeJadeProvider.INSTANCE` como `IServerDataProvider<BlockAccessor>` para `PipeBlockEntity` y como `IBlockComponentProvider` para `PipeBlock`. `PipeJadeProvider` envia y pinta en el HUD metal, grosor (`1x`–`8x`), capacidad por ciclo y por segundo efectiva, estado (oxidacion y encerado del Cobre; activa y puertos instalados en el resto) y ocupacion/capacidad del buffer interno (`linepipes.jade.*` en los 3 idiomas). `PipeDisplayData` centraliza el contrato y lo expone tambien `/linepipes jade <pos>` para diagnostico.
+- **Pruebas:** `tools/test_h4f2.py` (3 comprobaciones): aislamiento estatico y del jar, contrato de datos en servidor (Cobre 2x expuesto/encerado con buffer 5/8, Netherita 8x 256/ciclo 512/s, Cobre 1x oxidado 0.25/s) y carga sin errores sin Jade y con Jade 11.13.1+forge real instalado en el servidor (registra `com.connie.linepipes.JadePlugin`).
+
+### H4-F3 - Adaptador universal entre grosores
+
+- **Bloque e item Adaptador:** `linepipes:adapter` (`AdapterBlock`) es un bloque sin entidad, sin GUI y sin puertos, con blockstate de 6 caras conectadas, cuerpo central 2.5..13.5, tetones por cara, textura e icono 16x16, 7 modelos, receta (4 lingotes de hierro alrededor de 1 vidrio → 2 adaptadores), loot table, tag `mineable/pickaxe` y nombres en los 3 idiomas.
+- **Conexion entre grosores:** el Adaptador conecta tuberias de distinto grosor del mismo metal (1x-2x, 2x-4x, 4x-8x o cualquier combinacion, incluso cadenas de Adaptadores). **Sin Adaptador**, dos tuberias de distinto grosor no conectan directamente (`PipeBlock.computeConnections` exige mismo tier y mismo grosor). Un Adaptador no mezcla metales: `LineNetwork` lo atraviesa solo entre tuberias del mismo tier, de modo que un Adaptador compartido por Cobre e Hierro mantiene ambas redes separadas.
+- **Tope del tramo mas lento:** el componente de red calcula `bottleneck` = grosor minimo de sus tuberias; el presupuesto de red y de cada puerto usa `itemsPerCycleAtThickness(bottleneck)`. Ejemplos: Hierro 1x + Adaptador + Hierro 2x forma una red de grosor 1x (4 items/ciclo, 8/s); Netherita 4x + Adaptador + Netherita 8x rinde como 4x (128 items/ciclo, 256/s). `/linepipes info` muestra el grosor efectivo.
+- **Regla de puertos intacta:** el Adaptador no tiene block entity ni acepta puertos; no conecta a cofres/barrel/maquinas. Sin puerto en la cara de la tuberia al contenedor no hay flujo aunque haya Adaptador; al instalar el puerto vuelve el flujo. Se mantienen todas las reglas previas (flechas, wrench, desconexion manual, oxidacion/encerado, Round-Robin, impulso Oro, Netherita, Bigger Stacks).
+- **Pruebas:** `tools/test_h4f3.py` (6 comprobaciones): contrato estatico y `check_models`, 1x-2x con caudal 4/ciclo, 4x-8x con caudal 128/ciclo, sin Adaptador no conecta, sin mezcla de metales y sin puerto no hay contenedor, y Adaptador compartido con Cobre funcionando mientras el Hierro queda aislado.
+
+### Supuestos documentados
+
+- **Buffer interno por grosor:** 4 items en 1x, 8 en 2x, 16 en 4x y 32 en 8x por bloque/cola (`PipeThickness.bufferCapacity`).
+- **Tabla de capacidades por grosor (items/ciclo · items/s):** Cobre 1/4/16/16 · 2/8/32/32 (tope 32 items/s en 4x y 8x); Hierro 4/8/16/32 · 8/16/32/64; Oro 16/32/64/128 · 64/128/256/512 efectivos (5 ticks, impulso x2); Netherita 32/64/128/256 · 64/128/256/512.
+- **Jade:** compilado contra `maven.modrinth:jade:11.13.1+forge` (Forge 1.20.1, API 11.x), solo `compileOnly`; el jar de LinePipes no contiene clases de Jade. El HUD se verifico en servidor con Jade real; la QA visual en `runClient` con capturas queda a cargo de mine.
+- **Adaptador entre metales distintos:** no conecta ni mezcla metales; solo atraviesa entre tuberias del mismo tier. El Adaptador no crea conexion a inventarios ni tiene puerto/GUI. El caudal de una red con Adaptador es el del tramo de menor grosor.
+
+### Pruebas y empaquetado
+
+- `python3 tools/check_models.py`: **26119 comprobaciones OK** (4 tiers, 4 grosores = 364 modelos de tuberia, 7 del Adaptador, texturas, recetas, loot, tags e idiomas).
+- Suites nuevas: `test_h4f1.py` **5/5**, `test_h4f2.py` **3/3**, `test_h4f3.py` **6/6** (14 comprobaciones).
+- Regresion (23 suites, 0 fallidas, 0 omitidas): 20 suites previas **204/204** (incluidas H3-F1/F2/F3, v082/v083/v084) + Hito 4 **14/14** = **218/218** comprobaciones.
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle clean build --no-daemon --console=plain`: BUILD SUCCESSFUL. Jar `linepipes-1.0.0.jar` y bundle `linepipe-1.0.0.bundle` (`41bc5cf..HEAD`, ref `main`) generados tras el commit H4-F3.
+
 ## [0.9.0] - 2026-12-28
 
 Hito 3 completo de LinePipes: «Metales reales y propiedades especiales». Los cuatro tiers son ahora Cobre, Hierro, Oro y Netherite, cada uno con su propiedad especial. Entrega en tres commits atomicos: H3-F1 (`0bddd5368b34a80b939f17a58c2197d96bd5cf77b7ab452a3132faa6bb6334f8`), H3-F2 (`d590df4cda879b3906448ac688e4ccf6d31cd746b6ee6eade022e0302638992d`) y H3-F3 (este commit).

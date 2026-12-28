@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.9.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `1.0.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -30,11 +30,11 @@ Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean
 python tools\check_models.py
 ```
 
-No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 52 modelos de tuberia, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`. Desde la 0.8.2 exige el vidrio del nucleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor ni Java) valida ademas la `VoxelShape` 5.45..10.55, las cajas de `COLLARS`/`BANDS`/`SOCKETS`, los modelos delgados y el mapeo UV de la banda en las 24 caras laterales (extraccion e insercion) y las 12 tapas. Desde la 0.8.3 los 6 PNG de triangulos (`*_arm.png` y `port_indicator_extract/insert.png`) se instalan byte a byte con su SHA-256 (check_models queda en 2732: 2726 base + 6 de las 2 claves de mensaje nuevas en los 3 idiomas) y `test_v083.py` (18 comprobaciones, sin servidor las estaticas) valida esas texturas, la auto-orientacion al colocar, la desconexion manual con `Shift + clic derecho` y su NBT. Desde la 0.8.4 no hay brazo hacia un contenedor sin puerto (modelos y texturas sin cambios; `check_models.py` sigue en 2732) y `test_v084.py` (8 comprobaciones: 2 estaticas y 6 en servidor) valida la regla nueva: sin puerto no hay `CONNECTIONS` ni brazo, instalar con item o comando conecta y transfiere, quitar con `Shift + llave` desconecta, tuberia-tuberia y desconexion manual siguen funcionando, y colocar contra un cofre deja la cara `IN` con el brazo oculto hasta instalar el puerto.
+No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 364 modelos de tuberia y valida los 7 modelos, texturas, receta, loot y tag del Adaptador, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`. Desde la 0.8.2 exige el vidrio del nucleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor ni Java) valida ademas la `VoxelShape` 5.45..10.55, las cajas de `COLLARS`/`BANDS`/`SOCKETS`, los modelos delgados y el mapeo UV de la banda en las 24 caras laterales (extraccion e insercion) y las 12 tapas. Desde la 0.8.3 los 6 PNG de triangulos (`*_arm.png` y `port_indicator_extract/insert.png`) se instalan byte a byte con su SHA-256 (check_models queda en 2732: 2726 base + 6 de las 2 claves de mensaje nuevas en los 3 idiomas) y `test_v083.py` (18 comprobaciones, sin servidor las estaticas) valida esas texturas, la auto-orientacion al colocar, la desconexion manual con `Shift + clic derecho` y su NBT. Desde la 0.8.4 no hay brazo hacia un contenedor sin puerto (modelos y texturas sin cambios; `check_models.py` sigue en 2732) y `test_v084.py` (8 comprobaciones: 2 estaticas y 6 en servidor) valida la regla nueva: sin puerto no hay `CONNECTIONS` ni brazo, instalar con item o comando conecta y transfiere, quitar con `Shift + llave` desconecta, tuberia-tuberia y desconexion manual siguen funcionando, y colocar contra un cofre deja la cara `IN` con el brazo oculto hasta instalar el puerto.
 
 ## Probar con el servidor de prueba
 
-Las suites del Hito 3 son `tools/test_h3f1.py`, `tools/test_h3f2.py` y `tools/test_h3f3.py` (ademas de las suites historicas).
+Las suites del Hito 3 son `tools/test_h3f1.py`, `tools/test_h3f2.py` y `tools/test_h3f3.py`; las del Hito 4 son `tools/test_h4f1.py`, `tools/test_h4f2.py` y `tools/test_h4f3.py` (ademas de las suites historicas).
 
 Las pruebas de integracion usan RCON en `127.0.0.1:25575` (contrasena `<RCON_PASSWORD>` en el servidor local de pruebas, mundo plano en `-2..8 / 99..101`). Hay que tener el servidor Forge 1.20.1 encendido con el jar nuevo en `mods` y RCON habilitado en `server.properties`:
 
@@ -69,6 +69,9 @@ python tools\test_v084.py
 python tools\test_h3f1.py
 python tools\test_h3f2.py
 python tools\test_h3f3.py
+python tools\test_h4f1.py
+python tools\test_h4f2.py
+python tools\test_h4f3.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -91,6 +94,9 @@ python tools\test_h3f3.py
 - `test_h3f1.py` (7): H3-F1 Netherite (recursos, registro, recetas, tags, idiomas, alias, migracion `MissingMappingsEvent`/ordinal 3, explosion TNT y rotura por jugador).
 - `test_h3f2.py` (5): H3-F2 Round-Robin del Hierro (reparto parejo, salida llena/desconectada omitida y reincorporada sin acaparar, `RoundRobinTurn` persistente).
 - `test_h3f3.py` (7): H3-F3 oxidacion/encerado del Cobre, impulso del Oro, capacidad de Netherite por grosor y handler de limite 1024 (`tools/h3f3_testmod`, jar auxiliar `h3test-1.0.0.jar` que no forma parte del mod; se compila con `gradle build` dentro de `tools/h3f3_testmod` y solo hace falta para la ultima comprobacion).
+- `test_h4f1.py` (5): H4-F1 grosores 1x/2x/4x/8x en los 4 metales, 364 modelos, recetas con mas material, tabla de capacidades, buffer 4/8/16/32 con persistencia NBT y drops exactos al romper, sin GUI.
+- `test_h4f2.py` (3): H4-F2 Jade 11.13.1+forge opcional (`compileOnly`), plugin aislado, datos de HUD con metal/grosor/capacidad/estado/buffer y carga con y sin Jade.
+- `test_h4f3.py` (6): H4-F3 Adaptador universal entre grosores del mismo metal, tope del tramo mas lento, sin conexion directa entre grosores, sin mezcla de metales y regla de sin puerto sin contenedor.
 
 Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.
 
@@ -104,6 +110,8 @@ python tools\gen_port_visual_textures.py
 python tools\gen_assets.py
 python tools\gen_port_marker.py
 python tools\gen_tiers.py
+python tools\gen_thickness.py
+python tools\gen_adapter.py
 ```
 
-Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. Los generadores historicos `gen_tiers.py`/`gen_assets.py` se conservan como referencia de la 0.7-0.8; para 0.9.0 los recursos vigentes son los del repo.
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. `gen_thickness.py` replica los 91 modelos base en 2x/4x/8x (364 modelos de tuberia), genera blockstates, iconos, recetas con mas material, loot y traducciones por grosor; `gen_adapter.py` genera texturas, 7 modelos, blockstate, receta, loot, tag y nombres del Adaptador. Para 1.0.0 los recursos vigentes son los del repo; `gen_tiers.py`/`gen_assets.py` se conservan como referencia historica.

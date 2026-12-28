@@ -702,6 +702,83 @@ def check_port_tier(check, tier):
               f"receta {port}: cantidad invalida")
 
 
+def check_adapter(check):
+    """Valida recursos del Adaptador universal (H4-F3)."""
+    state_path = os.path.join(ASSETS, "blockstates", "adapter.json")
+    check(os.path.exists(state_path), "adaptador: falta blockstates/adapter.json")
+    if os.path.exists(state_path):
+        multipart = load_json(state_path).get("multipart", [])
+        check(len(multipart) == 7, f"adaptador: blockstate con {len(multipart)} entradas (esperadas 7)")
+        models_seen = set()
+        for entry in multipart:
+            model = entry.get("apply", {}).get("model", "")
+            stem = model.split("/", 1)[-1]
+            models_seen.add(stem)
+            path = os.path.join(ASSETS, "models", "block", stem + ".json")
+            check(os.path.exists(path), f"adaptador: falta modelo {stem}")
+            if os.path.exists(path):
+                data = load_json(path)
+                check(data.get("render_type") == "minecraft:cutout", f"adaptador: {stem} sin cutout")
+                textures = data.get("textures", {})
+                check(textures.get("all") == f"{MOD}:block/adapter"
+                      and textures.get("particle") == f"{MOD}:block/adapter",
+                      f"adaptador: {stem} con texturas inesperadas {textures}")
+                elements = data.get("elements", [])
+                check(len(elements) == 1, f"adaptador: {stem} debe tener 1 elemento")
+                if elements:
+                    lo, hi = elements[0]["from"], elements[0]["to"]
+                    if stem == "adapter_core":
+                        check(lo == [2.5, 2.5, 2.5] and hi == [13.5, 13.5, 13.5],
+                              f"adaptador: caja central inesperada {lo}..{hi}")
+                    else:
+                        side = stem.replace("adapter_arm_", "")
+                        check(side in SIDES, f"adaptador: brazo desconocido {stem}")
+                        if side in SIDES:
+                            axis, sign = FACE_AXIS[side]
+                            edge = lo[axis] if sign < 0 else hi[axis]
+                            check(abs(edge - (0.0 if sign < 0 else 16.0)) < 1e-6,
+                                  f"adaptador: {stem} no llega al borde ({edge})")
+        check(models_seen == {"adapter_core"} | {f"adapter_arm_{s}" for s in SIDES},
+              f"adaptador: modelos inesperados {sorted(models_seen)}")
+    check_png(check, "textures/block/adapter.png", "adaptador bloque")
+    check_png(check, "textures/item/adapter.png", "adaptador icono")
+    check_png_alpha(check, "textures/block/adapter.png", "opaque")
+    item_model_path = os.path.join(ASSETS, "models", "item", "adapter.json")
+    check(os.path.exists(item_model_path), "adaptador: falta modelo de item")
+    if os.path.exists(item_model_path):
+        item_model = load_json(item_model_path)
+        check(item_model.get("parent") == "minecraft:item/generated"
+              and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/adapter",
+              "adaptador: modelo de item inesperado")
+    recipe_path = os.path.join(RES, "data", MOD, "recipes", "adapter.json")
+    check(os.path.exists(recipe_path), "adaptador: falta receta")
+    if os.path.exists(recipe_path):
+        recipe = load_json(recipe_path)
+        check(recipe.get("result", {}).get("item") == f"{MOD}:adapter"
+              and int(recipe.get("result", {}).get("count", 0)) >= 1,
+              "adaptador: receta con resultado inesperado")
+        ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
+        check("minecraft:iron_ingot" in ingredients and "minecraft:glass" in ingredients,
+              f"adaptador: ingredientes inesperados {ingredients}")
+    loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", "adapter.json")
+    check(os.path.exists(loot_path), "adaptador: falta loot table")
+    if os.path.exists(loot_path):
+        loot = load_json(loot_path)
+        entries = [e.get("name") for pool in loot.get("pools", []) for e in pool.get("entries", [])]
+        check(f"{MOD}:adapter" in entries, "adaptador: la loot table no suelta adapter")
+    tag_path = os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json")
+    if os.path.exists(tag_path):
+        check(f"{MOD}:adapter" in load_json(tag_path).get("values", []),
+              "adaptador: falta en tag mineable/pickaxe")
+    lang_dir = os.path.join(ASSETS, "lang")
+    langs = {name: load_json(lang_dir, name + ".json") for name in ("en_us", "es_es", "es_mx")}
+    for name, data in langs.items():
+        check("block.linepipes.adapter" in data, f"adaptador: falta nombre en {name}")
+    check(langs["es_es"].get("block.linepipes.adapter") != langs["en_us"].get("block.linepipes.adapter")
+          and langs["es_mx"].get("block.linepipes.adapter") != langs["en_us"].get("block.linepipes.adapter"),
+          "adaptador: nombre sin traducir en es_es/es_mx")
+
+
 def check_pipe_tier_java(check):
     path = os.path.join(JAVA_DIR, "PipeTier.java")
     check(os.path.isfile(path), "falta PipeTier.java")
@@ -753,6 +830,7 @@ def main():
     for tier in TIERS:
         check_pipe_tier(check, tier)
         check_port_tier(check, tier)
+    check_adapter(check)
 
     # --- Renderizador del puerto: cada Direction en su cara geometrica y collar por tier
     check_renderer_directions(check)

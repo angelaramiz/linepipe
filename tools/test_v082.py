@@ -205,8 +205,10 @@ def dir_vector(name):
 
 
 def check_models(check):
-    names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
-    check("modelos: hay 364 JSON de bloque (91 base 1x x 4 grosores)", len(names) == 364, f"hay {len(names)}")
+    all_names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
+    names = [name for name in all_names if not name.startswith("adapter_")]
+    check("modelos: hay 371 JSON de bloque (364 de tuberias: 91 base 1x x 4 grosores + 7 del Adaptador)",
+          len(all_names) == 371 and len(names) == 364, f"hay {len(all_names)} (tuberias {len(names)})")
     prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
     thickness_prefixes = []
     for tag in ("2x", "4x", "8x"):

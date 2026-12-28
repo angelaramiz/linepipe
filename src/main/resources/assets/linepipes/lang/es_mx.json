@@ -1,5 +1,5 @@
 {
-  "block.linepipes.line_pipe": "Tubería de cobre (1x Normal)",
+  "block.linepipes.line_pipe": "Tubería de cobre (1x Estándar)",
   "item.linepipes.port": "Puerto de conexión de cobre",
   "item.linepipes.port_marker": "Marcador de puerto",
   "item.linepipes.pipe_wrench": "Llave de tubo",
@@ -59,9 +59,9 @@
   "linepipes.port.order": "Orden",
   "linepipes.port.minus": "-",
   "linepipes.port.plus": "+",
-  "block.linepipes.iron_line_pipe": "Tubería de hierro (1x Normal)",
-  "block.linepipes.gold_line_pipe": "Tubería de oro (1x Normal)",
-  "block.linepipes.netherite_line_pipe": "Tubería de netherita (1x Normal)",
+  "block.linepipes.iron_line_pipe": "Tubería de hierro (1x Estándar)",
+  "block.linepipes.gold_line_pipe": "Tubería de oro (1x Estándar)",
+  "block.linepipes.netherite_line_pipe": "Tubería de netherita (1x Estándar)",
   "item.linepipes.iron_port": "Puerto de conexión de hierro",
   "item.linepipes.gold_port": "Puerto de conexión de oro",
   "item.linepipes.netherite_port": "Puerto de conexión de netherita",
@@ -74,7 +74,7 @@
   "linepipes.message.port_already_installed": "La cara %s ya tiene instalado un puerto %s. Quítalo primero para cambiarlo.",
   "linepipes.message.waxed": "Tubería de cobre encerada: la oxidación se detiene en esta etapa.",
   "linepipes.message.already_waxed": "Esa tubería de cobre ya está encerada.",
-  "linepipes.thickness.1x": "Normal",
+  "linepipes.thickness.1x": "Estándar",
   "linepipes.thickness.2x": "Ancha",
   "linepipes.thickness.4x": "Enorme",
   "linepipes.thickness.8x": "Colosal",
@@ -100,5 +100,7 @@
   "linepipes.oxidation.exposed": "expuesta",
   "linepipes.oxidation.weathered": "desgastada",
   "linepipes.oxidation.oxidized": "oxidada",
-  "config.jade.plugin_linepipes.pipe": "Tubería de LinePipes"
+  "config.jade.plugin_linepipes.pipe": "Tubería de LinePipes",
+  "block.linepipes.adapter": "Adaptador de tubería",
+  "linepipes.tooltip.adapter": "Conecta tuberías de distinto grosor del mismo metal. El caudal lo limita el tramo más lento. No mezcla metales ni conecta a inventarios sin puerto."
 }
