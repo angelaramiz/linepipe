@@ -3,13 +3,16 @@
 Cuatro metales x cinco grosores (20 bloques e items; 16x es Tier 5, solo
 liquidos). El 1x conserva el tubo unico legado con marco, cristal y sello verde.
 De 2x a 16x cada tramo es una carcasa continua con el envolvente del haz:
-2x 9.4x4.2, 4x 9.4x9.4, 8x 14.6x9.4 y 16x 14.6x14.6 px. Las caras laterales
-son ventanas de vidrio transparente cutout con marco metalico del tier (bordes
-y travesanos) y sello verde de slime; los brazos llevan ademas la flecha de
-flujo (#side = liquid_<metal>_pipe_arm.png) rotada segun out/in. Las puntas
-muestran una rejilla de bocas oscuras 2x1/2x2/3x2/3x3 (textura nueva
-liquid_<metal>_pipe_mouth.png: marco, anillo fino slime y hueco) en un receso;
-las bocas de los brazos quedan ocultas al unir dos tramos del mismo grosor.
+2x 9.4x4.2, 4x 9.4x9.4, 8x 14.6x9.4 y 16x 14.6x14.6 px. Cada cara lateral
+(las 4 paralelas al eje) es UN solo vidrio grande transparente cutout con
+marco metalico perimetral del tier y sello verde de slime (textura nueva
+liquid_<metal>_pipe_window.png), sin travesanos ni subdivisiones por canal;
+detras se ven los tubos internos. Las flechas de flujo (#side =
+liquid_<metal>_pipe_arm.png recortada) van una por cara y se rotan segun
+out/in. Las puntas muestran una rejilla de bocas oscuras 2x1/2x2/3x2/3x3
+(textura liquid_<metal>_pipe_mouth.png: marco, anillo fino slime y hueco) en
+un receso; las bocas de los brazos quedan ocultas al unir dos tramos del mismo
+grosor.
 
 Por cada bloque: 13 modelos de 1x (legado) o 21 modelos de 2x-16x (nucleo de
 carcasa con vidrio enrejado en las 6 caras, 6 tapas de punta, 12 brazos x out/in
@@ -376,13 +379,69 @@ def mouth_pixels(metal):
     return 16, 16, pixels
 
 
+def window_pixels(metal):
+    """Textura 16x16 de vidrio grande: sello slime perimetral y centro cutout."""
+    light, base, dark = metal["palette"]
+    pixels = bytearray(16 * 16 * 4)
+    for y in range(16):
+        for x in range(16):
+            d = min(x, y, 15 - x, 15 - y)
+            if d <= 1:
+                # Banda fina de sello verde de slime entre el marco y el vidrio.
+                if d == 0:
+                    color = SLIME_LIGHT if (x + y) < 15 else SLIME_DARK
+                else:
+                    color = SLIME if (x + y) % 3 else blend(SLIME, SLIME_LIGHT, 0.45)
+                set_px(pixels, 16, x, y, color + (255,))
+            elif (x, y) in ((3, 3), (4, 3), (3, 4)):
+                # Pequeno brillo de cristal; el resto del centro es transparente.
+                color = LIGHT if (x, y) == (3, 3) else CYAN
+                set_px(pixels, 16, x, y, color + (255,))
+            # else: queda alpha 0 (cutout) para ver los tubos internos
+    return 16, 16, pixels
+
+
+def channel_pixels(metal):
+    """Textura 16x16 de un tubo/canal interno opaco: borde oscuro y fluido azul."""
+    light, base, dark = metal["palette"]
+    pixels = bytearray(16 * 16 * 4)
+    edge = blend(dark, (0, 0, 0), 0.45)
+    edge_hi = blend(dark, base, 0.25)
+    for y in range(16):
+        for x in range(16):
+            d = min(x, y, 15 - x, 15 - y)
+            if d <= 1:
+                color = edge
+                if d == 0 and (x <= 1 or y <= 1):
+                    color = edge_hi
+            else:
+                # Fluido azulado con brillo arriba-izquierda y sombra al fondo.
+                dx = (x - 7.5) / 5.5
+                dy = (y - 7.5) / 5.5
+                r = (dx * dx + dy * dy) ** 0.5
+                if x <= 4 and y <= 4:
+                    color = WHITE if (x + y) <= 7 else LIGHT
+                elif r < 0.30:
+                    color = LIGHT if (x + y) <= 14 else CYAN
+                elif r < 0.55:
+                    color = CYAN if (x + y) % 2 == 0 else BLUE
+                elif r < 0.80:
+                    color = BLUE if (x + y) % 2 == 0 else blend(BLUE, BLUE_DARK, 0.45)
+                else:
+                    color = BLUE_DARK
+            set_px(pixels, 16, x, y, color + (255,))
+    return 16, 16, pixels
+
+
 def generate_casing_textures():
-    """Textura nueva de boca por metal para las carcasas 2x..16x."""
+    """Texturas nuevas por metal para las carcasas 2x..16x: boca y vidrio."""
     block_tex = os.path.join(ASSETS, "textures", "block")
     for metal in METALS:
-        width, height, pixels = mouth_pixels(metal)
-        write_png(os.path.join(block_tex, f"liquid_{metal['id']}_pipe_mouth.png"),
-                  width, height, pixels)
+        for kind, builder in (("mouth", mouth_pixels), ("window", window_pixels),
+                              ("channel", channel_pixels)):
+            width, height, pixels = builder(metal)
+            write_png(os.path.join(block_tex, f"liquid_{metal['id']}_pipe_{kind}.png"),
+                      width, height, pixels)
 
 
 def draw_socket_cell(pixels, ox, oy, cell, shades):
@@ -419,54 +478,43 @@ def bundle_icon_for(metal, tag):
     depth = lay["depth"]
     glass_colors = (CYAN, LIGHT, blend(CYAN, BLUE, 0.45), WHITE, CYAN, BLUE)
 
-    # Cara derecha: marco metal oscuro con ventana de vidrio y sello slime.
+    # Cara derecha: marco metal oscuro con un vidrio grande y sello slime.
     frame_r = blend(base, dark, 0.42)
+    right_glass = (blend(CYAN, BLUE, 0.35), blend(CYAN, BLUE, 0.55),
+                   blend(LIGHT, BLUE, 0.35), blend(CYAN, BLUE, 0.45))
     for k in range(1, depth + 1):
         xx = x0 + fw - 1 + k
-        for yy in range(y0 - k, y0 + fh - k):
-            edge = (k == 1 or k == depth or yy == y0 - k or yy == y0 + fh - 1 - k)
-            if edge:
-                color = frame_r
-                if k == 1 or yy == y0 - k:
-                    color = blend(frame_r, light, 0.28)
-                elif k == depth or yy == y0 + fh - 1 - k:
-                    color = blend(frame_r, dark, 0.35)
+        lo_y, hi_y = y0 - k, y0 + fh - 1 - k
+        for yy in range(lo_y, hi_y + 1):
+            if k == depth:
+                color = blend(frame_r, dark, 0.35)
+            elif yy == lo_y or yy == hi_y:
+                color = blend(frame_r, light, 0.28) if yy == lo_y else blend(frame_r, dark, 0.25)
+            elif k == 1:
+                color = right_glass[(xx + yy) % len(right_glass)]
             else:
-                # Interior del vidrio: sello slime en los extremos, vidrio azul.
-                inner_lo, inner_hi = y0 - k + 1, y0 + fh - 2 - k
-                span = inner_hi - inner_lo + 1
-                seal = max(1, min(2, span // 4))
-                if yy < inner_lo + seal:
-                    color = SLIME_LIGHT if (yy + xx) % 2 == 0 else SLIME
-                elif yy > inner_hi - seal:
-                    color = SLIME if (yy + xx) % 2 == 0 else SLIME_DARK
-                else:
-                    color = glass_colors[(xx + yy) % len(glass_colors)]
+                color = SLIME_LIGHT if yy <= lo_y + 1 else (
+                    SLIME_DARK if yy >= hi_y - 1 else
+                    (SLIME if (xx + yy) % 2 == 0 else blend(SLIME, SLIME_LIGHT, 0.35)))
             _put_icon(pixels, width, xx, yy, color)
 
-    # Cara superior: marco metal claro con ventana de vidrio y sello slime.
+    # Cara superior: marco metal claro con un vidrio grande y sello slime.
     frame_t = blend(light, base, 0.35)
+    top_glass = (glass_colors[0], glass_colors[1], glass_colors[4], glass_colors[2])
     for k in range(1, depth + 1):
         yy = y0 - k
         lo_x, hi_x = x0 + k, x0 + fw - 1 + k
         for xx in range(lo_x, hi_x + 1):
-            edge = (k == 1 or k == depth or xx == lo_x or xx == hi_x)
-            if edge:
-                color = frame_t
-                if k == depth or xx == lo_x:
-                    color = blend(frame_t, WHITE, 0.25)
-                elif k == 1 or xx == hi_x:
-                    color = blend(frame_t, base, 0.30)
+            if k == depth:
+                color = blend(frame_t, WHITE, 0.25)
+            elif xx == lo_x or xx == hi_x:
+                color = blend(frame_t, light, 0.30) if xx == lo_x else blend(frame_t, base, 0.30)
+            elif k == 1:
+                color = top_glass[(xx + yy) % len(top_glass)]
             else:
-                inner_lo, inner_hi = lo_x + 1, hi_x - 1
-                span = inner_hi - inner_lo + 1
-                seal = max(1, min(2, span // 4))
-                if xx < inner_lo + seal:
-                    color = SLIME_LIGHT if (xx + yy) % 2 == 0 else SLIME
-                elif xx > inner_hi - seal:
-                    color = SLIME if (xx + yy) % 2 == 0 else SLIME_DARK
-                else:
-                    color = glass_colors[(xx + yy) % len(glass_colors)]
+                color = SLIME_LIGHT if xx <= lo_x + 1 else (
+                    SLIME_DARK if xx >= hi_x - 1 else
+                    (SLIME if (xx + yy) % 2 == 0 else blend(SLIME, SLIME_LIGHT, 0.35)))
             _put_icon(pixels, width, xx, yy, color)
 
     # Cara frontal: marco macizo y rejilla de bocas.
@@ -623,18 +671,18 @@ def _model(textures, elements):
     }
 
 
-def build_bundle_core(frame_tex, core_tex, cols, rows):
-    """Carcasa del nucleo: 6 caras con marco metalico y vidrio transparente."""
+def build_bundle_core(frame_tex, window_tex, cols, rows):
+    """Carcasa del nucleo: un vidrio grande con marco perimetral por cara."""
     metrics = LG.metrics(cols, rows)
     elements = []
     for spec in LG.core_elements(cols, rows):
         box = LG.place_local(spec["face"], spec["u"], spec["v"], spec["d"], metrics)
         if spec["kind"] == "glass":
-            faces = {spec["face"]: {"texture": "#glass", "uv": [0, 0, 16, 16]}}
+            faces = {spec["face"]: {"texture": "#window", "uv": [0, 0, 16, 16]}}
         else:
             faces = _full_faces("#frame")
         elements.append(_element(box, faces))
-    return _model({"particle": frame_tex, "frame": frame_tex, "glass": core_tex}, elements)
+    return _model({"particle": frame_tex, "frame": frame_tex, "window": window_tex}, elements)
 
 
 def build_bundle_tip(frame_tex, mouth_tex, face, cols, rows):
@@ -645,8 +693,8 @@ def build_bundle_tip(frame_tex, mouth_tex, face, cols, rows):
     return _model({"particle": frame_tex, "frame": frame_tex, "mouth": mouth_tex}, elements)
 
 
-def build_bundle_flow(frame_tex, core_tex, arm_tex, flow_axis, cols, rows):
-    """Overlay de flujo: flechas recortadas de arm.png y canales internos."""
+def build_bundle_flow(frame_tex, channel_tex, arm_tex, flow_axis, cols, rows):
+    """Overlay de flujo: una flecha recortada de arm.png por cara y tubos internos."""
     layout = LG.flow_elements(flow_axis, cols, rows)
     elements = []
     for arrow in layout["arrows"]:
@@ -655,17 +703,19 @@ def build_bundle_flow(frame_tex, core_tex, arm_tex, flow_axis, cols, rows):
             face["rotation"] = arrow["rotation"]
         elements.append(_element(arrow["box"], {arrow["face"]: face}))
     for box in layout["tubes"]:
-        elements.append(_element(box, _full_faces("#glass")))
+        elements.append(_element(box, _full_faces("#channel")))
     return _model({"particle": frame_tex, "frame": frame_tex,
-                   "glass": core_tex, "side": arm_tex}, elements)
+                   "channel": channel_tex, "side": arm_tex}, elements)
 
 
-def build_bundle_arm(frame_tex, core_tex, arm_tex, mouth_tex, side, cols, rows, arrow):
+def build_bundle_arm(frame_tex, channel_tex, arm_tex, mouth_tex, window_tex,
+                     side, cols, rows, arrow):
     """Brazo de carcasa: labio, placa de bocas rehundida y laterales de vidrio.
 
     Los brazos cortos (ce < 1.2 px: 16x y 8x horizontal) son un collar metalico
-    con placa de bocas; los largos llevan postes, travesanos, paneles de vidrio
-    con la flecha de flujo rotada segun out/in y canales internos visibles.
+    con placa de bocas; los largos llevan en cada lateral un vidrio grande con
+    marco perimetral (sin travesanos), una flecha de flujo rotada segun out/in
+    y tubos internos visibles a traves del cristal.
     """
     elements = []
     for box in LG.arm_rim_boxes(side, cols, rows):
@@ -681,19 +731,23 @@ def build_bundle_arm(frame_tex, core_tex, arm_tex, mouth_tex, side, cols, rows, 
         elements.append(_element(LG.arm_backing_box(side, cols, rows), _full_faces("#frame")))
         frame_faces = {s: {"texture": "#frame", "uv": [0, 0, 16, 16]}
                        for s in SIDES if s != inner}
-        for box in LG.arm_posts(side, cols, rows):
-            elements.append(_element(box, frame_faces))
-        for box in LG.arm_crosstie_boxes(side, cols, rows):
-            elements.append(_element(box, frame_faces))
-        for pane in LG.arm_pane_elements(side, cols, rows, arrow):
-            face = {"texture": "#side", "uv": [0, 0, 16, 16]}
-            if pane["rotation"]:
-                face["rotation"] = pane["rotation"]
-            elements.append(_element(pane["box"], {pane["normal"]: face}))
+        for lateral in LG.arm_lateral_frames(side, cols, rows, arrow):
+            normal = lateral["normal"]
+            for spec in lateral["specs"]:
+                if spec["kind"] == "glass":
+                    elements.append(_element(
+                        spec["box"], {normal: {"texture": "#window", "uv": [0, 0, 16, 16]}}))
+                else:
+                    elements.append(_element(spec["box"], frame_faces))
+            if lateral["arrow"] is not None:
+                face = {"texture": "#side", "uv": list(LG.ARROW_UV)}
+                if lateral["arrow"]["rotation"]:
+                    face["rotation"] = lateral["arrow"]["rotation"]
+                elements.append(_element(lateral["arrow"]["box"], {normal: face}))
         for box in LG.arm_inner_tubes(side, cols, rows):
-            elements.append(_element(box, _full_faces("#glass")))
-    return _model({"particle": frame_tex, "frame": frame_tex, "side": arm_tex,
-                   "glass": core_tex, "mouth": mouth_tex}, elements)
+            elements.append(_element(box, _full_faces("#channel")))
+    return _model({"particle": frame_tex, "frame": frame_tex, "window": window_tex,
+                   "side": arm_tex, "channel": channel_tex, "mouth": mouth_tex}, elements)
 
 
 def _flow_sign(neg_state, pos_state):
@@ -789,6 +843,8 @@ def generate_models_and_blocks():
         arm_tex = f"linepipes:block/{tex_prefix}arm"
         cap_tex = f"linepipes:block/{tex_prefix}cap"
         mouth_tex = f"linepipes:block/{tex_prefix}mouth"
+        window_tex = f"linepipes:block/{tex_prefix}window"
+        channel_tex = f"linepipes:block/{tex_prefix}channel"
         for thickness_index, (tag, suffix) in enumerate(THICKNESSES, start=1):
             src_prefix = source_model_prefix(metal, tag)
             dst_prefix = liquid_model_prefix(metal, tag)
@@ -800,7 +856,7 @@ def generate_models_and_blocks():
                 core["textures"] = {"particle": frame_tex, "glass": core_tex, "frame": frame_tex}
             else:
                 cols, rows = bundle
-                core = build_bundle_core(frame_tex, core_tex, cols, rows)
+                core = build_bundle_core(frame_tex, window_tex, cols, rows)
             write_json(os.path.join(block_models, f"{dst_prefix}line_pipe_core.json"), core)
             total_models += 1
             for side in SIDES:
@@ -816,8 +872,8 @@ def generate_models_and_blocks():
                         }
                     else:
                         cols, rows = bundle
-                        arm = build_bundle_arm(frame_tex, core_tex, arm_tex, mouth_tex,
-                                               side, cols, rows, arrow)
+                        arm = build_bundle_arm(frame_tex, channel_tex, arm_tex, mouth_tex,
+                                               window_tex, side, cols, rows, arrow)
                     write_json(os.path.join(
                         block_models, f"{dst_prefix}line_pipe_arm_{side}{arrow_suffix}.json"), arm)
                     total_models += 1
@@ -829,7 +885,7 @@ def generate_models_and_blocks():
                         block_models, f"{dst_prefix}line_pipe_tip_{side}.json"), tip)
                     total_models += 1
                 for kind in ("z", "y"):
-                    flow = build_bundle_flow(frame_tex, core_tex, arm_tex, kind, cols, rows)
+                    flow = build_bundle_flow(frame_tex, channel_tex, arm_tex, kind, cols, rows)
                     write_json(os.path.join(
                         block_models, f"{dst_prefix}line_pipe_flow_{kind}.json"), flow)
                     total_models += 1

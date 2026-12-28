@@ -37,7 +37,7 @@ BUNDLES = {
 }
 
 # Marco metalico y paneles de vidrio de las caras del nucleo.
-FRAME = 0.78
+FRAME = 0.70
 RIB_OVERLAP = 0.25
 H_END_INSET = 0.30
 H_BORDER_INSET = 0.03
@@ -45,7 +45,8 @@ V_RIB_DEPTH = (0.0, 0.66)
 H_RIB_DEPTH = (0.04, 0.62)
 GLASS_RECESS = 0.35
 GLASS_PANEL_THICKNESS = 0.25
-ARROW_SIZE = 3.0
+MAX_ARROW = 4.6
+ARROW_FACTOR = 0.90
 ARROW_PLANE = GLASS_RECESS - 0.03
 ARROW_UV = (3, 3, 13, 13)  # recorte cuadrado de la flecha de arm.png, sin slime
 
@@ -84,11 +85,6 @@ TIP_SOCKET_BACK = 0.008
 
 # Brazos: tramo recto con labio y, si hay largo suficiente, laterales de vidrio.
 ARM_GLASS_MIN = 1.2     # ce < 1.2 -> collar macizo corto (16x y 8x horizontal)
-ARM_FRAME = 0.55
-ARM_FRAME_DEPTH = 0.45
-ARM_FRAME_OVERLAP = 0.25
-ARM_PANE_RECESS = 0.28
-ARM_PANE_PAD = 0.02
 ARM_BACKING = 0.12
 ARM_POST_START_EXTRA = 0.01
 ARM_INNER_START_EXTRA = 0.18
@@ -147,17 +143,6 @@ def face_bounds(face, m):
     return (m["x0"], m["x1"]), (m["z0"], m["z1"])
 
 
-def face_grid_counts(face, cols, rows):
-    """Paneles (nu, nv) de cada cara del nucleo.
-
-    N/S y E/W llevan la rejilla de canales (cols x rows); U/D llenan la cara
-    cuadrada del prisma con cols x cols paneles.
-    """
-    if face in ("north", "south", "west", "east"):
-        return cols, rows
-    return cols, cols
-
-
 def face_axis_map(face):
     """(indice_u, indice_v, indice_dentro, signo_cara) para place_local."""
     if face in ("north", "south"):
@@ -214,19 +199,6 @@ def rotation_for_direction(face, lo, hi, direction):
 
 # --- Nucleo: carcasa de seis caras con vidrio enrejado -----------------------
 
-def core_face_cells(face, cols, rows, m=None):
-    """Celdas (u0,u1,v0,v1) sin escalar de los paneles de una cara."""
-    m = m or metrics(cols, rows)
-    (U0, U1), (V0, V1) = face_bounds(face, m)
-    nu, nv = face_grid_counts(face, cols, rows)
-    cells = []
-    for j in range(nv):
-        for i in range(nu):
-            cells.append((U0 + i * PITCH, U0 + i * PITCH + TUBE,
-                          V0 + j * PITCH, V0 + j * PITCH + TUBE))
-    return cells
-
-
 def face_maps(face, cols, rows, m=None):
     m = m or metrics(cols, rows)
     (U0, U1), (V0, V1) = face_bounds(face, m)
@@ -246,73 +218,136 @@ def face_maps(face, cols, rows, m=None):
     return u_map, v_map
 
 
-def core_elements(cols, rows):
-    """Especificacion local de la carcasa del nucleo (marco + paneles).
+def place_plane(face, plane, u, v, d):
+    """Caja (x0,y0,z0,x1,y1,z1) en una cara de plano exterior 'plane'."""
+    u0, u1 = min(u), max(u)
+    v0, v1 = min(v), max(v)
+    d0, d1 = min(d), max(d)
+    if face == "north":
+        return (u0, v0, plane + d0, u1, v1, plane + d1)
+    if face == "south":
+        return (u0, v0, plane - d1, u1, v1, plane - d0)
+    if face == "east":
+        return (plane - d1, v0, u0, plane - d0, v1, u1)
+    if face == "west":
+        return (plane + d0, v0, u0, plane + d1, v1, u1)
+    if face == "up":
+        return (u0, plane - d1, v0, u1, plane - d0, v1)
+    return (u0, plane + d0, v0, u1, plane + d1, v1)  # down
 
-    Cada spec: {"kind": vrib|hrib|glass, "face", "u", "v", "d"}.
+
+def framed_face_specs(face, U0, U1, V0, V1, d0, mu, mv, skip=()):
+    """Un vidrio grande por cara con marco perimetral (sin travesanos).
+
+    Devuelve specs locales {"kind": vrib|hrib|glass, "face", "u", "v", "d"}.
+    skip puede incluir "u_lo", "u_hi", "v_lo", "v_hi" para omitir el borde de
+    ese lado (brazos: el lado del nucleo, para que el vidrio continue hasta el).
     """
+    def u_map(raw):
+        if mu == 0.0:
+            return raw
+        return U0 + mu + (raw - U0) * ((U1 - U0) - 2.0 * mu) / (U1 - U0)
+
+    def v_map(raw):
+        if mv == 0.0:
+            return raw
+        return V0 + mv + (raw - V0) * ((V1 - V0) - 2.0 * mv) / (V1 - V0)
+
+    specs = []
+    if "u_lo" not in skip:
+        specs.append({"kind": "vrib", "face": face,
+                      "u": (u_map(U0), u_map(U0 + FRAME)),
+                      "v": (v_map(V0), v_map(V1)),
+                      "d": (d0 + V_RIB_DEPTH[0], d0 + V_RIB_DEPTH[1])})
+    if "u_hi" not in skip:
+        specs.append({"kind": "vrib", "face": face,
+                      "u": (u_map(U1 - FRAME), u_map(U1)),
+                      "v": (v_map(V0), v_map(V1)),
+                      "d": (d0 + V_RIB_DEPTH[0], d0 + V_RIB_DEPTH[1])})
+    h_u0 = U0 + (H_END_INSET if "u_lo" not in skip else 0.0)
+    h_u1 = U1 - (H_END_INSET if "u_hi" not in skip else 0.0)
+    if "v_lo" not in skip:
+        specs.append({"kind": "hrib", "face": face,
+                      "u": (u_map(h_u0), u_map(h_u1)),
+                      "v": (v_map(V0 + H_BORDER_INSET), v_map(V0 + FRAME)),
+                      "d": (d0 + H_RIB_DEPTH[0], d0 + H_RIB_DEPTH[1])})
+    if "v_hi" not in skip:
+        specs.append({"kind": "hrib", "face": face,
+                      "u": (u_map(h_u0), u_map(h_u1)),
+                      "v": (v_map(V1 - FRAME), v_map(V1 - H_BORDER_INSET)),
+                      "d": (d0 + H_RIB_DEPTH[0], d0 + H_RIB_DEPTH[1])})
+    pu0 = U0 + (FRAME if "u_lo" not in skip else 0.0)
+    pu1 = U1 - (FRAME if "u_hi" not in skip else 0.0)
+    pv0 = V0 + (FRAME if "v_lo" not in skip else 0.0)
+    pv1 = V1 - (FRAME if "v_hi" not in skip else 0.0)
+    specs.append({"kind": "glass", "face": face,
+                  "u": (u_map(pu0), u_map(pu1)),
+                  "v": (v_map(pv0), v_map(pv1)),
+                  "d": (d0 + GLASS_RECESS, d0 + GLASS_RECESS + GLASS_PANEL_THICKNESS)})
+    return specs
+
+
+def core_elements(cols, rows):
+    """Carcasa del nucleo: un vidrio grande con marco perimetral en cada cara."""
     m = metrics(cols, rows)
     specs = []
     for face in SIDES:
         cfg = CORE_FACE[face]
-        u_map, v_map = face_maps(face, cols, rows, m)
         (U0, U1), (V0, V1) = face_bounds(face, m)
-        nu, nv = face_grid_counts(face, cols, rows)
-        d0 = cfg["d0"]
-        pad = cfg["pad"]
-        cell_us = [(U0 + i * PITCH, U0 + i * PITCH + TUBE) for i in range(nu)]
-        cell_vs = [(V0 + j * PITCH, V0 + j * PITCH + TUBE) for j in range(nv)]
-        u_bands = [(U0, U0 + FRAME)]
-        for k in range(1, nu):
-            u_bands.append((cell_us[k - 1][1] - RIB_OVERLAP, cell_us[k][0] + RIB_OVERLAP))
-        u_bands.append((U1 - FRAME, U1))
-        v_bands = [(V0 + H_BORDER_INSET, V0 + FRAME)]
-        for k in range(1, nv):
-            v_bands.append((cell_vs[k - 1][1] - RIB_OVERLAP, cell_vs[k][0] + RIB_OVERLAP))
-        v_bands.append((V1 - FRAME, V1 - H_BORDER_INSET))
-        for ub in u_bands:
-            specs.append({"kind": "vrib", "face": face,
-                          "u": (u_map(ub[0]), u_map(ub[1])),
-                          "v": (v_map(V0), v_map(V1)),
-                          "d": (d0 + V_RIB_DEPTH[0], d0 + V_RIB_DEPTH[1])})
-        for vb in v_bands:
-            specs.append({"kind": "hrib", "face": face,
-                          "u": (u_map(U0 + H_END_INSET), u_map(U1 - H_END_INSET)),
-                          "v": (v_map(vb[0]), v_map(vb[1])),
-                          "d": (d0 + H_RIB_DEPTH[0], d0 + H_RIB_DEPTH[1])})
-        for cu0, cu1, cv0, cv1 in core_face_cells(face, cols, rows, m):
-            specs.append({"kind": "glass", "face": face,
-                          "u": (u_map(cu0 + pad), u_map(cu1 - pad)),
-                          "v": (v_map(cv0 + pad), v_map(cv1 - pad)),
-                          "d": (d0 + GLASS_RECESS, d0 + GLASS_RECESS + GLASS_PANEL_THICKNESS)})
+        specs.extend(framed_face_specs(face, U0, U1, V0, V1, cfg["d0"],
+                                       cfg["mu"], cfg["mv"]))
     return specs
 
 
-def core_glass_pane_centers(face, cols, rows):
-    """Centros (u, v, d_plano) de los paneles de vidrio de una cara."""
+def core_pane_opening(face, cols, rows):
+    """(u0, u1, v0, v1, d_plano) del unico vidrio de una cara del nucleo."""
     m = metrics(cols, rows)
     cfg = CORE_FACE[face]
+    (U0, U1), (V0, V1) = face_bounds(face, m)
     u_map, v_map = face_maps(face, cols, rows, m)
-    result = []
-    for cu0, cu1, cv0, cv1 in core_face_cells(face, cols, rows, m):
-        result.append((u_map((cu0 + cu1) / 2.0), v_map((cv0 + cv1) / 2.0),
-                       cfg["d0"] + GLASS_RECESS))
-    return result
+    return (u_map(U0 + FRAME), u_map(U1 - FRAME),
+            v_map(V0 + FRAME), v_map(V1 - FRAME),
+            cfg["d0"] + GLASS_RECESS)
+
+
+def arrow_size(open_u, open_v):
+    return round(max(0.8, min(MAX_ARROW, ARROW_FACTOR * min(open_u, open_v))), 3)
+
+
+def core_glass_pane_centers(face, cols, rows):
+    """Centro (u, v, d_plano) del vidrio grande de una cara."""
+    u0, u1, v0, v1, d_plane = core_pane_opening(face, cols, rows)
+    return [((u0 + u1) / 2.0, (v0 + v1) / 2.0, d_plane)]
 
 
 def core_arrow_layout(face, cols, rows, direction):
-    """Flechas sobre los paneles laterales de una cara, apuntando a direction."""
+    """Una flecha por cara lateral, centrada en el vidrio grande."""
     m = metrics(cols, rows)
     cfg = CORE_FACE[face]
-    result = []
-    for u_c, v_c, _ in core_glass_pane_centers(face, cols, rows):
-        u = (u_c - ARROW_SIZE / 2.0, u_c + ARROW_SIZE / 2.0)
-        v = (v_c - ARROW_SIZE / 2.0, v_c + ARROW_SIZE / 2.0)
-        d0 = cfg["d0"] + ARROW_PLANE
-        box = place_local(face, u, v, (d0, d0 + 0.02), m)
-        rot = rotation_for_direction(face, box[:3], box[3:], direction)
-        result.append((box, rot))
-    return result
+    u0, u1, v0, v1, _ = core_pane_opening(face, cols, rows)
+    uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+    size = arrow_size(u1 - u0, v1 - v0)
+    u = (uc - size / 2.0, uc + size / 2.0)
+    v = (vc - size / 2.0, vc + size / 2.0)
+    d0 = cfg["d0"] + ARROW_PLANE
+    box = place_local(face, u, v, (d0, d0 + 0.02), m)
+    rot = rotation_for_direction(face, box[:3], box[3:], direction)
+    return [(box, rot)]
+
+
+def tip_face_cells(face, cols, rows, m=None):
+    """Rejilla de bocas de la punta: N/S y E/W en toda la cara; U/D en banda."""
+    m = m or metrics(cols, rows)
+    (U0, _), (V0, _) = face_bounds(face, m)
+    if face in ("up", "down"):
+        V0 = m["bz0"]
+    cells = []
+    for j in range(rows):
+        for i in range(cols):
+            cu = U0 + i * PITCH
+            cv = V0 + j * PITCH
+            cells.append((cu, cu + TUBE, cv, cv + TUBE))
+    return cells
 
 
 def inner_tubes(flow_axis, cols, rows):
@@ -367,21 +402,10 @@ def tip_plate_box(face, cols, rows):
 
 
 def tip_socket_boxes(face, cols, rows):
-    """Bocas de la tapa de punta (misma rejilla que los canales de la cara)."""
+    """Bocas de la tapa de punta (rejilla de canales de la cara, sin cambios)."""
     m = metrics(cols, rows)
-    if face in ("north", "south", "west", "east"):
-        cells = core_face_cells(face, cols, rows, m)
-    else:
-        # En up/down la rejilla de canales es la banda centrada cols x rows.
-        (U0, _), _ = face_bounds(face, m)
-        U0 = m["x0"]
-        cells = []
-        for j in range(rows):
-            for i in range(cols):
-                cells.append((U0 + i * PITCH, U0 + i * PITCH + TUBE,
-                              m["bz0"] + j * PITCH, m["bz0"] + j * PITCH + TUBE))
     boxes = []
-    for cu0, cu1, cv0, cv1 in cells:
+    for cu0, cu1, cv0, cv1 in tip_face_cells(face, cols, rows, m):
         u0 = cu0 + MOUTH_SEAT
         v0 = cv0 + MOUTH_SEAT
         boxes.append(place_local(face, (u0, u0 + MOUTH_CELL), (v0, v0 + MOUTH_CELL),
@@ -521,119 +545,90 @@ def arm_frame_axis_range(sign, ce):
     return _axis_range(sign, arm_frame_start(), ce)
 
 
-def arm_posts(face, cols, rows):
-    """4 postes de esquina del marco de los laterales del brazo."""
-    axis, sign, (ua, va) = arm_axis(face)
-    U0, U1, V0, V1 = arm_cross(face, cols, rows)
-    ce = arm_depth(face, cols, rows)
-    a0, a1 = arm_frame_axis_range(sign, ce)
-    fr = ARM_FRAME
-    out = []
-    for ur, vr in (((U0, U0 + fr), (V0, V0 + fr)),
-                   ((U1 - fr, U1), (V0, V0 + fr)),
-                   ((U0, U0 + fr), (V1 - fr, V1)),
-                   ((U1 - fr, U1), (V1 - fr, V1))):
-        out.append(_box(ua, va, axis, ur, vr, (a0, a1)))
-    return out
+def arm_lateral_frames(face, cols, rows, arrow):
+    """4 caras laterales del brazo: un vidrio grande con marco y una flecha.
 
-
-def arm_lateral_faces(face):
-    """Caras laterales del brazo: (cara_normal, eje_cruzado, indice_eje_cruzado,
-    indice_eje_normal, signo_normal, celdas_cruzadas)."""
-    if face in ("north", "south"):
-        # eje 2; ua=0 (X), va=1 (Y)
-        return [
-            ("up", 0, 1, 1, +1),    # normal +Y, cruza X
-            ("down", 0, 1, -1, +1), # normal -Y, cruza X
-            ("east", 1, 0, +1, +1), # normal +X, cruza Z
-            ("west", 1, 0, -1, +1), # normal -X, cruza Z
-        ]
-    if face in ("west", "east"):
-        # eje 0; ua=2 (Z), va=1 (Y)
-        return [
-            ("up", 2, 1, 1, +1),    # normal +Y, cruza Z
-            ("down", 2, 1, -1, +1), # normal -Y, cruza Z
-            ("north", 1, 2, -1, +1),  # normal -Z, cruza Y
-            ("south", 1, 2, +1, +1),  # normal +Z, cruza Y
-        ]
-    # up/down: eje 1; ua=0 (X), va=2 (Z)
-    return [
-        ("north", 0, 2, -1, +1),  # normal -Z, cruza X
-        ("south", 0, 2, +1, +1),  # normal +Z, cruza X
-        ("east", 2, 0, +1, +1),   # normal +X, cruza Z
-        ("west", 2, 0, -1, +1),   # normal -X, cruza Z
-    ]
-
-
-def arm_crosstie_boxes(face, cols, rows):
-    """Travesanos entre canales en cada cara lateral del brazo."""
-    axis, sign, (ua, va) = arm_axis(face)
-    U0, U1, V0, V1 = arm_cross(face, cols, rows)
-    ce = arm_depth(face, cols, rows)
-    a0, a1 = arm_frame_axis_range(sign, ce)
-    nu, nv = cols, rows
-    out = []
-    # Cara up/down: normal va, cruza ua (nu celdas)
-    for normal_sign, v_lo, v_hi in ((+1, V1 - ARM_FRAME_DEPTH, V1),
-                                    (-1, V0, V0 + ARM_FRAME_DEPTH)):
-        for k in range(1, nu):
-            band_lo = U0 + (k - 1) * PITCH + TUBE - ARM_FRAME_OVERLAP
-            band_hi = U0 + k * PITCH + ARM_FRAME_OVERLAP
-            out.append(_box(ua, va, axis, (band_lo, band_hi), (v_lo, v_hi), (a0, a1)))
-    # Cara east/west: normal ua, cruza va (nv celdas)
-    for normal_sign, u_lo, u_hi in ((+1, U1 - ARM_FRAME_DEPTH, U1),
-                                    (-1, U0, U0 + ARM_FRAME_DEPTH)):
-        for k in range(1, nv):
-            band_lo = V0 + (k - 1) * PITCH + TUBE - ARM_FRAME_OVERLAP
-            band_hi = V0 + k * PITCH + ARM_FRAME_OVERLAP
-            out.append(_box(ua, va, axis, (u_lo, u_hi), (band_lo, band_hi), (a0, a1)))
-    return out
-
-
-def arm_pane_elements(face, cols, rows, arrow):
-    """Paneles de vidrio #side de las 4 caras laterales del brazo.
-
-    Devuelve dicts {"normal": cara, "box": (x0,y0,z0,x1,y1,z1), "rotation": r}.
-    El plano exterior del vidrio queda ARM_PANE_RECESS por dentro del envolvente.
+    Devuelve una lista de dicts por cara lateral:
+      {"normal": cara, "specs": [{"kind": "vrib|hrib|glass", "box": (...)}],
+       "pane": caja del vidrio o None, "arrow": {"box", "rotation"} o None}
+    El marco omite el borde del lado del nucleo: el vidrio del brazo llega
+    hasta el plano del nucleo y el marco perimetral del nucleo lo cierra alli.
     """
     axis, sign, (ua, va) = arm_axis(face)
     U0, U1, V0, V1 = arm_cross(face, cols, rows)
     ce = arm_depth(face, cols, rows)
     a0, a1 = arm_frame_axis_range(sign, ce)
-    pos_face = ("east", "up", "south")
-    neg_face = ("west", "down", "north")
+    a_low, a_high = min(a0, a1), max(a0, a1)
     direction = NORMALS[face]
     if arrow == "in":
         direction = tuple(-v for v in direction)
-    panes = []
-    cells = arm_cells(face, cols, rows)
-    us_unique = sorted({(round(c[0], 3), round(c[1], 3)) for c in cells})
-    vs_unique = sorted({(round(c[2], 3), round(c[3], 3)) for c in cells})
-    # Laterales con normal en va (caras +/- del eje va): cruzan ua en cols celdas
-    for normal, plane_coord, inward in ((pos_face[va], V1, -1.0),
-                                        (neg_face[va], V0, 1.0)):
-        d_plane = plane_coord + inward * ARM_PANE_RECESS
-        for cu0, cu1 in us_unique:
-            ur = (cu0 + ARM_PANE_PAD, cu1 - ARM_PANE_PAD)
-            vr = (d_plane, d_plane + (0.10 if inward > 0 else -0.10))
-            box = _box(ua, va, axis, ur, vr, (a0, a1))
-            lo = tuple(min(box[k], box[k + 3]) for k in range(3))
-            hi = tuple(max(box[k], box[k + 3]) for k in range(3))
+    result = []
+    for normal in SIDES:
+        if normal == face or normal == OPPOSITE[face]:
+            continue
+        n_axis = {"north": 2, "south": 2, "east": 0, "west": 0, "up": 1, "down": 1}[normal]
+        # plano exterior de la cara lateral: borde positive o negative de la seccion
+        if n_axis == ua:
+            plane = U1 if normal in ("east", "up", "south") else U0
+        else:
+            plane = V1 if normal in ("east", "up", "south") else V0
+        # rangos locales u/v de la cara segun sus ejes
+        if normal in ("north", "south"):
+            lu_axis, lv_axis = 0, 1
+        elif normal in ("east", "west"):
+            lu_axis, lv_axis = 2, 1
+        else:
+            lu_axis, lv_axis = 0, 2
+
+        def world_range(axis_idx):
+            if axis_idx == axis:
+                return a_low, a_high
+            if axis_idx == ua:
+                return U0, U1
+            return V0, V1
+
+        ur = world_range(lu_axis)
+        vr = world_range(lv_axis)
+        axis_on_u = (lu_axis == axis)
+        core_side_high = sign < 0
+        skip = ()
+        if axis_on_u:
+            skip = ("u_hi",) if core_side_high else ("u_lo",)
+        else:
+            skip = ("v_hi",) if core_side_high else ("v_lo",)
+        cfg = CORE_FACE[normal]
+        specs = framed_face_specs(normal, ur[0], ur[1], vr[0], vr[1],
+                                  cfg["d0"], cfg["mu"], cfg["mv"], skip=skip)
+        out_specs = []
+        pane_box = None
+        pane_uvd = None
+        for spec in specs:
+            box = place_plane(normal, plane, spec["u"], spec["v"], spec["d"])
+            out_specs.append({"kind": spec["kind"], "box": box})
+            if spec["kind"] == "glass":
+                uu0, uu1 = min(spec["u"]), max(spec["u"])
+                vv0, vv1 = min(spec["v"]), max(spec["v"])
+                u_map, v_map = ((lambda q: q), (lambda q: q))
+                # los limites ya vienen mapeados desde framed_face_specs
+                pane_box = box
+                pane_uvd = (uu0, uu1, vv0, vv1)
+        arrow_el = None
+        if pane_uvd is not None:
+            uu0, uu1, vv0, vv1 = pane_uvd
+            uc, vc = (uu0 + uu1) / 2.0, (vv0 + vv1) / 2.0
+            size = arrow_size(uu1 - uu0, vv1 - vv0)
+            d_arrow = cfg["d0"] + ARROW_PLANE
+            abox = place_plane(normal, plane,
+                               (uc - size / 2.0, uc + size / 2.0),
+                               (vc - size / 2.0, vc + size / 2.0),
+                               (d_arrow, d_arrow + 0.02))
+            lo = tuple(min(abox[k], abox[k + 3]) for k in range(3))
+            hi = tuple(max(abox[k], abox[k + 3]) for k in range(3))
             rot = rotation_for_direction(normal, lo, hi, direction)
-            panes.append({"normal": normal, "box": box, "rotation": rot})
-    # Laterales con normal en ua (caras +/- del eje ua): cruzan va en rows celdas
-    for normal, plane_coord, inward in ((pos_face[ua], U1, -1.0),
-                                        (neg_face[ua], U0, 1.0)):
-        d_plane = plane_coord + inward * ARM_PANE_RECESS
-        for cv0, cv1 in vs_unique:
-            vr = (cv0 + ARM_PANE_PAD, cv1 - ARM_PANE_PAD)
-            ur = (d_plane, d_plane + (0.10 if inward > 0 else -0.10))
-            box = _box(ua, va, axis, ur, vr, (a0, a1))
-            lo = tuple(min(box[k], box[k + 3]) for k in range(3))
-            hi = tuple(max(box[k], box[k + 3]) for k in range(3))
-            rot = rotation_for_direction(normal, lo, hi, direction)
-            panes.append({"normal": normal, "box": box, "rotation": rot})
-    return panes
+            arrow_el = {"box": abox, "rotation": rot}
+        result.append({"normal": normal, "specs": out_specs,
+                       "pane": pane_box, "arrow": arrow_el})
+    return result
 
 
 def arm_inner_tubes(face, cols, rows):
@@ -657,12 +652,11 @@ def arm_element_counts(face, cols, rows):
     if not arm_is_glazed(face, cols, rows):
         return {"short": True, "body": 1, "rim": 4, "sockets": n,
                 "posts": 0, "crossties": 0, "panes": 0, "tubes": 0, "total": 5 + n}
-    nu, nv = cols, rows
-    ties = 2 * (nu - 1) + 2 * (nv - 1)
-    panes = 2 * nu + 2 * nv
-    return {"short": False, "backing": 1, "rim": 4, "sockets": n, "posts": 4,
-            "crossties": ties, "panes": panes, "tubes": n,
-            "total": 1 + 4 + n + 4 + ties + panes + n}
+    # 4 caras laterales: 3 barras de marco (sin borde del lado del nucleo)
+    # + 1 vidrio grande + 1 flecha por cara = 20 elementos.
+    return {"short": False, "backing": 1, "rim": 4, "sockets": n, "frame_bars": 12,
+            "panes": 4, "arrows": 4, "tubes": n,
+            "total": 1 + 4 + n + 12 + 4 + 4 + n}
 
 
 # --- Iconos -------------------------------------------------------------------

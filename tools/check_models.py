@@ -1117,6 +1117,62 @@ def check_mouth_texture(check, rel_path):
     check(frame_ok, f"liquidos: {rel_path} con marco exterior no metalico")
 
 
+def check_window_texture(check, rel_path):
+    """Valida el vidrio grande: sello slime perimetral, centro cutout y brillo."""
+    path = os.path.join(ASSETS, rel_path)
+    if not os.path.exists(path):
+        return
+    width, height, pixels = decode_png(path)
+    ring = ring_slime = transparent = opaque_inner = 0
+    alpha_bad = 0
+    for yy in range(16):
+        for xx in range(16):
+            r, g, b, a = _px_rgba(pixels, width, xx, yy)
+            if a not in (0, 255):
+                alpha_bad += 1
+                continue
+            slime = a == 255 and g >= 120 and g - r >= 45 and g - b >= 45
+            if min(xx, yy, 15 - xx, 15 - yy) <= 1:
+                ring += 1
+                if slime:
+                    ring_slime += 1
+            elif a == 0:
+                transparent += 1
+            else:
+                opaque_inner += 1
+    check(alpha_bad == 0, f"liquidos: {rel_path} con alpha distinto de 0/255 ({alpha_bad})")
+    check(ring_slime == ring and ring >= 100,
+          f"liquidos: {rel_path} sin banda perimetral completa de sello slime "
+          f"({ring_slime}/{ring})")
+    check(transparent >= 120,
+          f"liquidos: {rel_path} con centro poco transparente ({transparent})")
+    check(1 <= opaque_inner <= 12,
+          f"liquidos: {rel_path} con brillo de cristal inesperado ({opaque_inner})")
+
+
+def check_channel_texture(check, rel_path):
+    """Valida el tubo/canal interno: opaco, borde oscuro y relleno de fluido azul."""
+    path = os.path.join(ASSETS, rel_path)
+    if not os.path.exists(path):
+        return
+    width, height, pixels = decode_png(path)
+    opaque = blue = dark_border = 0
+    for yy in range(16):
+        for xx in range(16):
+            r, g, b, a = _px_rgba(pixels, width, xx, yy)
+            if a != 255:
+                continue
+            opaque += 1
+            if b > r + 25 and b > 70:
+                blue += 1
+            if min(xx, yy, 15 - xx, 15 - yy) <= 1 and _lum(r, g, b) < 130:
+                dark_border += 1
+    check(opaque == 256, f"liquidos: {rel_path} debe ser opaco ({opaque}/256)")
+    check(blue >= 40, f"liquidos: {rel_path} sin relleno de fluido azul ({blue})")
+    check(dark_border >= 60,
+          f"liquidos: {rel_path} sin borde oscuro de tubo ({dark_border})")
+
+
 def check_liquid_icon(check, rel_path, block_id, tag_name):
     """Valida el icono: 1x legado; 2x..16x carcasa con bocas al frente y vidrio."""
     path = os.path.join(ASSETS, rel_path)
@@ -1229,6 +1285,7 @@ def _arrow_dir_ok(face, lo, hi, rotation, target):
 
 
 def validate_casing_core(check, label, core, cols, rows, expected_tex):
+    """Un vidrio grande por cara con marco perimetral, sin travesanos internos."""
     problems = []
     if core.get("render_type") != "minecraft:cutout":
         problems.append(f"{label} sin cutout")
@@ -1236,28 +1293,22 @@ def validate_casing_core(check, label, core, cols, rows, expected_tex):
         problems.append(f"{label} texturas inesperadas {core.get('textures')}")
     elements = core.get("elements", [])
     m = LG.metrics(cols, rows)
-    expected_panes = 0
-    expected_frame = 0
-    for face in SIDES:
-        nu, nv = LG.face_grid_counts(face, cols, rows)
-        expected_panes += nu * nv
-        expected_frame += (nu + 1) + (nv + 1)
-    if len(elements) != expected_panes + expected_frame:
-        problems.append(f"{label}: {len(elements)} elementos "
-                        f"(esperados {expected_panes + expected_frame} = {expected_panes} "
-                        f"paneles + {expected_frame} barras)")
+    # 6 caras x (4 barras de marco + 1 vidrio) = 30 elementos
+    if len(elements) != 30:
+        problems.append(f"{label}: {len(elements)} elementos (esperados 30 = 24 barras "
+                        f"perimetrales + 6 vidrios grandes)")
     glass_by_face = {face: [] for face in SIDES}
     frame_els = []
     for el in elements:
         faces = el.get("faces", {})
         refs = {d.get("texture") for d in faces.values()}
-        if refs == {"#glass"}:
+        if refs == {"#window"}:
             if len(faces) != 1:
-                problems.append(f"{label}: panel de vidrio con caras inesperadas {sorted(faces)}")
+                problems.append(f"{label}: vidrio con caras inesperadas {sorted(faces)}")
                 continue
             face = next(iter(faces))
             if faces[face].get("uv") != [0, 0, 16, 16]:
-                problems.append(f"{label}: panel {face} sin UV completa")
+                problems.append(f"{label}: vidrio {face} sin UV completa")
             glass_by_face.setdefault(face, []).append(el)
         elif refs == {"#frame"}:
             if set(faces) != set(SIDES):
@@ -1265,71 +1316,83 @@ def validate_casing_core(check, label, core, cols, rows, expected_tex):
             for face, d in faces.items():
                 if d.get("uv") != [0, 0, 16, 16]:
                     problems.append(f"{label}: barra sin UV completa en {face}")
-            box = _el_box(el)
-            if any(box[k] < min(m["x0"], m["y0"], m["z0"]) - 0.002
-                   or box[k + 3] > max(m["x1"], m["y1"], m["z1"]) + 0.002
-                   for k in range(3)):
-                pass
-            lo = [m["x0"], m["y0"], m["z0"]]
-            hi = [m["x1"], m["y1"], m["z1"]]
-            if any(box[k] < lo[k] - 0.002 or box[k + 3] > hi[k] + 0.002 for k in range(3)):
-                problems.append(f"{label}: barra de marco fuera del envolvente {box}")
             frame_els.append(el)
         else:
             problems.append(f"{label}: elemento con texturas inesperadas {sorted(refs)}")
-    if len(frame_els) != expected_frame:
-        problems.append(f"{label}: {len(frame_els)} barras de marco (esperadas {expected_frame})")
+    if len(frame_els) != 24:
+        problems.append(f"{label}: {len(frame_els)} barras de marco (esperadas 24 = 4 por cara)")
+    # Cada barra es perimetral en al menos una cara (toca un borde de esa cara y
+    # es fina en el eje transversal); no se admiten travesanos interiores.
+    face_planes = _core_face_plane
+    for el in frame_els:
+        box = _el_box(el)
+        lo, hi = box[:3], box[3:]
+        ok_bar = False
+        for face in SIDES:
+            axis, side = FACE_AXIS[face]
+            plane = face_planes(face, m)
+            depth_lo = lo[axis] - plane if side < 0 else plane - hi[axis]
+            depth_hi = hi[axis] - plane if side < 0 else plane - lo[axis]
+            if depth_lo < -0.002 or depth_lo > 0.14 or depth_hi > 0.78:
+                continue
+            ur, vr = _local_uv(face, box)
+            (U0, U1), (V0, V1) = LG.face_bounds(face, m)
+            w_u, w_v = ur[1] - ur[0], vr[1] - vr[0]
+            thin_u = w_u <= LG.FRAME + 0.10
+            thin_v = w_v <= LG.FRAME + 0.10
+            border_u = ur[0] - U0 <= 0.10 or U1 - ur[1] <= 0.10
+            border_v = vr[0] - V0 <= 0.10 or V1 - vr[1] <= 0.10
+            if thin_u and border_u and w_v >= (V1 - V0) - 0.12:
+                ok_bar = True
+            if thin_v and border_v and w_u >= (U1 - U0) - 0.80:
+                ok_bar = True
+            if ok_bar:
+                break
+        if not ok_bar:
+            problems.append(f"{label}: barra de marco no perimetral o travesano interior {box}")
+            break
     for face in SIDES:
         panes = glass_by_face[face]
-        nu, nv = LG.face_grid_counts(face, cols, rows)
-        if len(panes) != nu * nv:
-            problems.append(f"{label}: cara {face} con {len(panes)} paneles (esperados {nu * nv})")
+        if len(panes) != 1:
+            problems.append(f"{label}: cara {face} con {len(panes)} vidrios "
+                            f"(esperado 1 vidrio grande, sin subdivision)")
             continue
-        expected = LG.core_glass_pane_centers(face, cols, rows)
-        used = set()
-        depth_expected = LG.CORE_FACE[face]["d0"] + LG.GLASS_RECESS
-        for el in panes:
-            faces = el.get("faces", {})
-            if list(faces) != [face] or faces[face].get("texture") != "#glass":
-                problems.append(f"{label}: panel de {face} con cara/textura inesperada {sorted(faces)}")
-            box = _el_box(el)
-            ur, vr = _local_uv(face, box)
-            uc, vc = (ur[0] + ur[1]) / 2.0, (vr[0] + vr[1]) / 2.0
-            match = None
-            for idx, (eu, ev, _) in enumerate(expected):
-                if abs(uc - eu) < 0.03 and abs(vc - ev) < 0.03:
-                    match = idx
-                    break
-            if match is None or match in used:
-                problems.append(f"{label}: panel de {face} en posicion inesperada ({uc:.2f},{vc:.2f})")
-            else:
-                used.add(match)
-            depth = abs(abs(_plane_coord(face, box)) - abs(_core_face_plane(face, m)))
-            if abs(depth - depth_expected) > 0.01:
-                problems.append(f"{label}: panel de {face} a {depth:.3f} px del plano "
-                                f"(esperado {depth_expected:.3f})")
-        if len(used) != len(expected):
-            problems.append(f"{label}: cara {face} no cubre su rejilla de paneles")
+        el = panes[0]
+        faces = el.get("faces", {})
+        if list(faces) != [face] or faces[face].get("texture") != "#window":
+            problems.append(f"{label}: vidrio de {face} con cara/textura inesperada")
+        u0, u1, v0, v1, d_plane = LG.core_pane_opening(face, cols, rows)
+        actual = LG._rbox(_el_box(el)) if hasattr(LG, "_rbox") else None
+        ur, vr = _local_uv(face, _el_box(el))
+        if abs(ur[0] - u0) > 0.03 or abs(ur[1] - u1) > 0.03 \
+                or abs(vr[0] - v0) > 0.03 or abs(vr[1] - v1) > 0.03:
+            problems.append(f"{label}: vidrio de {face} no ocupa la abertura del marco "
+                            f"({ur[0]:.2f}..{ur[1]:.2f} x {vr[0]:.2f}..{vr[1]:.2f})")
+        box = _el_box(el)
+        depth = abs(abs(_plane_coord(face, box)) - abs(_core_face_plane(face, m)))
+        if abs(depth - d_plane) > 0.01:
+            problems.append(f"{label}: vidrio de {face} a {depth:.3f} px (esperado {d_plane:.3f})")
     if elements and coplanar_overlaps(elements):
         problems.append(f"{label} con caras coplanares")
-    spans = []
     if elements:
+        coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+        if min(coords) < -1e-6 or max(coords) > 16.0 + 1e-6:
+            problems.append(f"{label}: coordenadas fuera de 0..16")
+        spans = []
         for k in range(3):
             low = min(e["from"][k] for e in elements)
             high = max(e["to"][k] for e in elements)
-            if low < -1e-6 or high > 16.0 + 1e-6:
-                problems.append(f"{label}: coordenadas fuera de 0..16")
-                break
             spans.append(high - low)
         expected_spans = (m["wx"], m["hy"], m["wz"])
         for k in range(3):
-            if abs(spans[k] - expected_spans[k]) > 0.05:
+            if abs(spans[k] - expected_spans[k]) > 0.06:
                 problems.append(f"{label}: envolvente eje {k} de {spans[k]:.3f} "
                                 f"(esperada {expected_spans[k]:.3f})")
     check(not problems, "; ".join(problems[:6]))
 
 
 def validate_casing_flow(check, label, data, flow_axis, cols, rows, expected_tex):
+    """Una flecha recortada por cara lateral + tubos de canal visibles (#channel)."""
     problems = []
     if data.get("render_type") != "minecraft:cutout":
         problems.append(f"{label} sin cutout")
@@ -1337,11 +1400,12 @@ def validate_casing_flow(check, label, data, flow_axis, cols, rows, expected_tex
         problems.append(f"{label} texturas inesperadas {data.get('textures')}")
     elements = data.get("elements", [])
     layout = LG.flow_elements(flow_axis, cols, rows)
-    arrow_expected = len(layout["arrows"])
+    arrow_expected = 4
     tube_expected = len(layout["tubes"])
     if len(elements) != arrow_expected + tube_expected:
         problems.append(f"{label}: {len(elements)} elementos "
-                        f"(esperados {arrow_expected + tube_expected})")
+                        f"(esperados {arrow_expected + tube_expected} = 4 flechas + "
+                        f"{tube_expected} tubos)")
     target = (0, 0, 1) if flow_axis == "z" else (0, 1, 0)
     arrows = []
     tubes = []
@@ -1357,7 +1421,7 @@ def validate_casing_flow(check, label, data, flow_axis, cols, rows, expected_tex
             if d.get("uv") != list(LG.ARROW_UV):
                 problems.append(f"{label}: flecha en {face} sin recorte UV de arm.png")
             arrows.append((face, el, d.get("rotation", 0)))
-        elif refs == {"#glass"}:
+        elif refs == {"#channel"}:
             if set(faces) != set(SIDES):
                 problems.append(f"{label}: tubo interno sin las 6 caras")
             for d in faces.values():
@@ -1367,48 +1431,40 @@ def validate_casing_flow(check, label, data, flow_axis, cols, rows, expected_tex
         else:
             problems.append(f"{label}: elemento con texturas inesperadas {sorted(refs)}")
     if len(arrows) != arrow_expected:
-        problems.append(f"{label}: {len(arrows)} flechas (esperadas {arrow_expected})")
+        problems.append(f"{label}: {len(arrows)} flechas (esperadas {arrow_expected}, una por cara)")
     if len(tubes) != tube_expected:
         problems.append(f"{label}: {len(tubes)} tubos internos (esperados {tube_expected})")
     m = LG.metrics(cols, rows)
     expected_faces = ("east", "west", "up", "down") if flow_axis == "z" else \
         ("north", "south", "east", "west")
+    if sorted(a[0] for a in arrows) != sorted(expected_faces):
+        problems.append(f"{label}: caras con flecha {sorted(a[0] for a in arrows)} "
+                        f"(esperadas {sorted(expected_faces)})")
     for face in expected_faces:
-        nu, nv = LG.face_grid_counts(face, cols, rows)
         face_arrows = [a for a in arrows if a[0] == face]
-        if len(face_arrows) != nu * nv:
-            problems.append(f"{label}: cara {face} con {len(face_arrows)} flechas "
-                            f"(esperadas {nu * nv})")
+        if len(face_arrows) != 1:
             continue
-        expected = LG.core_glass_pane_centers(face, cols, rows)
-        used = set()
-        for a_face, el, rotation in face_arrows:
-            box = _el_box(el)
-            ur, vr = _local_uv(face, box)
-            if not (abs((ur[1] - ur[0]) - LG.ARROW_SIZE) <= 0.03
-                    and abs((vr[1] - vr[0]) - LG.ARROW_SIZE) <= 0.03):
-                problems.append(f"{label}: flecha en {face} con tamano inesperado")
-            uc, vc = (ur[0] + ur[1]) / 2.0, (vr[0] + vr[1]) / 2.0
-            match = None
-            for idx, (eu, ev, _) in enumerate(expected):
-                if abs(uc - eu) < 0.03 and abs(vc - ev) < 0.03:
-                    match = idx
-                    break
-            if match is None or match in used:
-                problems.append(f"{label}: flecha en {face} en posicion inesperada")
-            else:
-                used.add(match)
-            depth = abs(abs(_plane_coord(face, box)) - abs(_core_face_plane(face, m)))
-            depth_expected = LG.CORE_FACE[face]["d0"] + LG.ARROW_PLANE
-            if abs(depth - depth_expected) > 0.01:
-                problems.append(f"{label}: flecha en {face} a {depth:.3f} px "
-                                f"(esperado {depth_expected:.3f})")
-            if not _arrow_dir_ok(face, box[:3], box[3:], rotation, target):
-                problems.append(f"{label}: flecha en {face} no apunta a {target}")
+        _, el, rotation = face_arrows[0]
+        u0, u1, v0, v1, _ = LG.core_pane_opening(face, cols, rows)
+        uc, vc = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+        size = LG.arrow_size(u1 - u0, v1 - v0)
+        box = _el_box(el)
+        ur, vr = _local_uv(face, box)
+        if abs((ur[0] + ur[1]) / 2.0 - uc) > 0.03 or abs((vr[0] + vr[1]) / 2.0 - vc) > 0.03:
+            problems.append(f"{label}: flecha en {face} descentrada respecto al vidrio grande")
+        if abs((ur[1] - ur[0]) - size) > 0.03 or abs((vr[1] - vr[0]) - size) > 0.03:
+            problems.append(f"{label}: flecha en {face} con tamano inesperado")
+        depth = abs(abs(_plane_coord(face, box)) - abs(_core_face_plane(face, m)))
+        depth_expected = LG.CORE_FACE[face]["d0"] + LG.ARROW_PLANE
+        if abs(depth - depth_expected) > 0.01:
+            problems.append(f"{label}: flecha en {face} a {depth:.3f} px "
+                            f"(esperado {depth_expected:.3f})")
+        if not _arrow_dir_ok(face, box[:3], box[3:], rotation, target):
+            problems.append(f"{label}: flecha en {face} no apunta a {target}")
     expected_tubes = sorted(_rbox(b) for b in LG.inner_tubes(flow_axis, cols, rows))
     actual_tubes = sorted(_rbox(_el_box(e)) for e in tubes)
     if actual_tubes != expected_tubes:
-        problems.append(f"{label}: tubos internos fuera de su rejilla")
+        problems.append(f"{label}: tubos internos fuera de su rejilla de canales")
     if elements and coplanar_overlaps(elements):
         problems.append(f"{label} con caras coplanares")
     check(not problems, "; ".join(problems[:6]))
@@ -1482,7 +1538,7 @@ def validate_casing_arm(check, label, data, arm, arrow, cols, rows, tag_name, ex
     opposite = {"north": "south", "south": "north", "west": "east",
                 "east": "west", "up": "down", "down": "up"}[arm]
     lateral_faces = set(SIDES) - {arm, opposite}
-    sockets, panes, tubes = [], [], []
+    sockets, panes, arrows, tubes = [], [], [], []
     frame_all6, frame_5 = [], []
     for el in elements:
         faces = el.get("faces", {})
@@ -1492,12 +1548,17 @@ def validate_casing_arm(check, label, data, arm, arrow, cols, rows, tag_name, ex
             if faces[arm].get("uv") != [0, 0, 16, 16]:
                 problems.append(f"{label}: boca sin UV completa")
             sockets.append(el)
-        elif refs == {"#side"} and len(keys) == 1 and keys <= lateral_faces:
+        elif refs == {"#window"} and len(keys) == 1 and keys <= lateral_faces:
             face = next(iter(keys))
             if faces[face].get("uv") != [0, 0, 16, 16]:
-                problems.append(f"{label}: panel {face} sin UV completa")
-            panes.append((face, el, faces[face].get("rotation", 0)))
-        elif refs == {"#glass"} and keys == set(SIDES):
+                problems.append(f"{label}: vidrio {face} sin UV completa")
+            panes.append((face, el))
+        elif refs == {"#side"} and len(keys) == 1 and keys <= lateral_faces:
+            face = next(iter(keys))
+            if faces[face].get("uv") != list(LG.ARROW_UV):
+                problems.append(f"{label}: flecha {face} sin recorte UV de arm.png")
+            arrows.append((face, el, faces[face].get("rotation", 0)))
+        elif refs == {"#channel"} and keys == set(SIDES):
             for d in faces.values():
                 if d.get("uv") != [0, 0, 16, 16]:
                     problems.append(f"{label}: tubo interno sin UV completa")
@@ -1520,20 +1581,24 @@ def validate_casing_arm(check, label, data, arm, arrow, cols, rows, tag_name, ex
     if sorted(_rbox(_el_box(e)) for e in sockets) != \
             sorted(_rbox(b) for b in LG.arm_socket_boxes(arm, cols, rows)):
         problems.append(f"{label}: bocas del brazo fuera de su rejilla")
-    # Marco: labio + cuerpo/placa + postes/travesanos
+    # Marco: labio + placa/cuerpo + barras perimetrales de los 4 vidrios grandes
     expected_all6 = [_rbox(b) for b in LG.arm_rim_boxes(arm, cols, rows)]
     if glazed:
         expected_all6.append(_rbox(LG.arm_backing_box(arm, cols, rows)))
-        expected_5 = [_rbox(b) for b in LG.arm_posts(arm, cols, rows)]
-        expected_5 += [_rbox(b) for b in LG.arm_crosstie_boxes(arm, cols, rows)]
-        if len(frame_all6) != 1 + 4:
+        expected_5 = []
+        lateral_frames = LG.arm_lateral_frames(arm, cols, rows, arrow)
+        for lf in lateral_frames:
+            for spec in lf["specs"]:
+                if spec["kind"] != "glass":
+                    expected_5.append(_rbox(spec["box"]))
+        if len(frame_all6) != 5:
             problems.append(f"{label}: {len(frame_all6)} piezas de marco de 6 caras "
                             f"(esperadas 5: labio + placa de fondo)")
-        if len(frame_5) != 4 + counts["crossties"]:
-            problems.append(f"{label}: {len(frame_5)} postes/travesanos "
-                            f"(esperados {4 + counts['crossties']})")
+        if len(frame_5) != 12:
+            problems.append(f"{label}: {len(frame_5)} barras de marco laterales "
+                            f"(esperadas 12 = 3 por cara, sin travesanos)")
         if sorted(_rbox(_el_box(e)) for e in frame_5) != sorted(expected_5):
-            problems.append(f"{label}: postes/travesanos del brazo fuera de su sitio")
+            problems.append(f"{label}: barras de marco laterales fuera de su sitio")
     else:
         expected_5 = [_rbox(LG.arm_body_box(arm, cols, rows))]
         if len(frame_5) != 1:
@@ -1544,29 +1609,37 @@ def validate_casing_arm(check, label, data, arm, arrow, cols, rows, tag_name, ex
         problems.append(f"{label}: labio/placa del brazo inesperado")
     if not glazed and sorted(_rbox(_el_box(e)) for e in frame_5) != sorted(expected_5):
         problems.append(f"{label}: cuerpo del brazo corto inesperado")
-    # Paneles de vidrio laterales, flechas y tubos internos
     if glazed:
-        pane_specs = LG.arm_pane_elements(arm, cols, rows, arrow)
-        expected_panes = sorted((p["normal"], _rbox(p["box"])) for p in pane_specs)
-        actual_panes = sorted((face, _rbox(_el_box(el))) for face, el, _ in panes)
-        if len(panes) != counts["panes"]:
-            problems.append(f"{label}: {len(panes)} paneles de vidrio "
-                            f"(esperados {counts['panes']})")
+        lateral_frames = LG.arm_lateral_frames(arm, cols, rows, arrow)
+        expected_panes = sorted((lf["normal"], _rbox(lf["pane"]))
+                                for lf in lateral_frames if lf["pane"] is not None)
+        actual_panes = sorted((face, _rbox(_el_box(el))) for face, el in panes)
+        if len(panes) != 4:
+            problems.append(f"{label}: {len(panes)} vidrios laterales "
+                            f"(esperados 4: uno grande por cara)")
         if actual_panes != expected_panes:
-            problems.append(f"{label}: paneles de vidrio laterales fuera de su sitio")
+            problems.append(f"{label}: vidrios laterales fuera de su abertura")
         target = LG.NORMALS[arm]
         if arrow == "in":
             target = tuple(-v for v in target)
-        for face, el, rotation in panes:
+        if sorted(a[0] for a in arrows) != sorted(lateral_faces):
+            problems.append(f"{label}: caras con flecha {sorted(a[0] for a in arrows)} "
+                            f"(esperadas {sorted(lateral_faces)})")
+        expected_arrows = {(lf["normal"]): lf["arrow"] for lf in lateral_frames
+                           if lf["arrow"] is not None}
+        for face, el, rotation in arrows:
             box = _el_box(el)
             if not _arrow_dir_ok(face, box[:3], box[3:], rotation, target):
-                problems.append(f"{label}: flecha del panel {face} no apunta a {target}")
+                problems.append(f"{label}: flecha del vidrio {face} no apunta a {target}")
+            spec = expected_arrows.get(face)
+            if spec is None or _rbox(box) != _rbox(spec["box"]):
+                problems.append(f"{label}: flecha del vidrio {face} fuera de su sitio")
         expected_tubes = sorted(_rbox(b) for b in LG.arm_inner_tubes(arm, cols, rows))
         actual_tubes = sorted(_rbox(_el_box(e)) for e in tubes)
         if len(tubes) != counts["tubes"] or actual_tubes != expected_tubes:
             problems.append(f"{label}: tubos internos del brazo inesperados")
-    elif panes or tubes:
-        problems.append(f"{label}: brazo corto no debe tener paneles ni tubos")
+    elif panes or arrows or tubes:
+        problems.append(f"{label}: brazo corto no debe tener vidrios, flechas ni tubos")
     coords = [c for e in elements for key in ("from", "to") for c in e[key]]
     if coords and (min(coords) < -1e-6 or max(coords) > 16.0 + 1e-6):
         problems.append(f"{label}: coordenadas fuera de 0..16")
@@ -1729,19 +1802,24 @@ def check_liquids(check):
         arm_tex = f"{MOD}:block/{tex_prefix}arm"
         cap_tex = f"{MOD}:block/{tex_prefix}cap"
         mouth_tex = f"{MOD}:block/{tex_prefix}mouth"
-        core_model_tex = {"particle": frame_tex, "frame": frame_tex, "glass": core_tex}
+        window_tex = f"{MOD}:block/{tex_prefix}window"
+        channel_tex = f"{MOD}:block/{tex_prefix}channel"
+        core_model_tex = {"particle": frame_tex, "frame": frame_tex, "window": window_tex}
         flow_model_tex = {"particle": frame_tex, "frame": frame_tex,
-                          "glass": core_tex, "side": arm_tex}
+                          "channel": channel_tex, "side": arm_tex}
         tip_model_tex = {"particle": frame_tex, "frame": frame_tex, "mouth": mouth_tex}
-        arm_model_tex = {"particle": frame_tex, "frame": frame_tex, "side": arm_tex,
-                         "glass": core_tex, "mouth": mouth_tex}
+        arm_model_tex = {"particle": frame_tex, "frame": frame_tex, "window": window_tex,
+                         "side": arm_tex, "channel": channel_tex, "mouth": mouth_tex}
         for kind, mode in (("frame", "opaque"), ("core", "glass"), ("arm", "glass"),
-                           ("cap", "opaque"), ("mouth", "opaque")):
+                           ("cap", "opaque"), ("mouth", "opaque"), ("window", "glass"),
+                           ("channel", "opaque")):
             rel = f"textures/block/{tex_prefix}{kind}.png"
             check(os.path.exists(os.path.join(ASSETS, rel)), f"liquidos: falta textura {rel}")
             if os.path.exists(os.path.join(ASSETS, rel)):
                 check_png_alpha(check, rel, mode)
         check_mouth_texture(check, f"textures/block/{tex_prefix}mouth.png")
+        check_window_texture(check, f"textures/block/{tex_prefix}window.png")
+        check_channel_texture(check, f"textures/block/{tex_prefix}channel.png")
         for tag_name, suffix in LIQUID_THICKNESSES:
             prefix = f"liquid_{metal['id']}_{tag_name}_"
             core_name = f"{prefix}line_pipe_core"

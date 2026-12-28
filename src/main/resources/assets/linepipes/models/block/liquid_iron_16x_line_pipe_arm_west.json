@@ -4,8 +4,9 @@
   "textures": {
     "particle": "linepipes:block/liquid_iron_pipe_frame",
     "frame": "linepipes:block/liquid_iron_pipe_frame",
+    "window": "linepipes:block/liquid_iron_pipe_window",
     "side": "linepipes:block/liquid_iron_pipe_arm",
-    "glass": "linepipes:block/liquid_iron_pipe_core",
+    "channel": "linepipes:block/liquid_iron_pipe_channel",
     "mouth": "linepipes:block/liquid_iron_pipe_mouth"
   },
   "elements": [

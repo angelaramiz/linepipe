@@ -3,14 +3,15 @@
 Cubre:
   1. Estaticas: 20 bloques/items (4 metales x 5 grosores, 16x solo liquidos),
      388 modelos (1x legado de 13/9; 2x-16x como carcasas continuas: nucleo de
-     vidrio enrejado #glass/#frame con 48/60/86/102 elementos, 6 tapas de punta
-     metalicas con 2/4/6/9 bocas #mouth, brazos con labio y bocas rehundidas
-     0.53 px con laterales de vidrio #side/flecha #frame o collar macizo corto,
-     y overlays de flujo flow_z/flow_y con flechas recortadas de arm.png y
-     canales internos #glass), blockstates de 13 entradas en 1x y 52 en 2x-16x
-     (tapas solo en puntas libres y flujos solo en tramos rectos), texturas
-     originales frame/core/arm/cap sin cambios + mouth nueva, iconos de carcasa
-     con rejilla frontal y vidrio lateral con marco (1x legado), 16x de 14-15
+     30 elementos con un vidrio grande #window por cara y 24 barras de marco
+     perimetrales, 6 tapas de punta metalicas con 2/4/6/9 bocas #mouth, brazos
+     con labio y bocas rehundidas 0.53 px con un vidrio grande + una flecha y
+     3 barras de marco por lateral (o collar macizo corto), y overlays de flujo
+     flow_z/flow_y con una flecha recortada de arm.png por cara y tubos de canal
+     internos #channel), blockstates de 13 entradas en 1x y 52 en 2x-16x (tapas
+     solo en puntas libres y flujos solo en tramos rectos), texturas originales
+     frame/core/arm/cap sin cambios + mouth/window/channel nuevas, iconos de
+     carcasa con rejilla frontal y vidrio lateral grande con marco (1x legado), 16x de 14-15
      px, VoxelShape propia de la carcasa en LiquidPipeBlock, receta 1x con bola
      de slime, recetas 2x/4x/8x/16x encadenadas (2x rinde 2; 16x rinde 1),
      loot, tag, tanque de prueba (4 x 16 000 mB), nombres Tier 1-5 en
@@ -73,7 +74,8 @@ if TOOLS not in sys.path:
 
 from test_linepipes import Rcon
 from test_v050 import PortBot, bot_available, pos
-from check_models import decode_png, check_liquid_icon, check_mouth_texture
+from check_models import (decode_png, check_liquid_icon, check_mouth_texture,
+                          check_window_texture, check_channel_texture)
 
 JAVA_DIR = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes")
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -97,13 +99,13 @@ THICKNESSES = (
     ("8x", "_8x", 8, 6),
     ("16x", "_16x", 16, 9),
 )
-# tag -> (cols, rows, elementos del nucleo de carcasa)
+# tag -> (cols, rows, elementos del nucleo de carcasa: 6 vidrios grandes + 24 barras)
 BUNDLE_EXPECT = {
     "1x": None,
-    "2x": (2, 1, 48),
-    "4x": (2, 2, 60),
-    "8x": (3, 2, 86),
-    "16x": (3, 3, 102),
+    "2x": (2, 1, 30),
+    "4x": (2, 2, 30),
+    "8x": (3, 2, 30),
+    "16x": (3, 3, 30),
 }
 
 
@@ -121,19 +123,15 @@ def arm_expected(tag, side):
     n = cols * rows
     if not arm_glazed(tag, side):
         return 5 + n
-    ties = 2 * (cols - 1) + 2 * (rows - 1)
-    panes = 2 * cols + 2 * rows
-    return 1 + 4 + n + 4 + ties + panes + n
+    # 4 caras laterales: 3 barras de marco + 1 vidrio grande + 1 flecha (20)
+    return 1 + 4 + n + 20 + n
 
 
 def flow_expected(tag, kind):
     cols, rows = {"2x": (2, 1), "4x": (2, 2), "8x": (3, 2), "16x": (3, 3)}[tag]
     n = cols * rows
-    if kind == "z":
-        arrows = 2 * cols * rows + 2 * cols * cols
-    else:
-        arrows = 4 * cols * rows
-    return arrows + n, arrows, n
+    # Una flecha grande por cada cara lateral (4) + un tubo interno por canal (N).
+    return 4 + n, 4, n
 LIQUID_PREFIX = {"copper": "", "iron": "iron_", "gold": "gold_", "netherite": "netherite_"}
 METAL_NAMES = {
     "copper": ("Copper", "cobre"),
@@ -368,6 +366,14 @@ def test_static_contract(check):
         mouth_msgs = []
         check_mouth_texture(lambda ok, msg: None if ok else mouth_msgs.append(msg), rel)
         problems.extend(mouth_msgs)
+        for kind, validator in (("window", check_window_texture),
+                                ("channel", check_channel_texture)):
+            rel = f"textures/block/liquid_{metal}_pipe_{kind}.png"
+            if not os.path.isfile(os.path.join(ASSETS, rel)):
+                problems.append(f"falta textura {rel}")
+            msgs = []
+            validator(lambda ok, msg: None if ok else msgs.append(msg), rel)
+            problems.extend(msgs)
         en_name, es_name = METAL_NAMES[metal]
         for t_index, (tag_name, suffix, mult, expected_channels) in enumerate(THICKNESSES):
             tier_number = t_index + 1
@@ -399,25 +405,30 @@ def test_static_contract(check):
                     if len(elements) != core_n:
                         problems.append(f"nucleo {block_id} con {len(elements)} elementos "
                                         f"(esperados {core_n} para la carcasa de vidrio)")
-                    glass_per_face = {side: 0 for side in
+                    panes_per_face = {side: 0 for side in
                                       ("north", "south", "east", "west", "up", "down")}
                     for e in elements:
                         faces = e.get("faces", {})
                         if len(faces) == 1:
                             face, fd = next(iter(faces.items()))
-                            if fd.get("texture") == "#glass":
-                                glass_per_face[face] += 1
-                    expected_panes = {
-                        "north": cols * rows, "south": cols * rows,
-                        "east": cols * rows, "west": cols * rows,
-                        "up": cols * cols, "down": cols * cols,
-                    }
-                    if glass_per_face != expected_panes:
-                        problems.append(f"nucleo {block_id} con paneles por cara {glass_per_face} "
-                                        f"(esperados {expected_panes})")
-                    if not any(fd.get("texture") == "#frame" for e in elements
-                               for fd in e.get("faces", {}).values()):
-                        problems.append(f"nucleo {block_id} sin marco metalico #frame")
+                            if fd.get("texture") == "#window":
+                                panes_per_face[face] += 1
+                            elif fd.get("texture") != "#frame":
+                                problems.append(f"nucleo {block_id} con cara suelta inesperada {fd}")
+                    if any(count != 1 for count in panes_per_face.values()) \
+                            or len(panes_per_face) != 6:
+                        problems.append(f"nucleo {block_id} con vidrios por cara {panes_per_face} "
+                                        f"(esperado 1 vidrio grande sin subdivision por cara)")
+                    frame_bars = sum(1 for e in elements if set(e.get("faces", {})) ==
+                                     {"north", "south", "east", "west", "up", "down"}
+                                     and all(fd.get("texture") == "#frame"
+                                             for fd in e["faces"].values()))
+                    if frame_bars != 24:
+                        problems.append(f"nucleo {block_id} con {frame_bars} barras de marco "
+                                        f"(esperadas 24 = marco perimetral de 6 caras, sin travesanos)")
+                    if any(fd.get("texture") in ("#glass", "#side", "#mouth")
+                           for e in elements for fd in e.get("faces", {}).values()):
+                        problems.append(f"nucleo {block_id} conserva texturas de mosaico/bocas")
                     if tag_name == "16x":
                         if not all(14.0 <= span <= 15.0 for span in spans):
                             problems.append(f"modelo 16x {block_id} fuera de 14-15 px: {spans}")
@@ -440,18 +451,28 @@ def test_static_contract(check):
                             if mouth_f != n_cells:
                                 problems.append(f"brazo {block_id} {side}{suffix_arm} con "
                                                 f"{mouth_f} bocas #mouth (esperadas {n_cells})")
+                            window_f = sum(1 for e in arm_els
+                                           for fd in e.get("faces", {}).values()
+                                           if fd.get("texture") == "#window")
                             side_f = sum(1 for e in arm_els for fd in e.get("faces", {}).values()
                                          if fd.get("texture") == "#side")
-                            glass_f = sum(1 for e in arm_els for fd in e.get("faces", {}).values()
-                                          if fd.get("texture") == "#glass")
+                            channel_els = [e for e in arm_els
+                                           if {fd.get("texture")
+                                               for fd in e.get("faces", {}).values()} == {"#channel"}]
                             if arm_glazed(tag_name, side):
-                                if side_f != 2 * cols + 2 * rows or glass_f != 6 * n_cells:
+                                if window_f != 4 or side_f != 4 or len(channel_els) != n_cells:
                                     problems.append(f"brazo {block_id} {side}{suffix_arm} con "
-                                                    f"{side_f} paneles #side y {glass_f} caras "
-                                                    f"#glass inesperados")
-                            elif side_f != 0 or glass_f != 0:
+                                                    f"{window_f} vidrios grandes, {side_f} flechas "
+                                                    f"y {len(channel_els)} tubos (esperados 4, 4 "
+                                                    f"y {n_cells})")
+                                if any(fd.get("uv") != [3, 3, 13, 13] for e in arm_els
+                                       for fd in e.get("faces", {}).values()
+                                       if fd.get("texture") == "#side"):
+                                    problems.append(f"brazo {block_id} {side}{suffix_arm} con "
+                                                    f"flecha sin recorte UV")
+                            elif window_f != 0 or side_f != 0 or channel_els:
                                 problems.append(f"brazo corto {block_id} {side}{suffix_arm} no "
-                                                f"debe llevar paneles ni tubos")
+                                                f"debe llevar vidrios, flechas ni tubos")
                             if any(fd.get("texture") == "#cap" for e in arm_els
                                    for fd in e.get("faces", {}).values()):
                                 problems.append(f"brazo {block_id} {side}{suffix_arm} conserva #cap")
@@ -490,7 +511,7 @@ def test_static_contract(check):
                                          for fd in e.get("faces", {}).values()} == {"#side"}]
                         tube_els = [e for e in flow_els
                                     if {fd.get("texture")
-                                        for fd in e.get("faces", {}).values()} == {"#glass"}]
+                                        for fd in e.get("faces", {}).values()} == {"#channel"}]
                         if len(arrow_els) != arrows_n or len(tube_els) != tubes_n:
                             problems.append(f"flujo {block_id} {kind} con {len(arrow_els)} "
                                             f"flechas y {len(tube_els)} tubos (esperados "
@@ -788,7 +809,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x, 388 modelos: 1x legado de 13/9 con vidrio y sello verde, 2x-16x como carcasas continuas con nucleo de vidrio enrejado #glass/#frame de 48/60/86/102 elementos, 6 tapas de punta con 2/4/6/9 bocas #mouth, brazos con labio/bocas rehundidas 0.53 px y laterales de vidrio con marco/flechas (o collar corto) y overlays flow_z/flow_y con flechas recortadas de arm.png y canales internos, blockstates de 13/52 entradas con tapas en puntas libres y flujos en tramos rectos, iconos de carcasa con rejilla frontal y vidrio lateral con marco y 1x legado, 16x de 14-15 px dentro del bloque, VoxelShape propia de la carcasa, ArmState 3^6=729 estados, texturas originales frame/core/arm/cap con sello verde y nueva mouth por metal, receta 1x con bola de slime, recetas 2x/4x/8x/16x encadenadas con rinde 2/1/1/1, loot, tag, tanque de prueba 4x16000 mB, nombres Tier 1-5 en en_us/es_es/es_mx, tuberias de items con 4 grosores y nombres sin cambios, contrato Java/NBT/IFluidHandler/puertos/llave/comandos/canales dinámicos/adaptador, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
+    check("H6-F1 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x, 388 modelos: 1x legado de 13/9 con vidrio y sello verde, 2x-16x como carcasas continuas con nucleo de 30 elementos (un vidrio grande #window por cara + 24 barras de marco perimetral, sin travesanos), 6 tapas de punta con 2/4/6/9 bocas #mouth, brazos con labio/bocas rehundidas 0.53 px y un vidrio grande + una flecha + 3 barras de marco por lateral (o collar corto) y overlays flow_z/flow_y con una flecha recortada de arm.png por cara y N tubos de canal #channel, blockstates de 13/52 entradas con tapas en puntas libres y flujos en tramos rectos, iconos de carcasa con rejilla frontal y vidrio lateral con marco y 1x legado, 16x de 14-15 px dentro del bloque, VoxelShape propia de la carcasa, ArmState 3^6=729 estados, texturas originales frame/core/arm/cap con sello verde y nuevas mouth/window/channel por metal, receta 1x con bola de slime, recetas 2x/4x/8x/16x encadenadas con rinde 2/1/1/1, loot, tag, tanque de prueba 4x16000 mB, nombres Tier 1-5 en en_us/es_es/es_mx, tuberias de items con 4 grosores y nombres sin cambios, contrato Java/NBT/IFluidHandler/puertos/llave/comandos/canales dinámicos/adaptador, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 
