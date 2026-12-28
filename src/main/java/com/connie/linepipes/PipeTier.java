@@ -22,8 +22,8 @@ public enum PipeTier {
     public static final int GOLD_IMPULSE_TICKS = 5;
     /** Tope de capacidad del Cobre en grosor 8x (32 ítems/s). */
     public static final int COPPER_CAP_PER_SECOND = 32;
-    /** Canales independientes por tuberia de liquidos (H6-F1). */
-    public static final int LIQUID_CHANNELS = 4;
+    /** Tope de canales independientes de liquido (16x, Tier 5). */
+    public static final int MAX_LIQUID_CHANNELS = 9;
 
     private final String id;
     private final String pipeId;
@@ -95,11 +95,31 @@ public enum PipeTier {
     }
 
     /**
-     * Normaliza el grosor de H4 a los cuatro escalones oficiales 1x, 2x, 4x y 8x.
-     * En v0.9.0 todo es 1x; estas funciones dejan preparada la capacidad sin
-     * bloquear el Hito 4.
+     * Normaliza el grosor a los escalones oficiales 1x, 2x, 4x, 8x y 16x.
+     * El 16x es el quinto grosor, solo para liquidos: no se aplasta a 8x.
      */
     public static int normalizeThickness(int thickness) {
+        if (thickness <= 1) {
+            return 1;
+        }
+        if (thickness <= 2) {
+            return 2;
+        }
+        if (thickness <= 4) {
+            return 4;
+        }
+        if (thickness <= 8) {
+            return 8;
+        }
+        return 16;
+    }
+
+    /**
+     * Normaliza el grosor de las tuberias de items, que siguen teniendo solo
+     * cuatro escalones 1x, 2x, 4x y 8x: cualquier valor mayor se comporta como
+     * 8x igual que antes, sin cambiar su escalado.
+     */
+    public static int normalizeItemThickness(int thickness) {
         if (thickness <= 1) {
             return 1;
         }
@@ -112,6 +132,17 @@ public enum PipeTier {
         return 8;
     }
 
+    /** Canales independientes de una tuberia de liquidos segun su grosor: 1, 2, 4, 6 o 9. */
+    public static int liquidChannelsForThickness(int thickness) {
+        return switch (normalizeThickness(thickness)) {
+            case 1 -> 1;
+            case 2 -> 2;
+            case 4 -> 4;
+            case 8 -> 6;
+            default -> 9;
+        };
+    }
+
     /**
      * Capacidad de un ciclo (10 ticks) según el grosor. Netherite escala
      * 32/64/128/256 por ciclo (64/128/256/512 ítems/s en 1x/2x/4x/8x); Cobre
@@ -120,7 +151,7 @@ public enum PipeTier {
      * cada 5 ticks, x2, así que ambos rinden 64/128/256/512 ítems/s efectivos).
      */
     public int itemsPerCycleAtThickness(int thickness) {
-        int factor = normalizeThickness(thickness);
+        int factor = normalizeItemThickness(thickness);
         return switch (this) {
             case COPPER -> Math.min((COPPER_CAP_PER_SECOND * LinePipes.TRANSFER_INTERVAL) / 20, factor * factor);
             case IRON -> itemsPerCycle * factor;
@@ -158,7 +189,7 @@ public enum PipeTier {
         };
     }
 
-    /** mB por ciclo de UN canal a un grosor dado (1x/2x/4x/8x). */
+    /** mB por ciclo de UN canal a un grosor dado (1x/2x/4x/8x/16x). */
     public int fluidPerCycleAtThickness(int thickness) {
         return fluidPerCycle() * normalizeThickness(thickness);
     }
@@ -172,7 +203,8 @@ public enum PipeTier {
     /**
      * Capacidad en mB de UN canal de una tuberia de liquidos: 4 lotes de ciclo
      * a su propio grosor. En 1x: Cobre 1000, Hierro 2000, Oro 4000 y Netherita
-     * 8000 mB; en 2x/4x/8x se multiplica por 2/4/8. Cada bloque tiene 4 canales.
+     * 8000 mB; en 2x/4x/8x/16x se multiplica por 2/4/8/16. Cada bloque tiene
+     * 1, 2, 4, 6 o 9 canales segun su grosor.
      */
     public int fluidBufferPerChannel() {
         return fluidPerCycle() * 4;

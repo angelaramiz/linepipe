@@ -46,12 +46,14 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
  * (flecha IN / modo pull) o destino (flecha OUT / modo push). Sin puerto no
  * hay conexion con tanques.
  *
- * <p>Canales: cada bloque tiene {@link PipeTier#LIQUID_CHANNELS} canales
- * independientes y cada canal guarda un solo fluido. Cada fluido tiene su
- * propio presupuesto por ciclo, de modo que agua y lava (o cualquier otro par
- * de fluidos) avanzan a la vez por la misma linea sin compartir ni mezclar
- * canales. Los filtros de fluido de extraccion e insercion deciden que fluidos
- * entran o salen por cada puerto.
+ * <p>Canales: cada bloque tiene canales independientes segun su grosor
+ * (1, 2, 4, 6 o 9 para 1x, 2x, 4x, 8x y 16x) y cada canal guarda un solo
+ * fluido. Cada fluido tiene su propio presupuesto por ciclo, de modo que agua y
+ * lava (o cualquier otro par de fluidos) avanzan a la vez por la misma linea
+ * sin compartir ni mezclar canales. En una red con Adaptador, el caudal y el
+ * numero efectivo de canales transferibles quedan limitados al minimo de los
+ * grosores conectados (el tramo mas estrecho). Los filtros de fluido de
+ * extraccion e insercion deciden que fluidos entran o salen por cada puerto.
  */
 public final class LiquidNetwork {
     public static final int MAX_NETWORK_PIPES = 4096;
@@ -172,17 +174,34 @@ public final class LiquidNetwork {
     private static final class FluidBudget {
         final int networkLimit;
         final int[] portLimit;
+        final int maxFluids;
+        final Set<Fluid> admittedFluids;
         final Map<Fluid, Integer> networkLeft = new HashMap<>();
         final List<Map<Fluid, Integer>> sourceLeft = new ArrayList<>();
         final List<Map<Fluid, Integer>> sinkLeft = new ArrayList<>();
 
-        FluidBudget(int networkLimit, int[] portLimit, int portCount) {
+        FluidBudget(int networkLimit, int[] portLimit, int portCount,
+                    int maxFluids, Set<Fluid> admittedFluids) {
             this.networkLimit = networkLimit;
             this.portLimit = portLimit;
+            this.maxFluids = Math.max(1, maxFluids);
+            this.admittedFluids = admittedFluids;
             for (int i = 0; i < portCount; i++) {
                 sourceLeft.add(new HashMap<>());
                 sinkLeft.add(new HashMap<>());
             }
+        }
+
+        /** True si este fluido puede circular en el ciclo (tope de canales efectivos). */
+        boolean admits(Fluid fluid) {
+            if (admittedFluids.contains(fluid)) {
+                return true;
+            }
+            if (admittedFluids.size() >= maxFluids) {
+                return false;
+            }
+            admittedFluids.add(fluid);
+            return true;
         }
 
         int networkRemaining(Fluid fluid) {
@@ -285,11 +304,15 @@ public final class LiquidNetwork {
         }
         Map<Node, List<Node>> edges = directedEdges(pipes);
         Map<Node, Map<Node, Integer>> distancesByPipe = new HashMap<>();
-        FluidBudget budget = new FluidBudget(networkLimit, portLimit, ports.size());
+        int effectiveChannels = component.thickness.liquidChannels();
+        Set<Fluid> admittedFluids = new HashSet<>();
+        FluidBudget budget = new FluidBudget(networkLimit, portLimit, ports.size(),
+            effectiveChannels, admittedFluids);
         int moved = flushAllBuffers(pipes, ports, edges, budget, distancesByPipe);
         pumpSources(ports, edges, budget);
         if (deliverNew) {
-            FluidBudget delivery = new FluidBudget(networkLimit, portLimit, ports.size());
+            FluidBudget delivery = new FluidBudget(networkLimit, portLimit, ports.size(),
+                effectiveChannels, admittedFluids);
             moved += flushAllBuffers(pipes, ports, edges, delivery, distancesByPipe);
         }
         be.setLastMoved(moved);
@@ -327,6 +350,9 @@ public final class LiquidNetwork {
                 FluidStack probe = new FluidStack(content, 1);
                 List<Port> destinations = validDestinations(ports, null, probe,
                     distancesFromPipe, budget);
+                if (destinations.isEmpty() || !budget.admits(probe.getFluid())) {
+                    continue;
+                }
                 for (Port destination : destinations) {
                     FluidStack current = owner.channel(channel);
                     if (current.isEmpty() || !current.isFluidEqual(probe)) {
@@ -381,7 +407,7 @@ public final class LiquidNetwork {
                     continue;
                 }
                 int room = source.owner.roomForFluid(probe);
-                if (room <= 0) {
+                if (room <= 0 || !budget.admits(fluid)) {
                     continue;
                 }
                 if (distancesFromSource == null) {
@@ -911,6 +937,16 @@ public final class LiquidNetwork {
 
     // --- Diagnostico ---------------------------------------------------------
 
+    private static int usedChannels(LiquidPipeBlockEntity owner) {
+        int used = 0;
+        for (int i = 0; i < owner.channelCount(); i++) {
+            if (!owner.channel(i).isEmpty()) {
+                used++;
+            }
+        }
+        return used;
+    }
+
     private static String channelSummary(LiquidPipeBlockEntity owner) {
         StringBuilder out = new StringBuilder();
         int capacity = owner.channelCapacity();
@@ -921,7 +957,7 @@ public final class LiquidNetwork {
             FluidStack channel = owner.channel(i);
             out.append("Canal ").append(i + 1).append(": ");
             if (channel.isEmpty()) {
-                out.append("vacio");
+                out.append("vacio (0/").append(capacity).append(" mB)");
             } else {
                 out.append(FluidFilter.fluidId(channel)).append(' ')
                     .append(channel.getAmount()).append('/').append(capacity).append(" mB");
@@ -945,9 +981,15 @@ public final class LiquidNetwork {
                 portCount++;
             }
         }
+        int used = usedChannels(pipe);
+        int max = pipe.channelCount();
+        int dormant = pipe.dormantChannelCount();
         lines.add("Tuberia de liquidos: metal " + block.tier().id() + ", grosor "
-            + block.thickness().id() + ", " + pipe.channelCount() + " canales, buffer "
-            + pipe.channelCapacity() + " mB/canal, puertos " + portCount);
+            + block.thickness().id() + ", " + max + " canales (Tier "
+            + block.thickness().tierNumber() + "), buffer " + pipe.channelCapacity()
+            + " mB/canal, puertos " + portCount
+            + " · Canales en uso: " + used + "/" + max
+            + (dormant > 0 ? " · dormidos " + dormant : ""));
         lines.add(channelSummary(pipe));
         return lines;
     }
@@ -972,7 +1014,7 @@ public final class LiquidNetwork {
         lines.add("Red de liquidos de " + pipes.size() + " tubos, controlador en "
             + controllerNode.pos().toShortString() + " (tier " + networkTier.id() + ", "
             + perCycle + " mB/ciclo por canal, " + perSecond + " mB/s efectivos por canal) · grosor "
-            + thickness.id() + " · canales " + PipeTier.LIQUID_CHANNELS
+            + thickness.id() + " · canales " + thickness.liquidChannels()
             + " · buffer " + networkTier.fluidBufferAtThickness(multiplier) + " mB/canal");
         lines.add("Puertos de liquido: " + ports.size());
         if (component.tooLarge) {
@@ -997,7 +1039,12 @@ public final class LiquidNetwork {
                 continue;
             }
             if (pipeNode.level().getBlockEntity(pipeNode.pos()) instanceof LiquidPipeBlockEntity pipe) {
-                lines.add("  " + pipeNode.pos().toShortString() + ": " + channelSummary(pipe));
+                int used = usedChannels(pipe);
+                int max = pipe.channelCount();
+                int dormant = pipe.dormantChannelCount();
+                lines.add("  " + pipeNode.pos().toShortString() + ": Canales en uso: "
+                    + used + "/" + max + " · " + channelSummary(pipe)
+                    + (dormant > 0 ? " · dormidos " + dormant + " (conservados en NBT)" : ""));
             }
         }
         return lines;

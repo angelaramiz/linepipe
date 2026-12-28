@@ -22,11 +22,20 @@ import net.minecraftforge.fluids.FluidStack;
 /**
  * Entidad de bloque de una tuberia de liquidos multi-canal (H6-F1).
  *
- * <p>Cada bloque guarda {@link PipeTier#LIQUID_CHANNELS} canales
- * independientes ({@code Channels} en NBT). Cada canal contiene como maximo un
+ * <p>Cada bloque guarda canales independientes ({@code Channels} en NBT)
+ * segun su grosor: 1 canal en 1x (Tier 1), 2 en 2x (Tier 2), 4 en 4x (Tier 3),
+ * 6 en 8x (Tier 4) y 9 en 16x (Tier 5). Cada canal contiene como maximo un
  * fluido con su cantidad en mB: nunca se mezclan fluidos en un mismo canal y un
  * fluido concreto ocupa siempre un solo canal mientras quede hueco. La
  * capacidad de cada canal depende del metal y del grosor de la tuberia.
+ *
+ * <p>NBT de mundos antiguos: se reservan siempre 9 huecos internos. Si una
+ * tuberia 1x o 2x carga canales guardados con indice mayor que su numero de
+ * canales activos (por ejemplo los 4 canales de H6-F1), esos fluidos se
+ * conservan en su hueco como canales dormidos: no se borran, no se mezclan,
+ * no los ve la red ni Jade ni los comandos como canales activos, y se vuelven
+ * a guardar intactos en {@code Channels}. Si la tuberia pasa a un grosor con
+ * mas canales, vuelven a estar activos en su mismo indice.
  *
  * <p>Tambien guarda los puertos instalados por cara (los mismos items de
  * puerto que las tuberias de items), su modo, prioridades/orden, desconexion
@@ -41,7 +50,8 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     private final int[] orders = new int[6];
     private final Map<Direction, FluidFilter> extractFilters = new EnumMap<>(Direction.class);
     private final Map<Direction, FluidFilter> insertFilters = new EnumMap<>(Direction.class);
-    private final FluidStack[] channels = new FluidStack[PipeTier.LIQUID_CHANNELS];
+    /** Huecos internos: 9 como maximo; solo los primeros channelCount() estan activos. */
+    private final FluidStack[] channels = new FluidStack[PipeTier.MAX_LIQUID_CHANNELS];
 
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
@@ -92,18 +102,32 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             ? pipe.thickness() : PipeThickness.NORMAL;
     }
 
-    /** Capacidad en mB de cada uno de los 4 canales (metal x grosor). */
+    /** Capacidad en mB de cada canal activo (metal x grosor). */
     public int channelCapacity() {
         return tier().fluidBufferAtThickness(thickness().multiplier());
     }
 
+    /** Numero de canales activos del grosor actual: 1, 2, 4, 6 o 9. */
     public int channelCount() {
-        return channels.length;
+        return Math.min(thickness().liquidChannels(), channels.length);
+    }
+
+    /** Canales con fluido que quedan fuera del grosor actual (NBT antiguo). */
+    public int dormantChannelCount() {
+        int count = 0;
+        for (int i = channelCount(); i < channels.length; i++) {
+            FluidStack channel = channels[i];
+            if (channel != null && !channel.isEmpty()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public int totalFluidMb() {
         int total = 0;
-        for (FluidStack channel : channels) {
+        for (int i = 0; i < channelCount(); i++) {
+            FluidStack channel = channels[i];
             if (channel != null && !channel.isEmpty()) {
                 total += channel.getAmount();
             }
@@ -115,18 +139,19 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         return totalFluidMb() > 0;
     }
 
-    /** Copia del contenido de un canal (indice 0..3), o vacio. */
+    /** Copia del contenido de un canal activo (indice 0..channelCount()-1), o vacio. */
     public FluidStack channel(int index) {
-        if (index < 0 || index >= channels.length || channels[index] == null) {
+        if (index < 0 || index >= channelCount() || channels[index] == null) {
             return FluidStack.EMPTY;
         }
         return channels[index].copy();
     }
 
-    /** Copia de los 4 canales, en orden estable de indice. */
+    /** Copia de los canales activos del grosor, en orden estable de indice. */
     public FluidStack[] channelSnapshot() {
-        FluidStack[] copy = new FluidStack[channels.length];
-        for (int i = 0; i < channels.length; i++) {
+        int count = channelCount();
+        FluidStack[] copy = new FluidStack[count];
+        for (int i = 0; i < count; i++) {
             copy[i] = channels[i] == null ? FluidStack.EMPTY : channels[i].copy();
         }
         return copy;
@@ -136,7 +161,8 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (fluid == null || fluid.isEmpty()) {
             return false;
         }
-        for (FluidStack channel : channels) {
+        for (int i = 0; i < channelCount(); i++) {
+            FluidStack channel = channels[i];
             if (channel != null && !channel.isEmpty() && channel.isFluidEqual(fluid)) {
                 return true;
             }
@@ -151,7 +177,9 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         }
         int capacity = channelCapacity();
         boolean emptySeen = false;
-        for (FluidStack channel : channels) {
+        int count = channelCount();
+        for (int i = 0; i < count; i++) {
+            FluidStack channel = channels[i];
             if (channel == null || channel.isEmpty()) {
                 emptySeen = true;
             } else if (channel.isFluidEqual(fluid)) {
@@ -162,19 +190,20 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     }
 
     /**
-     * Inserta fluido en un canal: primero en el canal que ya tiene ese mismo
-     * fluido, si no en el primer canal vacio. Nunca mezcla fluidos distintos en
-     * un canal ni reparte un mismo fluido en dos canales. Devuelve los mB
-     * aceptados.
+     * Inserta fluido en un canal activo: primero en el canal que ya tiene ese
+     * mismo fluido, si no en el primer canal activo vacio. Nunca mezcla fluidos
+     * distintos en un canal ni reparte un mismo fluido en dos canales ni toca
+     * canales dormidos. Devuelve los mB aceptados.
      */
     public int insertFluid(FluidStack input, boolean simulate) {
         if (input == null || input.isEmpty() || input.getAmount() <= 0) {
             return 0;
         }
         int capacity = channelCapacity();
+        int active = channelCount();
         int existing = -1;
         int empty = -1;
-        for (int i = 0; i < channels.length; i++) {
+        for (int i = 0; i < active; i++) {
             FluidStack channel = channels[i];
             if (channel == null || channel.isEmpty()) {
                 if (empty < 0) {
@@ -205,9 +234,9 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         return accepted;
     }
 
-    /** Extrae hasta {@code maxAmount} mB del canal indicado. */
+    /** Extrae hasta {@code maxAmount} mB del canal activo indicado. */
     public FluidStack extractFluid(int index, int maxAmount, boolean simulate) {
-        if (index < 0 || index >= channels.length || maxAmount <= 0) {
+        if (index < 0 || index >= channelCount() || maxAmount <= 0) {
             return FluidStack.EMPTY;
         }
         FluidStack channel = channels[index];
@@ -474,6 +503,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         tag.put("FluidPortFilters", filters);
 
         ListTag channelList = new ListTag();
+        // Se guardan los 9 huecos: los activos y los dormidos de NBT antiguo.
         for (int i = 0; i < channels.length; i++) {
             FluidStack channel = channels[i];
             if (channel == null || channel.isEmpty()) {
@@ -567,6 +597,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         }
         ListTag channelList = tag.getList("Channels", Tag.TAG_COMPOUND);
         int capacity = channelCapacity();
+        int active = channelCount();
         for (int i = 0; i < channelList.size(); i++) {
             CompoundTag entry = channelList.getCompound(i);
             int index = entry.contains("Channel") ? entry.getInt("Channel") : i;
@@ -578,7 +609,10 @@ public class LiquidPipeBlockEntity extends BlockEntity {
                 continue;
             }
             Fluid fluid = BuiltInRegistries.FLUID.get(fluidId);
-            int amount = Math.max(0, Math.min(capacity, entry.getInt("Amount")));
+            int rawAmount = Math.max(0, entry.getInt("Amount"));
+            // Los canales activos se limitan a su capacidad; los dormidos
+            // conservan su cantidad original para no perder mB al actualizar.
+            int amount = index < active ? Math.min(capacity, rawAmount) : rawAmount;
             if (fluid == null || fluid == Fluids.EMPTY || amount <= 0) {
                 continue;
             }

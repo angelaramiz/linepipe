@@ -54,6 +54,10 @@
     "linepipes:netherite_liquid_line_pipe_2x",
     "linepipes:netherite_liquid_line_pipe_4x",
     "linepipes:netherite_liquid_line_pipe_8x",
-    "linepipes:test_tank"
+    "linepipes:test_tank",
+    "linepipes:liquid_line_pipe_16x",
+    "linepipes:iron_liquid_line_pipe_16x",
+    "linepipes:gold_liquid_line_pipe_16x",
+    "linepipes:netherite_liquid_line_pipe_16x"
   ]
 }

@@ -1,38 +1,51 @@
 """Pruebas H6-F1 (LinePipes 1.2.0): tuberias multi-canal para liquidos.
 
 Cubre:
-  1. Estaticas: 16 bloques/items (4 metales x 4 grosores), 208 modelos,
-     texturas de marco+vidrio azulado con sello verde de slime, iconos,
-     receta 1x con bola de slime, blockstates reducidos con
-     ArmState (3^6 = 729 estados/bloque), recetas encadenadas, loot, tag,
-     tanque de prueba (4 x 16 000 mB), textos en en_us/es_es/es_mx, tabla de
-     caudal/capacidad por metal y grosor, contrato Java (IFluidHandler,
-     FluidFilter, LiquidNetwork, NBT Channels/FluidPortFilters, puertos y
-     llave sobre liquidos, comandos, Jade opcional aislado sin clases Jade en
-     el jar), version 1.2.0, docs/CHANGELOG y check_models.py sin errores.
-  2. Multi-canal real (C1): agua y lava avanzan a la vez por la misma linea
-     (Hierro 1x: 500 mB/ciclo por canal, 1000 mB/ciclo en total) en canales
-     independientes, sin mezclarse, con conservacion de mB.
-  3. Filtros de fluido: filtros de insercion por tanque destino (agua a A,
+  1. Estaticas: 20 bloques/items (4 metales x 5 grosores, 16x solo liquidos),
+     260 modelos, texturas de marco+vidrio azulado con sello verde de slime
+     visible, iconos, receta 1x con bola de slime, recetas 2x/4x/8x/16x
+     encadenadas (solo 2x rinde 2; 16x rinde 1), blockstates reducidos con
+     ArmState (3^6 = 729 estados/bloque), loot, tag, tanque de prueba
+     (4 x 16 000 mB), nombres Tier 1-5 en en_us/es_es/es_mx, tabla de
+     caudal/capacidad/canales 1/2/4/6/9, contrato Java (IFluidHandler,
+     FluidFilter, LiquidNetwork, NBT Channels/FluidPortFilters, canales
+     dinamicos, puertos y llave sobre liquidos, comandos, Jade opcional
+     aislado sin clases Jade en el jar), version 1.2.0, docs/CHANGELOG y
+     check_models.py sin errores.
+  2. Multi-canal real 2x (C1): agua y lava avanzan a la vez por la misma linea
+     (Hierro 2x: 1000 mB/ciclo por canal, 2000 mB/ciclo en total) en sus 2
+     canales independientes, sin mezclarse, con conservacion de mB.
+  3. Un solo canal 1x (Tier 1): con agua y lava en la fuente solo pasa un
+     fluido a la vez, rechaza el segundo fluido simultaneo y conserva el otro
+     en la fuente; cuando el canal queda libre, el otro fluido puede pasar.
+  4. Filtros de fluido: filtros de insercion por tanque destino (agua a A,
      lava a B), filtro de extraccion (solo lava sale de la fuente), alta con
      id de fluido o con item contenedor (cubeta), listar/clear/whitelist/
      blacklist.
-  4. Sin puerto no hay conexion: una tuberia de liquidos junto a un tanque no
+  5. Sin puerto no hay conexion: una tuberia de liquidos junto a un tanque no
      tiene brazo ni transfiere hasta instalar el puerto; un cofre (sin
      FLUID_HANDLER) no sirve para instalar puerto de liquido; quitar el puerto
      desconecta.
-  5. Misma arquitectura de red y grosores (C2): mismo metal obligatorio, sin
-     conexion directa entre grosores, Adaptador entre 1x y 2x con caudal al
-     minimo (Hierro 1x = 500 mB/ciclo), Hierro 2x = 1000 mB/ciclo, puerto de
-     Cobre limita a 250 mB/ciclo, tabla de capacidad por comando.
-  6. Persistencia NBT: canales con agua y lava retenidos en la tuberia (400 mB
-     cada uno), guardar, descargar y recargar el chunk; el NBT y los tanques
-     conservan fluidos y mB exactos sin mezclar; al vaciar el destino los
-     fluidos persistidos se entregan en tanques separados.
-  7. Jade/diagnostico: /linepipes jade muestra metal, grosor, 4 canales,
-     capacidad y flujo por canal, fluido y mB por canal (vacio o cargado),
-     canales usados y puertos; /linepipes info resume la red de liquidos;
-     con Jade real se registra el plugin y sin Jade el mod no da errores.
+  6. Misma arquitectura de red y grosores (C2): mismo metal obligatorio, sin
+     conexion directa entre grosores, Adaptador entre 1x y 2x con caudal y
+     canales efectivos al minimo (Hierro 1x = 500 mB/ciclo, 1 canal), Hierro
+     2x = 1000 mB/ciclo (2 canales), puerto de Cobre limita a 250 mB/ciclo,
+     tabla de capacidad de 20 combinaciones con canales 1/2/4/6/9, Hierro 16x
+     a 8000 mB/ciclo por canal y 9 canales, Adaptador 8x-16x con caudal 4000
+     y 6 canales efectivos, sin Adaptador 8x y 16x no conectan.
+  7. Persistencia NBT: canales con agua y lava retenidos en una tuberia 2x
+     (400 mB cada uno), guardar, descargar y recargar el chunk; el NBT y los
+     tanques conservan fluidos y mB exactos sin mezclar; al vaciar el destino
+     los fluidos persistidos se entregan en tanques separados. NBT antiguo de
+     4 canales en 1x/2x: los canales que ya no existen se conservan dormidos
+     sin borrarse ni mezclarse, no se exponen en Jade/info y solo los activos
+     se transfieren.
+  8. Jade/diagnostico: /linepipes jade y /linepipes info muestran exactamente
+     los canales del grosor (1, 2, 4, 6 o 9), capacidad, flujo, contenido y
+     "Canales en uso: X/max"; en 8x y 16x el proveedor de Jade resume los
+     vacios en una linea compacta; con Jade real se registra el plugin y sin
+     Jade el mod no da errores.
+  9. Interaccion real con bot mineflayer: llave, puerto y cubeta.
 
 Uso: python tools/test_h6f1.py
 """
@@ -74,9 +87,16 @@ THICKNESSES = (
     ("1x", "", 1, 1),
     ("2x", "_2x", 2, 2),
     ("4x", "_4x", 4, 4),
-    ("8x", "_8x", 8, 8),
+    ("8x", "_8x", 8, 6),
+    ("16x", "_16x", 16, 9),
 )
 LIQUID_PREFIX = {"copper": "", "iron": "iron_", "gold": "gold_", "netherite": "netherite_"}
+METAL_NAMES = {
+    "copper": ("Copper", "cobre"),
+    "iron": ("Iron", "hierro"),
+    "gold": ("Gold", "oro"),
+    "netherite": ("Netherite", "netherita"),
+}
 
 
 def read(path):
@@ -250,11 +270,11 @@ def setup_line(rc, x0, y, z, blocks, port_tier="iron"):
 
 def test_static_contract(check):
     problems = []
-    # 16 bloques, 208 modelos, blockstates de 13 entradas con ArmState (729 estados).
+    # 20 bloques, 260 modelos, blockstates de 13 entradas con ArmState (729 estados).
     liquid_models = [name for name in os.listdir(os.path.join(ASSETS, "models", "block"))
                      if name.startswith("liquid_") and name.endswith(".json")]
-    if len(liquid_models) != 208:
-        problems.append(f"modelos de liquido={len(liquid_models)} (esperados 208)")
+    if len(liquid_models) != 260:
+        problems.append(f"modelos de liquido={len(liquid_models)} (esperados 260)")
     tag = load(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
     langs = {name: load(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
@@ -288,13 +308,30 @@ def test_static_contract(check):
                 width, height, pixels = decode_png(path)
                 if not ring_ok(pixels, width, 2, 13, 2, 13):
                     problems.append(f"sello verde incompleto en {rel}")
-        for t_index, (tag_name, suffix, mult, _) in enumerate(THICKNESSES):
+        en_name, es_name = METAL_NAMES[metal]
+        for t_index, (tag_name, suffix, mult, expected_channels) in enumerate(THICKNESSES):
+            tier_number = t_index + 1
             block_id = f"{prefix}liquid_line_pipe{suffix}"
             full = f"linepipes:{block_id}"
             for rel in (f"blockstates/{block_id}.json", f"models/item/{block_id}.json",
                         f"textures/item/{block_id}.png"):
                 if not os.path.isfile(os.path.join(ASSETS, rel)):
                     problems.append(f"falta {rel}")
+            if tag_name == "16x":
+                core_path = os.path.join(
+                    ASSETS, f"models/block/liquid_{metal}_16x_line_pipe_core.json")
+                if os.path.isfile(core_path):
+                    elements = load(core_path).get("elements", [])
+                    coords = [c for element in elements for key in ("from", "to")
+                              for c in element[key]]
+                    spans = [max(c[key][axis] for c in elements for key in ("from", "to"))
+                             - min(c[key][axis] for c in elements for key in ("from", "to"))
+                             for axis in range(3)]
+                    if not (0.0 <= min(coords) and max(coords) <= 16.0
+                            and all(14.0 <= span <= 15.0 for span in spans)):
+                        problems.append(f"modelo 16x {block_id} fuera de 14-15 px: {spans}")
+                else:
+                    problems.append(f"falta modelo 16x {block_id}")
             icon_path = os.path.join(ASSETS, f"textures/item/{block_id}.png")
             if os.path.isfile(icon_path):
                 width, height, pixels = decode_png(icon_path)
@@ -330,6 +367,10 @@ def test_static_contract(check):
                 recipe = load(recipe_path)
                 if recipe.get("result", {}).get("item") != full:
                     problems.append(f"receta {block_id} con resultado inesperado")
+                expected_count = 2 if tag_name == "2x" else 1
+                if recipe.get("result", {}).get("count") != expected_count:
+                    problems.append(f"receta {block_id} rinde {recipe.get('result', {}).get('count')} "
+                                    f"(esperado {expected_count})")
                 key = recipe.get("key", {})
                 if tag_name == "1x":
                     if key.get("P", {}).get("item") != f"linepipes:{physical}":
@@ -354,12 +395,40 @@ def test_static_contract(check):
             if full not in tag.get("values", []):
                 problems.append(f"{block_id} fuera de mineable/pickaxe")
             key_name = f"block.linepipes.{block_id}"
+            expected_en = f"{en_name} Liquid Pipe — Tier {tier_number} ({tag_name})"
+            expected_es = (f"Tubería de líquidos de {es_name} — "
+                           f"Tier {tier_number} ({tag_name})")
             for lang, data in langs.items():
                 if key_name not in data or not str(data[key_name]).strip():
                     problems.append(f"falta {key_name} en {lang}")
+                elif lang == "en_us" and data[key_name] != expected_en:
+                    problems.append(f"{key_name} en_us={data[key_name]!r} (esperado {expected_en!r})")
+                elif lang != "en_us" and data[key_name] != expected_es:
+                    problems.append(f"{key_name} {lang}={data[key_name]!r} (esperado {expected_es!r})")
             if langs["es_es"].get(key_name) == langs["en_us"].get(key_name) \
                     or langs["es_mx"].get(key_name) == langs["en_us"].get(key_name):
                 problems.append(f"{key_name} sin traducir")
+    # Las tuberias de items conservan sus 4 grosores y nombres originales.
+    for key, expected in (
+            ("block.linepipes.line_pipe", "Copper Line Pipe (1x Normal)"),
+            ("block.linepipes.iron_line_pipe_2x", "Iron Line Pipe (2x Wide)"),
+            ("block.linepipes.gold_line_pipe_8x", "Gold Line Pipe (8x Colossal)"),
+            ("block.linepipes.line_pipe_4x", "Copper Line Pipe (4x Huge)")):
+        if langs["en_us"].get(key) != expected:
+            problems.append(f"nombre de tuberia de items cambiado: {key}={langs['en_us'].get(key)!r}")
+    for metal in LIQUID_PREFIX:
+        suffix_map = {"copper": "line_pipe", "iron": "iron_line_pipe",
+                      "gold": "gold_line_pipe", "netherite": "netherite_line_pipe"}
+        key16 = f"block.linepipes.{suffix_map[metal]}_16x"
+        for lang, data in langs.items():
+            if key16 in data:
+                problems.append(f"tuberia de items no debe tener 16x: {key16} en {lang}")
+        if os.path.exists(os.path.join(DATA, "recipes", f"{suffix_map[metal]}_16x.json")):
+            problems.append(f"tuberia de items no debe tener receta 16x: {suffix_map[metal]}")
+    for lang, data in langs.items():
+        if data.get("linepipes.thickness.16x") != ("Titanic" if lang == "en_us" else "Titánica"):
+            problems.append(f"linepipes.thickness.16x inesperado en {lang}: "
+                            f"{data.get('linepipes.thickness.16x')!r}")
     # Tanque de prueba.
     for rel in ("textures/block/test_tank_frame.png", "textures/block/test_tank_glass.png",
                 "textures/item/test_tank.png", "models/block/test_tank.json",
@@ -384,7 +453,8 @@ def test_static_contract(check):
     for key in ("linepipes.tooltip.liquid", "linepipes.tooltip.liquid_stats",
                 "linepipes.jade.liquid_pipe", "linepipes.jade.liquid_capacity",
                 "linepipes.jade.liquid_channel", "linepipes.jade.liquid_channel_empty",
-                "linepipes.jade.liquid_status", "linepipes.jade.metal_thickness",
+                "linepipes.jade.liquid_empty_summary", "linepipes.jade.liquid_status",
+                "linepipes.jade.metal_thickness",
                 "linepipes.message.port_needs_fluid_tank", "linepipes.message.port_no_fluid_tank",
                 "linepipes.message.fluid_port_installed", "linepipes.message.fluid_filter_added",
                 "linepipes.message.fluid_filter_exists", "block.linepipes.test_tank",
@@ -402,13 +472,13 @@ def test_static_contract(check):
                  "LiquidPipeItem.java", "ArmState.java", "LinePipes.java", "PipeTier.java",
                  "AdapterBlock.java", "PortItem.java", "PipeWrenchItem.java",
                  "PipeDisplayData.java", "PipeJadeProvider.java", "JadePlugin.java",
-                 "LinePipesCommand.java"):
+                 "LinePipesCommand.java", "PipeThickness.java"):
         path = os.path.join(JAVA_DIR, name)
         if not os.path.isfile(path):
             problems.append(f"falta {name}")
         else:
             sources[name] = read(path)
-    if len(sources) == 17:
+    if len(sources) == 18:
         needles = {
             "LiquidPipeBlock.java": (
                 "extends BaseEntityBlock", "ForgeCapabilities.FLUID_HANDLER",
@@ -416,13 +486,18 @@ def test_static_contract(check):
                 "ArmState.NONE", "hasFluidHandlerAt", "computeConnections",
                 "fluidFaceFor", "toggleManualConnection", "setArrow"),
             "LiquidPipeBlockEntity.java": (
-                "PipeTier.LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
+                "PipeTier.MAX_LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
                 'tag.put("FluidPortFilters"', "insertFluid", "extractFluid", "roomForFluid",
-                "channelCapacity", "FluidFilter", "installPort", "uninstallPort"),
+                "channelCapacity", "channelCount", "dormantChannelCount", "FluidFilter",
+                "installPort", "uninstallPort"),
             "LiquidNetwork.java": (
                 "IFluidHandler", "FluidBudget", "pumpSources", "flushPipe", "directedEdges",
                 "instanceof AdapterBlock", "instanceof LiquidPipeBlock", "FluidAction.SIMULATE",
-                "FluidAction.EXECUTE", "fluidPerCycleAtThickness", "flushAllBuffers"),
+                "FluidAction.EXECUTE", "fluidPerCycleAtThickness", "flushAllBuffers",
+                "effectiveChannels", "admits", "liquidChannels()"),
+            "PipeThickness.java": (
+                'TITANIC("16x", 16, 64, 1.00F, 15.00F, 9)', "ITEM_VALUES", "LIQUID_VALUES",
+                "liquidChannels()", "tierNumber()"),
             "FluidFilter.java": (
                 "FluidUtil.getFluidContained", "FluidStack", "activeSlots", "whitelist",
                 "addFluid", "allows", 'tag.put("Fluids"', "IFluidHandler"),
@@ -433,14 +508,17 @@ def test_static_contract(check):
             "ArmState.java": ("enum ArmState", "NONE(", "OUT(", "IN("),
             "PipeTier.java": ("fluidPerCycle()", "fluidPerCycleAtThickness",
                               "fluidPerSecondAtThickness", "fluidBufferAtThickness",
-                              "LIQUID_CHANNELS = 4"),
+                              "normalizeItemThickness", "liquidChannelsForThickness",
+                              "MAX_LIQUID_CHANNELS = 9"),
             "PipeDisplayData.java": ("LIQUID", "CHANNELS", "FLUID_PER_CYCLE",
-                                     "summary(LiquidPipeBlockEntity", "channelCapacity"),
+                                     "summary(LiquidPipeBlockEntity", "channelCapacity",
+                                     "Canales en uso: "),
             "PipeJadeProvider.java": ("LiquidPipeBlockEntity", "FluidStack",
                                       "linepipes.jade.liquid_pipe", "linepipes.jade.liquid_capacity",
                                       "linepipes.jade.liquid_channel",
                                       "linepipes.jade.liquid_channel_empty",
-                                      "linepipes.jade.liquid_status"),
+                                      "linepipes.jade.liquid_empty_summary",
+                                      "linepipes.jade.liquid_status", "channelCount > 4"),
             "JadePlugin.java": (
                 "registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class)",
                 "registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class)",
@@ -452,12 +530,15 @@ def test_static_contract(check):
                                     "LiquidPipeBlock.toggleManualConnection"),
             "LinePipes.java": ('"liquid_line_pipe"', '"liquid_line_pipe_2x"',
                                '"iron_liquid_line_pipe"', '"gold_liquid_line_pipe_4x"',
-                               '"netherite_liquid_line_pipe_8x"', '"test_tank"',
+                               '"netherite_liquid_line_pipe_8x"', '"liquid_line_pipe_16x"',
+                               '"iron_liquid_line_pipe_16x"', '"gold_liquid_line_pipe_16x"',
+                               '"netherite_liquid_line_pipe_16x"', '"test_tank"',
                                "new LiquidPipeBlock", "new LiquidPipeItem", "new TestTankBlock",
-                               "LiquidNetwork::onServerTick", "LinePipes 1.2.0 listo"),
+                               "LiquidNetwork::onServerTick", "LinePipes 1.2.0 listo",
+                               "PipeThickness.ITEM_VALUES", "PipeThickness.LIQUID_VALUES"),
             "LinePipesCommand.java": ('literal("fluidfilter")', "fluidCapacity", "tankFill",
                                       "parseFluidArgument", "LiquidNetwork.force",
-                                      "LiquidPipeBlockEntity"),
+                                      "LiquidPipeBlockEntity", "liquidChannelsForThickness"),
         }
         for name, required in needles.items():
             for needle in required:
@@ -510,7 +591,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1 estatico: 16 tuberias de liquidos (4 metales x 4 grosores, 208 modelos, ArmState 3^6=729 estados, texturas marco+vidrio con franja verde de slime visible en anillos interiores 1-2 de core/arm y sello en cap, gota intacta, receta 1x con bola de slime, recetas encadenadas, loot, tag, tanque de prueba 4x16000 mB, textos en 3 idiomas, tabla 250/500/1000/2000 x grosor, contrato Java/NBT/IFluidHandler/puertos/llave/comandos, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
+    check("H6-F1 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x, 260 modelos, 16x de 14-15 px dentro del bloque, ArmState 3^6=729 estados, texturas marco+vidrio con franja verde de slime visible en anillos interiores 1-2 de core/arm y sello en cap, gota intacta, receta 1x con bola de slime, recetas 2x/4x/8x/16x encadenadas con rinde 2/1/1/1, loot, tag, tanque de prueba 4x16000 mB, nombres Tier 1-5 en en_us/es_es/es_mx, tuberias de items con 4 grosores y nombres sin cambios, contrato Java/NBT/IFluidHandler/puertos/llave/comandos/canales dinámicos/adaptador, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 
@@ -518,15 +599,15 @@ def test_static_contract(check):
 
 def test_multichannel_water_lava(rc, check):
     reset(rc)
-    blocks = ("linepipes:iron_liquid_line_pipe", "linepipes:iron_liquid_line_pipe")
+    blocks = ("linepipes:iron_liquid_line_pipe_2x", "linepipes:iron_liquid_line_pipe_2x")
     source, dest, first, last, first_reply, last_reply = setup_line(rc, 20, Y, 10, blocks)
     rc.cmd(f"linepipes mode {pos(first)} west off")
     tank_empty(rc, source)
     tank_empty(rc, dest)
     fill_w = tank_fill(rc, source, "minecraft:water", 2000)
     fill_l = tank_fill(rc, source, "minecraft:lava", 2000)
-    # Activar la fuente y forzar un ciclo inmediato: cada canal tiene su propio
-    # presupuesto de 500 mB/ciclo (Hierro 1x), asi que agua y lava salen a la vez.
+    # Activar la fuente y forzar un ciclo inmediato: cada canal de Hierro 2x
+    # tiene su propio presupuesto de 1000 mB/ciclo, asi que agua y lava salen a la vez.
     rc.cmd(f"linepipes mode {pos(first)} west pull")
     moved = forced(rc, first)
     dest_w = tank_count(rc, dest, "minecraft:water")
@@ -536,31 +617,96 @@ def test_multichannel_water_lava(rc, check):
     channels_w = channel_amount(rc, first, "minecraft:water") + channel_amount(rc, last, "minecraft:water")
     channels_l = channel_amount(rc, first, "minecraft:lava") + channel_amount(rc, last, "minecraft:lava")
     conserved = (src_w + dest_w + channels_w == 2000 and src_l + dest_l + channels_l == 2000)
-    simultaneous = (dest_w == dest_l and dest_w >= 500 and dest_w % 500 == 0
-                    and dest_w <= 1500 and moved == dest_w + dest_l)
+    simultaneous = (dest_w == dest_l and dest_w >= 1000 and dest_w % 1000 == 0
+                    and dest_w <= 2000 and moved == dest_w + dest_l)
     separate = tank_is_separate(rc, dest, "minecraft:water", "minecraft:lava")
     no_mix_channels = True
     for pipe in (first, last):
         seen = {}
         for index, fluid, amount in channels(rc, pipe):
+            if index not in (0, 1):
+                no_mix_channels = False
             if index in seen and seen[index] != fluid:
                 no_mix_channels = False
             seen[index] = fluid
     jade_last = jade(rc, last)
     # Dejar correr ticks naturales: la tuberia mantiene un lote por canal y Jade
-    # muestra ambos fluidos cargados en canales separados.
+    # muestra ambos fluidos en canales separados de un total de 2.
     time.sleep(0.7)
     jade_buffered = jade(rc, first)
     info_text = info(rc, first)
-    check("H6-F1-C1 multi-canal: la misma linea de Hierro 1x transporta agua y lava a la vez en canales independientes (500 mB/ciclo por canal, 1000 mB/ciclo en total), cada fluido en su tanque destino sin mezclarse y conservando los 2000 mB de cada uno",
+    check("H6-F1-C1 multi-canal 2x: la misma linea de Hierro 2x transporta agua y lava a la vez en sus 2 canales independientes (1000 mB/ciclo por canal, 2000 mB/ciclo en total), cada fluido en su tanque destino sin mezclarse y conservando los 2000 mB de cada uno",
           "Puerto de liquido instalado" in first_reply and "Puerto de liquido instalado" in last_reply
           and fill_w.startswith("Tanque: +2000") and fill_l.startswith("Tanque: +2000")
           and simultaneous and conserved and separate and no_mix_channels
           and ("Red de liquidos de 2 tubos" in info_text
-               and "tier iron" in info_text and "grosor 1x" in info_text
-               and "500 mB/ciclo por canal" in info_text and "canales 4" in info_text)
-          and ("Canal 1:" in jade_buffered and "Canal 2:" in jade_buffered),
+               and "tier iron" in info_text and "grosor 2x" in info_text
+               and "1000 mB/ciclo por canal" in info_text and "canales 2" in info_text
+               and "buffer 4000 mB/canal" in info_text
+               and "Canales en uso:" in info_text and "/2" in info_text)
+          and ("Grosor: 2x" in jade_buffered
+               and "Canales: 2 (usados" in jade_buffered
+               and "Canales en uso:" in jade_buffered and "/2" in jade_buffered
+               and "Canal 1:" in jade_buffered and "Canal 2:" in jade_buffered
+               and "Canal 3:" not in jade_buffered),
           f"moved={moved} dest_w/l={dest_w}/{dest_l} src_w/l={src_w}/{src_l} ch_w/l={channels_w}/{channels_l} conserved={conserved} separate={separate} jade_last={jade_last!r} jade_buf={jade_buffered!r}")
+
+
+# --- 2b. Un solo canal 1x (Tier 1) -------------------------------------------
+
+def test_single_channel_1x(rc, check):
+    reset(rc)
+    blocks = ("linepipes:iron_liquid_line_pipe",)
+    source, dest, first, last, first_reply, last_reply = setup_line(rc, 20, Y, 12, blocks)
+    rc.cmd(f"linepipes mode {pos(first)} west off")
+    tank_empty(rc, source)
+    tank_empty(rc, dest)
+    tank_fill(rc, source, "minecraft:water", 1000)
+    tank_fill(rc, source, "minecraft:lava", 1000)
+    rc.cmd(f"linepipes mode {pos(first)} west pull")
+    moved = forced(rc, first)
+    rc.cmd(f"linepipes mode {pos(first)} west off")
+    dest_w = tank_count(rc, dest, "minecraft:water")
+    dest_l = tank_count(rc, dest, "minecraft:lava")
+    src_w = tank_count(rc, source, "minecraft:water")
+    src_l = tank_count(rc, source, "minecraft:lava")
+    channels_w = channel_amount(rc, first, "minecraft:water")
+    channels_l = channel_amount(rc, first, "minecraft:lava")
+    entries = channels(rc, first)
+    only_channel_zero = all(index == 0 for index, _, _ in entries) and len(entries) <= 1
+    conserved = (src_w + dest_w + channels_w == 1000
+                 and src_l + dest_l + channels_l == 1000)
+    # Solo un fluido puede pasar en el primer ciclo; el otro queda intacto en la fuente.
+    one_fluid = ((dest_w > 0 and dest_l == 0) or (dest_l > 0 and dest_w == 0))
+    other_untouched = ((dest_w > 0 and src_l == 1000) or (dest_l > 0 and src_w == 1000))
+    jade_first = jade(rc, first)
+    info_first = info(rc, first)
+    single_ok = ("Puerto de liquido instalado" in first_reply
+                 and "Puerto de liquido instalado" in last_reply
+                 and one_fluid and other_untouched and conserved and only_channel_zero
+                 and moved == dest_w + dest_l and 0 < moved <= 1000 and moved % 500 == 0
+                 and "Grosor: 1x" in jade_first
+                 and "Canales: 1 (usados" in jade_first
+                 and "Canales en uso:" in jade_first and "/1" in jade_first
+                 and "Canal 1:" in jade_first and "Canal 2:" not in jade_first
+                 and "grosor 1x" in info_first and "canales 1" in info_first
+                 and "Canales en uso:" in info_first and "/1" in info_first)
+    # Con el canal vacio, el segundo fluido si puede pasar.
+    rc.cmd(f"linepipes mode {pos(first)} west off")
+    forced(rc, first)  # vacia cualquier lote que hubiera quedado en el canal
+    tank_empty(rc, source)
+    tank_empty(rc, dest)
+    tank_fill(rc, source, "minecraft:lava", 1000)
+    rc.cmd(f"linepipes mode {pos(first)} west pull")
+    moved2 = forced(rc, first)
+    rc.cmd(f"linepipes mode {pos(first)} west off")
+    dest_w2 = tank_count(rc, dest, "minecraft:water")
+    dest_l2 = tank_count(rc, dest, "minecraft:lava")
+    reuses_ok = (dest_w2 == 0 and dest_l2 > 0 and moved2 == dest_l2
+                 and moved2 in (500, 1000))
+    check("H6-F1 1x un solo canal: la tuberia 1x (Tier 1) solo tiene 1 canal, con agua y lava en la fuente acepta un unico fluido a la vez y rechaza el segundo mientras el canal este ocupado (el otro queda intacto en la fuente); al vaciarse el canal el segundo fluido puede pasar",
+          single_ok and reuses_ok,
+          f"single={single_ok} one_fluid={one_fluid} other={other_untouched} conserved={conserved} only0={only_channel_zero} moved={moved} dest={dest_w}/{dest_l} src={src_w}/{src_l} entries={entries} jade={jade_first!r} info={info_first!r} reuse={reuses_ok}(m2={moved2},d2={dest_w2}/{dest_l2})")
 
 
 # --- 3. Filtros de fluido ----------------------------------------------------
@@ -574,9 +720,10 @@ def test_fluid_filters(rc, check):
     p0, p1, p2 = (21, Y, 20), (22, Y, 20), (21, Y, 21)
     a, b = (23, Y, 20), (21, Y, 22)
     rc.cmd(f"setblock {pos(s)} linepipes:test_tank")
-    rc.cmd(f"setblock {pos(p0)} linepipes:gold_liquid_line_pipe")
-    rc.cmd(f"setblock {pos(p1)} linepipes:gold_liquid_line_pipe")
-    rc.cmd(f"setblock {pos(p2)} linepipes:gold_liquid_line_pipe")
+    # Gold 2x (2 canales) para poder llevar agua y lava a la vez por ramas con filtros.
+    rc.cmd(f"setblock {pos(p0)} linepipes:gold_liquid_line_pipe_2x")
+    rc.cmd(f"setblock {pos(p1)} linepipes:gold_liquid_line_pipe_2x")
+    rc.cmd(f"setblock {pos(p2)} linepipes:gold_liquid_line_pipe_2x")
     rc.cmd(f"setblock {pos(a)} linepipes:test_tank")
     rc.cmd(f"setblock {pos(b)} linepipes:test_tank")
     rc.cmd(f"linepipes port {pos(p0)} west install gold")
@@ -588,9 +735,9 @@ def test_fluid_filters(rc, check):
         for index in range(0, len(parts), 2):
             rc.cmd(f"linepipes arrow {pos(pipe)} {parts[index]} {parts[index + 1]}")
     rc.cmd(f"linepipes mode {pos(p0)} west off")
-    connected = (block_has(rc, p0, "linepipes:gold_liquid_line_pipe", "east_arm=out,south_arm=out")
-                 and block_has(rc, p1, "linepipes:gold_liquid_line_pipe", "west_arm=in")
-                 and block_has(rc, p2, "linepipes:gold_liquid_line_pipe", "north_arm=in"))
+    connected = (block_has(rc, p0, "linepipes:gold_liquid_line_pipe_2x", "east_arm=out,south_arm=out")
+                 and block_has(rc, p1, "linepipes:gold_liquid_line_pipe_2x", "west_arm=in")
+                 and block_has(rc, p2, "linepipes:gold_liquid_line_pipe_2x", "north_arm=in"))
     for p in (s, a, b):
         tank_empty(rc, p)
     # Filtros de insercion: A solo agua, B solo lava (lava anadida con su cubeta).
@@ -714,18 +861,20 @@ def test_no_port_no_tank_connection(rc, check):
 
 def test_network_same_metal_adapter_capacity(rc, check):
     reset(rc)
-    # Tabla de capacidad por comando: 4 metales x 4 grosores.
+    # Tabla de capacidad por comando: 4 metales x 5 grosores (1x..16x) con
+    # canales 1/2/4/6/9 y caudal/buffer por canal.
     table_problems = []
     for metal, _, _, _, _, base_flow, base_buffer in METALS:
-        for tag, _, mult, _ in THICKNESSES:
+        for tag, _, mult, expected_channels in THICKNESSES:
             flow = base_flow * mult
             per_sec = flow * (4 if metal == "gold" else 2)
             buffer = base_buffer * mult
             body = rc.cmd(f"linepipes capacityfluid {metal} {mult}")
             expected = (f"Capacidad de liquido {metal} {tag}: {flow} mB/ciclo por canal, "
-                        f"{per_sec} mB/s efectivos por canal, 4 canales, buffer {buffer} mB/canal.")
+                        f"{per_sec} mB/s efectivos por canal, {expected_channels} canales, "
+                        f"buffer {buffer} mB/canal.")
             if expected not in body:
-                table_problems.append(f"{metal} {tag}: {body!r}")
+                table_problems.append(f"{metal} {tag}: {body!r} esperado {expected!r}")
     # 1) Metales distintos no conectan.
     iron = (30, Y, 10)
     gold = (31, Y, 10)
@@ -736,14 +885,22 @@ def test_network_same_metal_adapter_capacity(rc, check):
                    and "tier iron" in info(rc, iron) and "tier gold" in info(rc, gold)
                    and "Red de liquidos de 1 tubos" in info(rc, iron)
                    and "Red de liquidos de 1 tubos" in info(rc, gold))
-    # 2) Grosores distintos sin Adaptador no conectan.
+    # 2) Grosores distintos sin Adaptador no conectan (1x vs 2x y 8x vs 16x).
     thin = (30, Y, 14)
     thick = (31, Y, 14)
     rc.cmd(f"setblock {pos(thin)} linepipes:iron_liquid_line_pipe")
     rc.cmd(f"setblock {pos(thick)} linepipes:iron_liquid_line_pipe_2x")
+    thin16 = (34, Y, 14)
+    thick16 = (35, Y, 14)
+    rc.cmd(f"setblock {pos(thin16)} linepipes:iron_liquid_line_pipe_8x")
+    rc.cmd(f"setblock {pos(thick16)} linepipes:iron_liquid_line_pipe_16x")
     thickness_split = (block_has(rc, thin, "linepipes:iron_liquid_line_pipe", "east_arm=none")
-                       and block_has(rc, thick, "linepipes:iron_liquid_line_pipe_2x", "west_arm=none"))
-    # 3) Adaptador 1x - 2x: misma red, grosor efectivo 1x (500 mB/ciclo).
+                       and block_has(rc, thick, "linepipes:iron_liquid_line_pipe_2x", "west_arm=none")
+                       and block_has(rc, thin16, "linepipes:iron_liquid_line_pipe_8x", "east_arm=none")
+                       and block_has(rc, thick16, "linepipes:iron_liquid_line_pipe_16x", "west_arm=none")
+                       and "Red de liquidos de 1 tubos" in info(rc, thin16)
+                       and "Red de liquidos de 1 tubos" in info(rc, thick16))
+    # 3) Adaptador 1x - 2x: misma red, grosor efectivo 1x (500 mB/ciclo, 1 canal).
     reset(rc)
     blocks = ("linepipes:iron_liquid_line_pipe", "linepipes:adapter",
               "linepipes:iron_liquid_line_pipe_2x")
@@ -762,8 +919,9 @@ def test_network_same_metal_adapter_capacity(rc, check):
     adapter_ok = (adapter_connected and "Red de liquidos de 2 tubos" in info_adapter
                   and "tier iron" in info_adapter and "grosor 1x" in info_adapter
                   and "500 mB/ciclo por canal" in info_adapter
+                  and "canales 1" in info_adapter and "buffer 2000 mB/canal" in info_adapter
                   and moved_adapter in (500, 1000) and dst_adapter == moved_adapter)
-    # 4) Hierro 2x sin Adaptador: 1000 mB/ciclo.
+    # 4) Hierro 2x sin Adaptador: 1000 mB/ciclo, 2 canales.
     reset(rc)
     blocks2 = ("linepipes:iron_liquid_line_pipe_2x",)
     s2, d2, first2, last2, _, _ = setup_line(rc, 20, Y, 18, blocks2)
@@ -776,8 +934,21 @@ def test_network_same_metal_adapter_capacity(rc, check):
     moved_2x = forced(rc, first2)
     dst_2x = tank_count(rc, d2, "minecraft:water")
     thick_ok = ("grosor 2x" in info_2x and "1000 mB/ciclo por canal" in info_2x
+                and "canales 2" in info_2x and "buffer 4000 mB/canal" in info_2x
                 and moved_2x in (1000, 2000) and dst_2x == moved_2x)
-    # 5) Puerto de Cobre en red Hierro 1x: el puerto limita a 250 mB/ciclo.
+    # 5) Hierro 4x: 4 canales, 2000 mB/ciclo por canal, buffer 8000.
+    reset(rc)
+    p4 = (20, Y, 8)
+    rc.cmd(f"setblock {pos(p4)} linepipes:iron_liquid_line_pipe_4x")
+    info_4x = info(rc, p4)
+    jade_4x = jade(rc, p4)
+    channels4_ok = ("grosor 4x" in info_4x and "canales 4" in info_4x
+                    and "2000 mB/ciclo por canal" in info_4x
+                    and "buffer 8000 mB/canal" in info_4x
+                    and "Canales: 4 (usados 0)" in jade_4x
+                    and "Canales en uso: 0/4" in jade_4x
+                    and "Canal 4:" in jade_4x and "Canal 5:" not in jade_4x)
+    # 6) Puerto de Cobre en red Hierro 1x: el puerto limita a 250 mB/ciclo.
     reset(rc)
     blocks3 = ("linepipes:iron_liquid_line_pipe",)
     s3, d3, first3, last3, _, _ = setup_line(rc, 20, Y, 22, blocks3, port_tier="copper")
@@ -789,7 +960,7 @@ def test_network_same_metal_adapter_capacity(rc, check):
     moved_port = forced(rc, first3)
     dst_port = tank_count(rc, d3, "minecraft:water")
     port_ok = moved_port in (250, 500) and dst_port == moved_port
-    # 6) El Adaptador no mezcla metales: Hierro 1x - Adaptador - Oro 2x.
+    # 7) El Adaptador no mezcla metales: Hierro 1x - Adaptador - Oro 2x.
     reset(rc)
     ra, rad, rg = (30, Y, 22), (31, Y, 22), (32, Y, 22)
     rc.cmd(f"setblock {pos(ra)} linepipes:iron_liquid_line_pipe")
@@ -798,11 +969,73 @@ def test_network_same_metal_adapter_capacity(rc, check):
     adapter_metal_split = ("Red de liquidos de 1 tubos" in info(rc, ra)
                            and "Red de liquidos de 1 tubos" in info(rc, rg)
                            and "tier iron" in info(rc, ra) and "tier gold" in info(rc, rg))
+    # 8) Adaptador 8x - 16x: caudal y canales efectivos al minimo (8x: 4000/ciclo, 6 canales).
+    reset(rc)
+    blocks8 = ("linepipes:iron_liquid_line_pipe_8x", "linepipes:adapter",
+               "linepipes:iron_liquid_line_pipe_16x")
+    s8, d8, first8, last8, _, _ = setup_line(rc, 20, Y, 26, blocks8)
+    rc.cmd(f"linepipes mode {pos(first8)} west off")
+    adapter8_connected = (block_has(rc, (22, Y, 26), "linepipes:adapter", "west=true,east=true")
+                          and block_has(rc, first8, "linepipes:iron_liquid_line_pipe_8x", "east_arm=out")
+                          and block_has(rc, last8, "linepipes:iron_liquid_line_pipe_16x", "west_arm=in"))
+    info_8x16 = info(rc, first8)
+    tank_empty(rc, s8)
+    tank_empty(rc, d8)
+    tank_fill(rc, s8, "minecraft:water", 12000)
+    rc.cmd(f"linepipes mode {pos(first8)} west pull")
+    moved_8x16 = forced(rc, first8)
+    dst_8x16 = tank_count(rc, d8, "minecraft:water")
+    adapter_8x16_ok = (adapter8_connected and "Red de liquidos de 2 tubos" in info_8x16
+                       and "tier iron" in info_8x16 and "grosor 8x" in info_8x16
+                       and "4000 mB/ciclo por canal" in info_8x16
+                       and "canales 6" in info_8x16
+                       and "buffer 16000 mB/canal" in info_8x16
+                       and moved_8x16 in (4000, 8000) and dst_8x16 == moved_8x16)
+    # 9) Hierro 16x sin Adaptador: 8000 mB/ciclo por canal, 9 canales, buffer 32000.
+    reset(rc)
+    blocks16 = ("linepipes:iron_liquid_line_pipe_16x",)
+    s16, d16, first16, last16, _, _ = setup_line(rc, 20, Y, 30, blocks16)
+    rc.cmd(f"linepipes mode {pos(first16)} west off")
+    info_16x = info(rc, first16)
+    jade_16x = jade(rc, first16)
+    tank_empty(rc, s16)
+    tank_empty(rc, d16)
+    tank_fill(rc, s16, "minecraft:water", 12000)
+    rc.cmd(f"linepipes mode {pos(first16)} west pull")
+    moved_16x = forced(rc, first16)
+    dst_16x = tank_count(rc, d16, "minecraft:water")
+    thick16_ok = ("grosor 16x" in info_16x and "8000 mB/ciclo por canal" in info_16x
+                  and "canales 9" in info_16x and "buffer 32000 mB/canal" in info_16x
+                  and "Canales: 9 (usados 0)" in jade_16x
+                  and "Canales en uso: 0/9" in jade_16x
+                  and "Canal 9:" in jade_16x and "Canal 10:" not in jade_16x
+                  and 8000 <= moved_16x <= 12000 and moved_16x % 4000 == 0
+                  and dst_16x == moved_16x)
+    # 10) Adaptador 2x - 1x con agua y lava: efectivo 1 canal, solo pasa un fluido por ciclo.
+    reset(rc)
+    blocks_eff = ("linepipes:iron_liquid_line_pipe_2x", "linepipes:adapter",
+                  "linepipes:iron_liquid_line_pipe")
+    se, de, firste, laste, _, _ = setup_line(rc, 20, Y, 34, blocks_eff)
+    rc.cmd(f"linepipes mode {pos(firste)} west off")
+    info_eff = info(rc, firste)
+    tank_empty(rc, se)
+    tank_empty(rc, de)
+    tank_fill(rc, se, "minecraft:water", 2000)
+    tank_fill(rc, se, "minecraft:lava", 2000)
+    rc.cmd(f"linepipes mode {pos(firste)} west pull")
+    moved_eff = forced(rc, firste)
+    eff_w = tank_count(rc, de, "minecraft:water")
+    eff_l = tank_count(rc, de, "minecraft:lava")
+    eff_ok = ("grosor 1x" in info_eff and "canales 1" in info_eff
+              and "500 mB/ciclo por canal" in info_eff
+              and ((eff_w > 0 and eff_l == 0) or (eff_l > 0 and eff_w == 0))
+              and moved_eff == eff_w + eff_l and 0 < moved_eff <= 500)
     ok = (not table_problems and metal_split and thickness_split and adapter_ok
-          and thick_ok and port_ok and adapter_metal_split)
-    check("H6-F1-C2 red y grosores: tabla de capacidad de liquido (Cobre 250/500/1000/2000, Hierro 500/1000/2000/4000, Oro 1000/2000/4000/8000 y Netherita 2000/4000/8000/16000 mB/ciclo por canal, x4 buffer), metales distintos aislados, grosores distintos sin Adaptador no conectan, Adaptador 1x-2x con caudal al minimo 500/ciclo, 2x rinde 1000/ciclo y puerto de Cobre limita a 250/ciclo",
+          and thick_ok and channels4_ok and port_ok and adapter_metal_split
+          and adapter_8x16_ok and thick16_ok and eff_ok)
+    check("H6-F1-C2 red y grosores: tabla de capacidad de liquido de 20 combinaciones (Cobre 250..4000, Hierro 500..8000, Oro 1000..16000 y Netherita 2000..32000 mB/ciclo por canal en 1x/2x/4x/8x/16x, x4 buffer) con canales 1/2/4/6/9; metales distintos aislados; grosores distintos sin Adaptador no conectan (1x/2x y 8x/16x); Adaptador 1x-2x con caudal 500/ciclo y 1 canal; 2x rinde 1000/ciclo y 2 canales; 4x con 4 canales; 16x con 8000/ciclo, 9 canales y buffer 32000; Adaptador 8x-16x con 4000/ciclo y 6 canales; puerto de Cobre limita a 250/ciclo; Adaptador 2x-1x con agua y lava limita a 1 canal efectivo",
           ok,
-          f"table={table_problems[:2]} metal={metal_split} thick={thickness_split} adapter={adapter_ok}(m={moved_adapter},d={dst_adapter},{info_adapter.splitlines()[:1]}) 2x={thick_ok}({moved_2x}/{dst_2x}) port={port_ok}({moved_port}/{dst_port}) adapterMetal={adapter_metal_split}")
+          f"table={table_problems[:2]} metal={metal_split} thick={thickness_split} adapter={adapter_ok}(m={moved_adapter},d={dst_adapter},{info_adapter.splitlines()[:1]}) 2x={thick_ok}({moved_2x}/{dst_2x}) 4x={channels4_ok} port={port_ok}({moved_port}/{dst_port}) adapterMetal={adapter_metal_split} 8x16={adapter_8x16_ok}({moved_8x16}/{dst_8x16},{info_8x16.splitlines()[:1]}) 16x={thick16_ok}({moved_16x}/{dst_16x}) eff={eff_ok}({moved_eff},{eff_w}/{eff_l},{info_eff.splitlines()[:1]})")
 
 
 # --- 6. Persistencia NBT -----------------------------------------------------
@@ -814,7 +1047,7 @@ def test_nbt_persistence(rc, check):
     pipe = (1604, Y, 1604)
     d = (1605, Y, 1604)
     rc.cmd(f"setblock {pos(s)} linepipes:test_tank")
-    rc.cmd(f"setblock {pos(pipe)} linepipes:iron_liquid_line_pipe")
+    rc.cmd(f"setblock {pos(pipe)} linepipes:iron_liquid_line_pipe_2x")
     rc.cmd(f"setblock {pos(d)} linepipes:test_tank")
     rc.cmd(f"linepipes port {pos(pipe)} west install iron")
     rc.cmd(f"linepipes port {pos(pipe)} east install iron")
@@ -825,18 +1058,19 @@ def test_nbt_persistence(rc, check):
         tank_empty(rc, p)
     tank_fill(rc, s, "minecraft:water", 2000)
     tank_fill(rc, s, "minecraft:lava", 2000)
-    # Destino casi lleno: 100 mB libres por tanque; el lote de 500/canal deja 400 mB retenidos en cada canal.
-    tank_fill(rc, d, "minecraft:water", 15900)
-    tank_fill(rc, d, "minecraft:lava", 15900)
+    # Destino casi lleno: 600 mB libres por tanque; el lote de 1000/canal de Hierro 2x
+    # deja 400 mB retenidos en cada uno de sus 2 canales.
+    tank_fill(rc, d, "minecraft:water", 15400)
+    tank_fill(rc, d, "minecraft:lava", 15400)
     rc.cmd(f"linepipes mode {pos(pipe)} west pull")
     moved = forced(rc, pipe)
     before = channels(rc, pipe)
     src_before = (tank_count(rc, s, "minecraft:water"), tank_count(rc, s, "minecraft:lava"))
     dst_before = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
-    before_ok = (moved == 200 and sorted((f, a) for _, f, a in before)
+    before_ok = (moved == 1200 and sorted((f, a) for _, f, a in before)
                  == [("minecraft:lava", 400), ("minecraft:water", 400)]
                  and len(before) == 2
-                 and src_before == (1500, 1500) and dst_before == (16000, 16000))
+                 and src_before == (1000, 1000) and dst_before == (16000, 16000))
     rc.cmd("save-all flush")
     time.sleep(0.2)
     rc.cmd("forceload remove 1600 1600")
@@ -856,13 +1090,94 @@ def test_nbt_persistence(rc, check):
     final_dest = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
     final_channels = channels(rc, pipe)
     deliver_ok = (flushed == 800 and final_dest == (400, 400) and final_channels == []
+                  and "Grosor: 2x" in jade_after
+                  and "Canales: 2 (usados 2)" in jade_after
+                  and "Canales en uso: 2/2" in jade_after
                   and "Canal 1: minecraft:water" in jade_after
                   and "Canal 2: minecraft:lava" in jade_after
-                  and "400/2000 mB" in jade_after)
+                  and "Canal 3:" not in jade_after
+                  and "400/4000 mB" in jade_after)
+    # --- NBT antiguo de 4 canales en 1x y 2x: dormidos preservados ------------
+    legacy_problems = []
+    for p in (s, pipe, d):
+        rc.cmd(f"setblock {pos(p)} minecraft:air")
+    rc.cmd(f"setblock {pos(s)} linepipes:test_tank")
+    rc.cmd(f"setblock {pos(pipe)} linepipes:iron_liquid_line_pipe")
+    rc.cmd(f"setblock {pos(d)} linepipes:test_tank")
+    rc.cmd(f"linepipes port {pos(pipe)} west install iron")
+    rc.cmd(f"linepipes port {pos(pipe)} east install iron")
+    rc.cmd(f"linepipes arrow {pos(pipe)} west in")
+    rc.cmd(f"linepipes arrow {pos(pipe)} east out")
+    rc.cmd(f"linepipes mode {pos(pipe)} west off")
+    tank_empty(rc, s)
+    tank_empty(rc, d)
+    merge_cmd = (f'data merge block {pos(pipe)} {{Channels:['
+                 '{Channel:0,Fluid:"minecraft:water",Amount:300},'
+                 '{Channel:1,Fluid:"minecraft:lava",Amount:300},'
+                 '{Channel:2,Fluid:"minecraft:water",Amount:200},'
+                 '{Channel:3,Fluid:"minecraft:lava",Amount:200}]}')
+    rc.cmd(merge_cmd)
+    legacy_raw = sorted(channels(rc, pipe))
+    expected_legacy = [(0, "minecraft:water", 300), (1, "minecraft:lava", 300),
+                       (2, "minecraft:water", 200), (3, "minecraft:lava", 200)]
+    legacy_jade = jade(rc, pipe)
+    legacy_info = info(rc, pipe)
+    if legacy_raw != expected_legacy:
+        legacy_problems.append(f"1x no conserva los 4 canales al cargar: {legacy_raw}")
+    if not ("Canales: 1 (usados 1)" in legacy_jade
+            and "Canales en uso: 1/1" in legacy_jade
+            and "Canal 1: minecraft:water (Water) 300/2000 mB" in legacy_jade
+            and "Canal 2:" not in legacy_jade):
+        legacy_problems.append(f"Jade 1x expone canales dormidos: {legacy_jade!r}")
+    if "Canal 2:" in legacy_info or "Canales en uso: 1/1" not in legacy_info:
+        legacy_problems.append(f"info 1x expone canales dormidos: {legacy_info!r}")
+    moved_legacy = forced(rc, pipe)
+    legacy_dest = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
+    legacy_after_transfer = sorted(channels(rc, pipe))
+    if not (moved_legacy == 300 and legacy_dest == (300, 0)
+            and legacy_after_transfer == [(1, "minecraft:lava", 300),
+                                          (2, "minecraft:water", 200),
+                                          (3, "minecraft:lava", 200)]):
+        legacy_problems.append(f"1x transfirio dormidos o mezclo: moved={moved_legacy} "
+                               f"dest={legacy_dest} rest={legacy_after_transfer}")
+    p2 = (1606, Y, 1606)
+    rc.cmd(f"setblock {pos(p2)} linepipes:iron_liquid_line_pipe_2x")
+    rc.cmd(f'data merge block {pos(p2)} {{Channels:['
+           '{Channel:0,Fluid:"minecraft:water",Amount:300},'
+           '{Channel:1,Fluid:"minecraft:lava",Amount:300},'
+           '{Channel:2,Fluid:"minecraft:water",Amount:200},'
+           '{Channel:3,Fluid:"minecraft:lava",Amount:200}]}')
+    p2_raw = sorted(channels(rc, p2))
+    p2_jade = jade(rc, p2)
+    if p2_raw != expected_legacy:
+        legacy_problems.append(f"2x no conserva los 4 canales al cargar: {p2_raw}")
+    if not ("Canales: 2 (usados 2)" in p2_jade
+            and "Canales en uso: 2/2" in p2_jade
+            and "Canal 1: minecraft:water (Water) 300/4000 mB" in p2_jade
+            and "Canal 2: minecraft:lava (Lava) 300/4000 mB" in p2_jade
+            and "Canal 3:" not in p2_jade):
+        legacy_problems.append(f"Jade 2x expone canales dormidos: {p2_jade!r}")
+    # Persistencia: los canales dormidos sobreviven a guardar/descargar/recargar.
+    rc.cmd("save-all flush")
+    time.sleep(0.2)
     rc.cmd("forceload remove 1600 1600")
-    check("H6-F1 persistencia NBT: la tuberia retiene 400 mB de agua y 400 mB de lava en canales separados; tras guardar, descargar y recargar el chunk el NBT Channels y los tanques conservan fluidos y mB exactos sin mezclar; al vaciar el destino los 400+400 mB persistidos se entregan en tanques separados",
-          before_ok and after_ok and deliver_ok,
-          f"before={before_ok}({moved},{before},{src_before},{dst_before}) after={after_ok}({after},{src_after},{dst_after}) deliver={deliver_ok}({flushed},{final_dest},{final_channels}) jade={jade_after!r}")
+    time.sleep(1.2)
+    rc.cmd("forceload add 1600 1600")
+    time.sleep(1.0)
+    legacy_reload = sorted(channels(rc, pipe))
+    p2_reload = sorted(channels(rc, p2))
+    legacy_jade_reload = jade(rc, pipe)
+    if legacy_reload != [(1, "minecraft:lava", 300), (2, "minecraft:water", 200),
+                         (3, "minecraft:lava", 200)]:
+        legacy_problems.append(f"1x perdio dormidos tras recargar: {legacy_reload}")
+    if p2_reload != expected_legacy:
+        legacy_problems.append(f"2x perdio dormidos tras recargar: {p2_reload}")
+    if "Canales: 1 (usados 0)" not in legacy_jade_reload:
+        legacy_problems.append(f"Jade 1x tras recargar inesperado: {legacy_jade_reload!r}")
+    rc.cmd("forceload remove 1600 1600")
+    check("H6-F1 persistencia NBT: la tuberia 2x retiene 400 mB de agua y 400 mB de lava en sus 2 canales; tras guardar, descargar y recargar el chunk el NBT Channels y los tanques conservan fluidos y mB exactos sin mezclar; al vaciar el destino los 400+400 mB persistidos se entregan en tanques separados; NBT antiguo de 4 canales en 1x/2x conserva los canales sobrantes como dormidos sin borrarlos ni mezclarlos, Jade/info solo muestran los canales del grosor (1 o 2) y la red solo transfiere el canal activo",
+          before_ok and after_ok and deliver_ok and not legacy_problems,
+          f"before={before_ok}({moved},{before},{src_before},{dst_before}) after={after_ok}({after},{src_after},{dst_after}) deliver={deliver_ok}({flushed},{final_dest},{final_channels}) legacy={legacy_problems[:4]} jade={jade_after!r}")
 
 
 # --- 7. Jade / diagnostico ---------------------------------------------------
@@ -873,7 +1188,7 @@ def test_jade_and_commands(rc, check):
     pipe = (41, Y, 30)
     d = (42, Y, 30)
     rc.cmd(f"setblock {pos(s)} linepipes:test_tank")
-    rc.cmd(f"setblock {pos(pipe)} linepipes:iron_liquid_line_pipe")
+    rc.cmd(f"setblock {pos(pipe)} linepipes:iron_liquid_line_pipe_2x")
     rc.cmd(f"setblock {pos(d)} linepipes:test_tank")
     empty_jade = jade(rc, pipe)
     install = rc.cmd(f"linepipes port {pos(pipe)} west install iron")
@@ -889,7 +1204,7 @@ def test_jade_and_commands(rc, check):
     tank_fill(rc, s, "minecraft:lava", 2000)
     tank_fill(rc, d, "minecraft:water", 15800)
     tank_fill(rc, d, "minecraft:lava", 15800)
-    # 200 mB libres por tanque: el lote de 500 deja 300 mB en cada canal.
+    # 200 mB libres por tanque: el lote de 1000/canal de Hierro 2x deja 800 mB en cada canal.
     rc.cmd(f"linepipes mode {pos(pipe)} west pull")
     moved = forced(rc, pipe)
     loaded_jade = jade(rc, pipe)
@@ -897,31 +1212,72 @@ def test_jade_and_commands(rc, check):
     jade_loaded = "Jade cargado: si" in loaded_jade
     loaded_ok = (
         "Jade cargado:" in loaded_jade and "Liquido: tuberia multi-canal" in loaded_jade
-        and "Metal: iron" in loaded_jade and "Grosor: 1x" in loaded_jade
-        and "Canales: 4 (usados 2)" in loaded_jade
-        and "Capacidad por canal: 2000 mB" in loaded_jade
-        and "Flujo por canal: 500 mB/ciclo, 1000 mB/s" in loaded_jade
-        and "Canal 1: minecraft:water (Water) 300/2000 mB" in loaded_jade
-        and "Canal 2: minecraft:lava (Lava) 300/2000 mB" in loaded_jade
-        and "Canal 3: vacio (0/2000 mB)" in loaded_jade
-        and "Canal 4: vacio (0/2000 mB)" in loaded_jade
+        and "Metal: iron" in loaded_jade and "Grosor: 2x" in loaded_jade
+        and "Canales: 2 (usados 2)" in loaded_jade
+        and "Canales en uso: 2/2" in loaded_jade
+        and "Capacidad por canal: 4000 mB" in loaded_jade
+        and "Flujo por canal: 1000 mB/ciclo, 2000 mB/s" in loaded_jade
+        and "Canal 1: minecraft:water (Water) 800/4000 mB" in loaded_jade
+        and "Canal 2: minecraft:lava (Lava) 800/4000 mB" in loaded_jade
+        and "Canal 3:" not in loaded_jade
         and "Puertos: 2" in loaded_jade)
-    empty_ok = ("Canales: 4 (usados 0)" in empty_jade
-                and "Canal 1: vacio (0/2000 mB)" in empty_jade)
+    empty_ok = ("Grosor: 2x" in empty_jade
+                and "Canales: 2 (usados 0)" in empty_jade
+                and "Canales en uso: 0/2" in empty_jade
+                and "Canal 1: vacio (0/4000 mB)" in empty_jade
+                and "Canal 2: vacio (0/4000 mB)" in empty_jade
+                and "Canal 3:" not in empty_jade)
     info_ok = ("Red de liquidos de 1 tubos" in info_text
+               and "grosor 2x" in info_text and "canales 2" in info_text
+               and "4000 mB/canal" in info_text
                and "Puertos de liquido: 2" in info_text
                and "prio 3 orden 2" in info_text
-               and "Canal 1: minecraft:water 300/2000 mB" in info_text
-               and "Canal 2: minecraft:lava 300/2000 mB" in info_text)
+               and "Canales en uso: 2/2" in info_text
+               and "Canal 1: minecraft:water 800/4000 mB" in info_text
+               and "Canal 2: minecraft:lava 800/4000 mB" in info_text
+               and "Canal 3:" not in info_text)
+    # Jade/comandos con el maximo exacto de canales de cada grosor (1, 2, 4, 6, 9).
+    thickness_problems = []
+    base_flow = 500
+    base_buffer = 2000
+    for t_index, (tag, suffix, mult, expected_channels) in enumerate(THICKNESSES):
+        p = (36 + t_index * 2, Y, 34)
+        rc.cmd(f"setblock {pos(p)} linepipes:iron_liquid_line_pipe{suffix}")
+        body = jade(rc, p)
+        body_info = info(rc, p)
+        flow = base_flow * mult
+        buffer = base_buffer * mult
+        ch = expected_channels
+        channel_lines = [line for line in body.splitlines()
+                         if line.strip().startswith("Canal ")]
+        expected_bits = (
+            f"Grosor: {tag}",
+            f"Canales: {ch} (usados 0)",
+            f"Canales en uso: 0/{ch}",
+            f"Capacidad por canal: {buffer} mB",
+            f"Flujo por canal: {flow} mB/ciclo, {flow * 2} mB/s",
+            f"Canal {ch}: vacio (0/{buffer} mB)",
+        )
+        missing = [bit for bit in expected_bits if bit not in body]
+        if missing or len(channel_lines) != ch or f"Canal {ch + 1}:" in body:
+            thickness_problems.append(f"jade {tag}: missing={missing} lines={len(channel_lines)}")
+        info_bits = (
+            f"grosor {tag}", f"canales {ch}", f"{buffer} mB/canal",
+            f"Canales en uso: 0/{ch}",
+            f"Canal {ch}: vacio (0/{buffer} mB)",
+        )
+        info_missing = [bit for bit in info_bits if bit not in body_info]
+        if info_missing or f"Canal {ch + 1}:" in body_info:
+            thickness_problems.append(f"info {tag}: missing={info_missing}")
     # Arrows/mode/remove sobre liquidos y diagnostico de Jade en log.
     arrow_out = rc.cmd(f"linepipes arrow {pos(pipe)} west out")
-    arm_out = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe", "west_arm=out")
+    arm_out = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe_2x", "west_arm=out")
     arrow_in = rc.cmd(f"linepipes arrow {pos(pipe)} west in")
-    arm_in = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe", "west_arm=in")
+    arm_in = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe_2x", "west_arm=in")
     mode_off = rc.cmd(f"linepipes mode {pos(pipe)} west off")
     mode_pull = rc.cmd(f"linepipes mode {pos(pipe)} west pull")
     remove = rc.cmd(f"linepipes port {pos(pipe)} west remove")
-    arm_none = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe", "west_arm=none")
+    arm_none = block_has(rc, pipe, "linepipes:iron_liquid_line_pipe_2x", "west_arm=none")
     wrench_ok = ("Flecha west: out" in arrow_out and arm_out
                  and "Flecha west: in" in arrow_in and arm_in
                  and "modo off" in mode_off and "modo pull" in mode_pull
@@ -943,10 +1299,10 @@ def test_jade_and_commands(rc, check):
             log_problems.append("log sin carga de JadePlugin con Jade real")
         if "LinePipes 1.2.0 listo" not in log_text:
             log_problems.append("log sin carga de LinePipes 1.2.0")
-    check("H6-F1 Jade y diagnostico: /linepipes jade muestra metal, grosor, 4 canales con capacidad y flujo, fluido con nombre y mB por canal (agua 300/2000 y lava 300/2000, canales 3-4 vacios), canales usados y puertos; /linepipes info resume red, filtros y canales; flechas/modo/quitar puerto funcionan; log registra JadePlugin y LinePipes 1.2.0 sin errores de clases Jade",
+    check("H6-F1 Jade y comandos: /linepipes jade y /linepipes info muestran exactamente los canales del grosor (1, 2, 4, 6 o 9), capacidad y flujo por canal, fluido y mB (agua 800/4000 y lava 800/4000 en 2x), «Canales en uso: X/max» y puertos; 1x/2x/4x/8x/16x listan solo sus canales; /linepipes info resume red y filtros; flechas/modo/quitar puerto funcionan; log registra JadePlugin y LinePipes 1.2.0 sin errores de clases Jade",
           installed_ok(install) and loaded_ok and empty_ok and info_ok and wrench_ok
-          and not log_problems and moved == 400,
-          f"loaded={loaded_ok} empty={empty_ok} info={info_ok} wrench={wrench_ok} moved={moved} log={log_problems} jade={loaded_jade}/{loaded_jade and loaded_jade or loaded_jade}\n  jade_body={loaded_jade!r}\n  jade_empty={empty_jade!r}\n  info_body={info_text!r}")
+          and not thickness_problems and not log_problems and moved == 400,
+          f"loaded={loaded_ok} empty={empty_ok} info={info_ok} wrench={wrench_ok} moved={moved} thickness={thickness_problems[:3]} log={log_problems} jade={loaded_jade!r} info_body={info_text!r}")
 
 
 def installed_ok(reply):
@@ -1046,6 +1402,7 @@ def main():
     rc.cmd("forceload add 0 0 112 48")
     try:
         test_multichannel_water_lava(rc, check)
+        test_single_channel_1x(rc, check)
         test_fluid_filters(rc, check)
         test_no_port_no_tank_connection(rc, check)
         test_network_same_metal_adapter_capacity(rc, check)

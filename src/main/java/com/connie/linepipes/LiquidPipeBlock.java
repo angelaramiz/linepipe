@@ -35,8 +35,9 @@ import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /**
  * Tuberia de liquidos multi-canal (H6-F1): marco metalico + ventana de vidrio
- * azulada, con los mismos cuatro metales y cuatro grosores (1x/2x/4x/8x) que
- * las tuberias de items. Cada bloque tiene 4 canales independientes; nunca
+ * azulada, con los mismos cuatro metales que las tuberias de items y cinco
+ * grosores (1x/2x/4x/8x/16x; el 16x es exclusivo de liquidos y Tier 5). Cada
+ * bloque tiene 1, 2, 4, 6 o 9 canales independientes segun su grosor; nunca
  * mezcla fluidos distintos.
  *
  * <p>Reglas de red: solo conecta con tuberias de liquidos del mismo metal y

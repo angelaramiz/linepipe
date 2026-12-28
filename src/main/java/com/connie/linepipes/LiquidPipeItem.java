@@ -24,7 +24,7 @@ public class LiquidPipeItem extends BlockItem {
         if (getBlock() instanceof LiquidPipeBlock pipe) {
             tooltip.add(Component.translatable("linepipes.tooltip.liquid_stats",
                     pipe.tier().label(), Component.translatable(pipe.thickness().translationKey()),
-                    PipeTier.LIQUID_CHANNELS, pipe.tier().fluidPerCycleAtThickness(
+                    pipe.thickness().liquidChannels(), pipe.tier().fluidPerCycleAtThickness(
                         pipe.thickness().multiplier()),
                     pipe.tier().fluidBufferAtThickness(pipe.thickness().multiplier()))
                 .withStyle(ChatFormatting.DARK_AQUA));

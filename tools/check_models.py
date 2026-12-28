@@ -1017,11 +1017,13 @@ LIQUID_METALS = (
     {"id": "netherite", "block": "netherite_liquid_line_pipe", "pipe": "netherite_line_pipe",
      "ingot": "minecraft:netherite_ingot", "en": "Netherite", "es": "netherita", "src": "netherite_"},
 )
-LIQUID_THICKNESSES = (("1x", ""), ("2x", "_2x"), ("4x", "_4x"), ("8x", "_8x"))
+LIQUID_THICKNESSES = (("1x", ""), ("2x", "_2x"), ("4x", "_4x"), ("8x", "_8x"), ("16x", "_16x"))
+LIQUID_TIER = {"1x": 1, "2x": 2, "4x": 3, "8x": 4, "16x": 5}
+LIQUID_CHANNELS = {"1x": 1, "2x": 2, "4x": 4, "8x": 6, "16x": 9}
 
 
 def check_liquids(check):
-    """Valida recursos y contrato Java de las 16 tuberias de liquidos H6-F1."""
+    """Valida recursos y contrato Java de las 20 tuberias de liquidos H6-F1."""
     langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
     tag = load_json(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
@@ -1030,7 +1032,7 @@ def check_liquids(check):
         "linepipes.tooltip.pipe_wrench_liquid",
         "linepipes.jade.liquid_pipe", "linepipes.jade.liquid_capacity",
         "linepipes.jade.liquid_channel", "linepipes.jade.liquid_channel_empty",
-        "linepipes.jade.liquid_status",
+        "linepipes.jade.liquid_empty_summary", "linepipes.jade.liquid_status",
         "linepipes.message.port_needs_fluid_tank", "linepipes.message.port_no_fluid_tank",
         "linepipes.message.fluid_port_installed", "linepipes.message.fluid_filter_added",
         "linepipes.message.fluid_filter_exists", "block.linepipes.test_tank",
@@ -1041,6 +1043,10 @@ def check_liquids(check):
         if all(key in langs[name] for name in langs):
             check(langs["es_es"][key] != langs["en_us"][key] and langs["es_mx"][key] != langs["en_us"][key],
                   f"liquidos: {key} sin traducir en es_es/es_mx")
+    for lang in langs:
+        for thick_tag, _ in LIQUID_THICKNESSES:
+            check(f"linepipes.thickness.{thick_tag}" in langs[lang],
+                  f"liquidos: falta linepipes.thickness.{thick_tag} en {lang}")
     model_count = 0
     block_ids = []
     for metal in LIQUID_METALS:
@@ -1075,6 +1081,15 @@ def check_liquids(check):
                 check(any("#glass" in {d.get("texture") for d in e.get("faces", {}).values()}
                           for e in elements),
                       f"liquidos: {core_name} sin ventana de vidrio")
+                if tag_name == "16x":
+                    coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+                    check(all(0.0 <= c <= 16.0 for c in coords),
+                          f"liquidos: {core_name} se sale del bloque 0..16")
+                    spans = [max(e[key][axis] for e in elements for key in ("from", "to"))
+                             - min(e[key][axis] for e in elements for key in ("from", "to"))
+                             for axis in range(3)]
+                    check(all(14.0 <= span <= 15.0 for span in spans),
+                          f"liquidos: {core_name} debe medir 14-15 px (mide {spans})")
                 model_count += 1
             for arm in SIDES:
                 for arm_suffix in ("", "_in"):
@@ -1102,6 +1117,16 @@ def check_liquids(check):
                                     if f.get("texture") == "#cap")
                     check(side_faces == 4 and cap_faces == 1,
                           f"liquidos: {arm_name} debe tener 4 caras #side y 1 #cap")
+                    if tag_name == "16x":
+                        coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+                        check(all(0.0 <= c <= 16.0 for c in coords),
+                              f"liquidos: {arm_name} se sale del bloque 0..16")
+                        spans = [max(e[key][axis] for e in elements for key in ("from", "to"))
+                                 - min(e[key][axis] for e in elements for key in ("from", "to"))
+                                 for axis in range(3)]
+                        check(max(spans) >= 14.0 and max(spans) <= 15.0
+                              and min(spans) >= 2.0,
+                              f"liquidos: {arm_name} debe medir 14-15 px de ancho (mide {spans})")
                     model_count += 1
             block_id = f"{metal['block']}{suffix}"
             block_ids.append(block_id)
@@ -1144,15 +1169,22 @@ def check_liquids(check):
             check(os.path.exists(recipe_path), f"liquidos: falta receta {block_id}")
             if os.path.exists(recipe_path):
                 recipe = load_json(recipe_path)
-                check(recipe.get("result", {}).get("item") == f"{MOD}:{block_id}",
+                result = recipe.get("result", {})
+                check(result.get("item") == f"{MOD}:{block_id}",
                       f"liquidos: receta {block_id} con resultado inesperado")
+                expected_count = 2 if tag_name == "2x" else 1
+                check(result.get("count") == expected_count,
+                      f"liquidos: receta {block_id} debe rendir {expected_count}")
                 key = recipe.get("key", {})
                 ingredients = [v.get("item") for v in key.values()]
                 if tag_name == "1x":
                     check(key.get("P", {}).get("item") == f"{MOD}:{metal['pipe']}",
                           f"liquidos: receta {block_id} debe partir de {metal['pipe']}")
-                    check("minecraft:glass" in ingredients and "minecraft:slime_ball" in ingredients,
+                    check("minecraft:glass" in ingredients and "minecraft:slime_ball" in ingredients
+                          and "minecraft:bucket" not in ingredients,
                           f"liquidos: receta {block_id} sin cristal o bola de slime")
+                    check(recipe.get("pattern") == [" G ", "GPG", " B "],
+                          f"liquidos: receta {block_id} con patron inesperado")
                 else:
                     previous_tag, previous_suffix = LIQUID_THICKNESSES[
                         [t for t, _ in LIQUID_THICKNESSES].index(tag_name) - 1]
@@ -1161,6 +1193,8 @@ def check_liquids(check):
                           f"liquidos: receta {block_id} debe encadenar desde {previous}")
                     check(key.get("M", {}).get("item") == metal["ingot"],
                           f"liquidos: receta {block_id} sin lingote {metal['ingot']}")
+                    check(recipe.get("pattern") == ["MMM", "MPM", "MMM"],
+                          f"liquidos: receta {block_id} con patron inesperado")
             loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", block_id + ".json")
             check(os.path.exists(loot_path), f"liquidos: falta loot table {block_id}")
             if os.path.exists(loot_path):
@@ -1169,15 +1203,33 @@ def check_liquids(check):
                 check(f"{MOD}:{block_id}" in entries, f"liquidos: loot {block_id} no suelta su bloque")
             check(f"{MOD}:{block_id}" in tag.get("values", []),
                   f"liquidos: {block_id} fuera de mineable/pickaxe")
+            tier_number = LIQUID_TIER[tag_name]
             for lang, data in langs.items():
                 key_name = f"block.linepipes.{block_id}"
                 check(key_name in data and str(data[key_name]).strip(),
                       f"liquidos: falta {key_name} en {lang}")
+                if key_name in data:
+                    if lang == "en_us":
+                        expected_name = (f"{metal['en']} Liquid Pipe — "
+                                         f"Tier {tier_number} ({tag_name})")
+                    else:
+                        expected_name = (f"Tubería de líquidos de {metal['es']} — "
+                                         f"Tier {tier_number} ({tag_name})")
+                    check(data[key_name] == expected_name,
+                          f"liquidos: nombre {key_name} en {lang} es {data[key_name]!r}, "
+                          f"esperado {expected_name!r}")
                 if key_name in data and lang != "en_us":
                     check(data[key_name] != langs["en_us"].get(key_name),
                           f"liquidos: {key_name} sin traducir en {lang}")
-    check(len(block_ids) == 16, f"liquidos: se esperaban 16 bloques y hay {len(block_ids)}")
-    check(model_count == 208, f"liquidos: se esperaban 208 modelos y hay {model_count}")
+    check(len(block_ids) == 20, f"liquidos: se esperaban 20 bloques y hay {len(block_ids)}")
+    check(model_count == 260, f"liquidos: se esperaban 260 modelos y hay {model_count}")
+    for tier in TIERS:
+        for rel in (f"recipes/{tier['pipe']}_16x.json",
+                    f"blockstates/{tier['pipe']}_16x.json"):
+            check(not os.path.exists(os.path.join(RES, "data", MOD, rel))
+                  if rel.startswith("recipes/")
+                  else not os.path.exists(os.path.join(ASSETS, rel)),
+                  f"liquidos: las tuberias de items {tier['pipe']} no deben tener 16x")
 
     # Tanque de prueba: bloque, entidad, modelos, texturas, receta, loot, tag e idioma.
     check_png(check, "textures/block/test_tank_frame.png", "tanque: marco")
@@ -1236,14 +1288,24 @@ def check_liquids(check):
                        "pipeEntity.hasPort(direction)", "LiquidPipeBlockEntity",
                        "EnumProperty<ArmState>", "ArmState.NONE", "hasFluidHandlerAt"):
             check(needle in files["LiquidPipeBlock.java"], f"liquidos: LiquidPipeBlock sin {needle}")
-        for needle in ("PipeTier.LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
+        for needle in ("PipeTier.MAX_LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
                        '"Channels"', 'tag.put("FluidPortFilters"', "insertFluid",
-                       "extractFluid", "roomForFluid", "channelCapacity", "FluidFilter"):
+                       "extractFluid", "roomForFluid", "channelCapacity", "channelCount",
+                       "dormantChannelCount", "FluidFilter"):
             check(needle in files["LiquidPipeBlockEntity.java"],
                   f"liquidos: LiquidPipeBlockEntity sin {needle}")
+        for needle in ("normalizeItemThickness", "MAX_LIQUID_CHANNELS = 9",
+                       "liquidChannelsForThickness", "normalizeThickness"):
+            check(needle in files["PipeTier.java"], f"liquidos: PipeTier sin {needle}")
+        thickness_path = os.path.join(JAVA_DIR, "PipeThickness.java")
+        thickness_src = open(thickness_path, encoding="utf-8").read() if os.path.isfile(thickness_path) else ""
+        for needle in ('TITANIC("16x", 16, 64, 1.00F, 15.00F, 9)', "ITEM_VALUES", "LIQUID_VALUES",
+                       "liquidChannels()", "tierNumber()"):
+            check(needle in thickness_src, f"liquidos: PipeThickness sin {needle}")
         for needle in ("IFluidHandler", "FluidBudget", "pumpSources", "flushPipe",
                        "directedEdges", "instanceof AdapterBlock", "instanceof LiquidPipeBlock",
-                       "FluidAction.SIMULATE", "FluidAction.EXECUTE", "fluidPerCycleAtThickness"):
+                       "FluidAction.SIMULATE", "FluidAction.EXECUTE", "fluidPerCycleAtThickness",
+                       "effectiveChannels", "admits", "liquidChannels()"):
             check(needle in files["LiquidNetwork.java"], f"liquidos: LiquidNetwork sin {needle}")
         for needle in ("FluidUtil.getFluidContained", "FluidStack", "activeSlots", "whitelist",
                        "addFluid", "allows", 'tag.put("Fluids"'):
@@ -1258,11 +1320,15 @@ def check_liquids(check):
             check(needle in files["LiquidPipeItem.java"], f"liquidos: LiquidPipeItem sin {needle}")
         for needle in ('"liquid_line_pipe"', '"liquid_line_pipe_2x"', '"iron_liquid_line_pipe"',
                        '"gold_liquid_line_pipe_4x"', '"netherite_liquid_line_pipe_8x"',
+                       '"liquid_line_pipe_16x"', '"iron_liquid_line_pipe_16x"',
+                       '"gold_liquid_line_pipe_16x"', '"netherite_liquid_line_pipe_16x"',
                        '"test_tank"', "new LiquidPipeBlock", "new LiquidPipeItem",
-                       "new TestTankBlock", "LiquidNetwork::onServerTick"):
+                       "new TestTankBlock", "LiquidNetwork::onServerTick",
+                       "PipeThickness.ITEM_VALUES", "PipeThickness.LIQUID_VALUES"):
             check(needle in files["LinePipes.java"], f"liquidos: LinePipes sin {needle}")
         for needle in ("fluidPerCycle()", "fluidPerCycleAtThickness", "fluidPerSecondAtThickness",
-                       "fluidBufferAtThickness", "LIQUID_CHANNELS = 4"):
+                       "fluidBufferAtThickness", "normalizeItemThickness",
+                       "liquidChannelsForThickness", "MAX_LIQUID_CHANNELS = 9"):
             check(needle in files["PipeTier.java"], f"liquidos: PipeTier sin {needle}")
         check("neighbour instanceof LiquidPipeBlock" in files["AdapterBlock.java"],
               "liquidos: AdapterBlock debe conectar tuberias de liquidos")
@@ -1275,7 +1341,8 @@ def check_liquids(check):
             check(needle in files["PipeDisplayData.java"], f"liquidos: PipeDisplayData sin {needle}")
         for needle in ("LiquidPipeBlockEntity", "FluidStack", "linepipes.jade.liquid_pipe",
                        "linepipes.jade.liquid_capacity", "linepipes.jade.liquid_channel",
-                       "linepipes.jade.liquid_channel_empty", "linepipes.jade.liquid_status"):
+                       "linepipes.jade.liquid_channel_empty", "linepipes.jade.liquid_empty_summary",
+                       "linepipes.jade.liquid_status", "channelCount > 4"):
             check(needle in files["PipeJadeProvider.java"], f"liquidos: PipeJadeProvider sin {needle}")
         for needle in ("registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class)",
                        "registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class)",
@@ -1465,7 +1532,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 20 tuberias inalambricas, 16 tuberias de liquidos multi-canal y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
+    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 20 tuberias inalambricas, 20 tuberias de liquidos multi-canal (1x-16x) y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 

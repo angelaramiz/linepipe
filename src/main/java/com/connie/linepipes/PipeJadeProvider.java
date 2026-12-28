@@ -61,22 +61,32 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         }
         if (data.getBoolean(PipeDisplayData.LIQUID)) {
             tooltip.add(Component.translatable("linepipes.jade.liquid_pipe",
-                tier.label(), Component.translatable(thickness.translationKey()), thickness.id())
+                tier.label(), thickness.tierNumber(),
+                Component.translatable(thickness.translationKey()), thickness.id())
                 .withStyle(ChatFormatting.GOLD));
             tooltip.add(Component.translatable("linepipes.jade.liquid_capacity",
                 data.getInt(PipeDisplayData.FLUID_PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.FLUID_PER_SECOND)),
                 data.getInt(PipeDisplayData.CHANNEL_CAPACITY)).withStyle(ChatFormatting.GRAY));
             int capacity = data.getInt(PipeDisplayData.CHANNEL_CAPACITY);
+            int channelCount = data.getInt(PipeDisplayData.CHANNEL_COUNT);
             ListTag channels = data.getList(PipeDisplayData.CHANNELS, Tag.TAG_COMPOUND);
+            // En 8x (6) y 16x (9) solo se listan los canales ocupados y se
+            // resume el resto en una linea compacta para no desbordar el HUD.
+            boolean compact = channelCount > 4;
+            java.util.List<String> emptyIndices = new java.util.ArrayList<>();
             for (int i = 0; i < channels.size(); i++) {
                 CompoundTag entry = channels.getCompound(i);
                 int index = entry.getInt("Index") + 1;
                 String fluidId = entry.getString("Fluid");
                 int amount = entry.getInt("Amount");
                 if (fluidId.isEmpty() || amount <= 0) {
-                    tooltip.add(Component.translatable("linepipes.jade.liquid_channel_empty",
-                        index, capacity).withStyle(ChatFormatting.DARK_AQUA));
+                    if (compact) {
+                        emptyIndices.add(Integer.toString(index));
+                    } else {
+                        tooltip.add(Component.translatable("linepipes.jade.liquid_channel_empty",
+                            index, capacity).withStyle(ChatFormatting.DARK_AQUA));
+                    }
                     continue;
                 }
                 ResourceLocation key = ResourceLocation.tryParse(fluidId);
@@ -86,6 +96,11 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                     : new FluidStack(fluid, 1).getDisplayName();
                 tooltip.add(Component.translatable("linepipes.jade.liquid_channel",
                     index, fluidName, amount, capacity).withStyle(ChatFormatting.AQUA));
+            }
+            if (compact && !emptyIndices.isEmpty()) {
+                tooltip.add(Component.translatable("linepipes.jade.liquid_empty_summary",
+                    String.join(", ", emptyIndices), capacity)
+                    .withStyle(ChatFormatting.DARK_AQUA));
             }
             tooltip.add(Component.translatable("linepipes.jade.liquid_status",
                     data.getInt(PipeDisplayData.USED_CHANNELS),

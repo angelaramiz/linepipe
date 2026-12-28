@@ -125,7 +125,7 @@ public final class LinePipesCommand {
             .then(Commands.argument("tier", StringArgumentType.word())
                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(
                     new String[]{"copper", "iron", "gold", "netherite"}, builder))
-                .then(Commands.argument("thickness", IntegerArgumentType.integer(1, 8))
+                .then(Commands.argument("thickness", IntegerArgumentType.integer(1, 16))
                     .executes(LinePipesCommand::fluidCapacity))));
 
         root.then(Commands.literal("fluidfilter")
@@ -449,7 +449,8 @@ public final class LinePipesCommand {
         context.getSource().sendSuccess(() -> Component.literal(
             "Capacidad de liquido " + tier.id() + " " + thickness + "x: " + perCycle
                 + " mB/ciclo por canal, " + perSecond + " mB/s efectivos por canal, "
-                + PipeTier.LIQUID_CHANNELS + " canales, buffer " + buffer + " mB/canal."), false);
+                + PipeTier.liquidChannelsForThickness(thickness) + " canales, buffer "
+                + buffer + " mB/canal."), false);
         return 1;
     }
 

@@ -236,8 +236,12 @@ public final class PipeDisplayData {
         out.append("Grosor: ").append(data.getString(THICKNESS)).append('\n');
         out.append("Liquido: tuberia multi-canal\n");
         int capacity = data.getInt(CHANNEL_CAPACITY);
-        out.append("Canales: ").append(data.getInt(CHANNEL_COUNT)).append(" (usados ")
-            .append(data.getInt(USED_CHANNELS)).append(")\n");
+        int channelCount = data.getInt(CHANNEL_COUNT);
+        int usedChannels = data.getInt(USED_CHANNELS);
+        out.append("Canales: ").append(channelCount).append(" (usados ")
+            .append(usedChannels).append(")\n");
+        out.append("Canales en uso: ").append(usedChannels).append('/')
+            .append(channelCount).append('\n');
         out.append("Capacidad por canal: ").append(capacity).append(" mB\n");
         out.append("Flujo por canal: ").append(data.getInt(FLUID_PER_CYCLE))
             .append(" mB/ciclo, ").append(formatSpeed(data.getDouble(FLUID_PER_SECOND)))

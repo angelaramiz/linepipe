@@ -1,13 +1,15 @@
 """Genera los recursos de las tuberias de liquidos multi-canal H6-F1 (1.2.0).
 
-Cuatro metales x cuatro grosores (16 bloques e items) con marco metalico,
-sello verde de slime en el borde interior y ventana de vidrio azulada, mas el
-tanque de prueba. Por cada bloque salen 13
-modelos (nucleo + 6 brazos x out/in) clonando la geometria de la tuberia fisica
-del mismo metal y grosor y cambiando las texturas por las de liquido; blockstate
-multipart de 13 entradas, icono de item, receta (1x: tuberia fisica 1x + 4
-cristales + 1 bola de slime; 2x/4x/8x: 8 lingotes alrededor del grosor anterior), loot
-table, tag de pico y textos completos en en_us, es_es y es_mx.
+Cuatro metales x cinco grosores (20 bloques e items; 16x es Tier 5, solo
+liquidos) con marco metalico, sello verde de slime visible en el borde interior
+y ventana de vidrio azulada, mas el tanque de prueba. Por cada bloque salen 13
+modelos (nucleo + 6 brazos x out/in): de 1x a 8x clonando la geometria de la
+tuberia fisica del mismo metal y grosor, y en 16x escalando la geometria 8x a
+unos 14-15 px dentro del bloque; todos con las texturas de liquido. Ademas:
+blockstate multipart de 13 entradas, icono de item, receta (1x: tuberia fisica
+1x + 4 cristales + 1 bola de slime; 2x/4x/8x/16x: 8 lingotes alrededor del
+grosor anterior; solo 2x rinde 2), loot table, tag de pico y textos completos
+en en_us, es_es y es_mx con nombres Tier 1-5.
 
 Uso: python tools/gen_liquid.py
 """
@@ -33,6 +35,7 @@ THICKNESSES = (
     ("2x", "_2x"),
     ("4x", "_4x"),
     ("8x", "_8x"),
+    ("16x", "_16x"),
 )
 METALS = (
     {
@@ -278,9 +281,14 @@ def icon_for(metal, thickness_index):
             seal = slime_seal_color(x, y, border, 15 - border, border + 1, 14 - border)
             if seal is not None:
                 put(x, y, seal + (255,))
-    # Puntos de grosor (1..4) en la base del marco.
-    for i in range(thickness_index):
-        put(5 + i * 2, 13, LIGHT + (255,))
+    # Puntos de grosor (1..5) en la base del marco; el 5 usa cinco puntos
+    # centrados en el marco ancho (misma separacion de 2 px).
+    if thickness_index >= 5:
+        dots = (4, 6, 8, 10, 12)
+    else:
+        dots = tuple(5 + i * 2 for i in range(thickness_index))
+    for x in dots:
+        put(x, 13, LIGHT + (255,))
     return width, height, pixels
 
 
@@ -403,6 +411,36 @@ def liquid_model_prefix(metal, tag):
     return f"liquid_{metal['id']}_{tag}_"
 
 
+def scale_model_to_16x(data, side=None):
+    """Escala un modelo 8x de liquido a 16x dentro del bloque (14-15 px).
+
+    En el nucleo se escala todo alrededor del centro (8,8,8) por 14/12.6:
+    el marco pasa de 1.70..14.30 a 1.00..15.00. En los brazos los ejes
+    perpendiculares se escalan igual y el eje del brazo se ancla a la cara
+    del bloque (0 o 16) para que el vidrio termine donde empieza el nucleo.
+    """
+    result = copy.deepcopy(data)
+    width_factor = 14.0 / 12.6
+    depth_factor = 2.51 / 3.059
+    side_axis = {"west": 0, "east": 0, "down": 1, "up": 1, "north": 2, "south": 2}
+    side_negative = {"west": True, "down": True, "north": True,
+                     "east": False, "up": False, "south": False}
+    axis = side_axis.get(side) if side is not None else None
+    negative = side_negative.get(side, True)
+
+    def convert(value, index):
+        if axis is not None and index == axis:
+            if negative:
+                return round(value * depth_factor, 3)
+            return round(16.0 - (16.0 - value) * depth_factor, 3)
+        return round(8.0 + (value - 8.0) * width_factor, 3)
+
+    for element in result.get("elements", []):
+        for key in ("from", "to"):
+            element[key] = [convert(element[key][i], i) for i in range(3)]
+    return result
+
+
 def generate_models_and_blocks():
     block_models = os.path.join(ASSETS, "models", "block")
     item_models = os.path.join(ASSETS, "models", "item")
@@ -420,16 +458,27 @@ def generate_models_and_blocks():
         for thickness_index, (tag, suffix) in enumerate(THICKNESSES, start=1):
             src_prefix = source_model_prefix(metal, tag)
             dst_prefix = liquid_model_prefix(metal, tag)
-            # Nucleo: misma geometria de 13 elementos, texturas de liquido.
-            core = copy.deepcopy(read_json(
-                os.path.join(block_models, f"{src_prefix}line_pipe_core.json")))
+            if tag == "16x":
+                # No hay tuberia fisica 16x: se escala la geometria 8x de liquido.
+                previous_prefix = liquid_model_prefix(metal, "8x")
+                core = scale_model_to_16x(read_json(
+                    os.path.join(block_models, f"{previous_prefix}line_pipe_core.json")))
+            else:
+                # Nucleo: misma geometria de 13 elementos, texturas de liquido.
+                core = copy.deepcopy(read_json(
+                    os.path.join(block_models, f"{src_prefix}line_pipe_core.json")))
             core["textures"] = {"particle": frame_tex, "glass": core_tex, "frame": frame_tex}
             write_json(os.path.join(block_models, f"{dst_prefix}line_pipe_core.json"), core)
             total_models += 1
             for side in SIDES:
                 for arrow_suffix, arrow in (("", "out"), ("_in", "in")):
-                    arm = copy.deepcopy(read_json(os.path.join(
-                        block_models, f"{src_prefix}line_pipe_arm_{side}{arrow_suffix}.json")))
+                    if tag == "16x":
+                        arm = scale_model_to_16x(read_json(os.path.join(
+                            block_models,
+                            f"{previous_prefix}line_pipe_arm_{side}{arrow_suffix}.json")), side)
+                    else:
+                        arm = copy.deepcopy(read_json(os.path.join(
+                            block_models, f"{src_prefix}line_pipe_arm_{side}{arrow_suffix}.json")))
                     arm["textures"] = {
                         "particle": frame_tex,
                         "side": arm_tex,
@@ -509,8 +558,8 @@ def update_tag_and_lang():
 
     en_common = {
         "linepipes.tooltip.liquid": (
-            "Liquid pipe with 4 independent channels: several different fluids travel at once and are never mixed. "
-            "Same metal only; the Adapter joins thicknesses and flow is limited by the narrowest section. "
+            "Liquid pipe with independent channels that scale with thickness (1, 2, 4, 6 or 9): several different fluids travel at once and are never mixed. "
+            "Same metal only; the Adapter joins thicknesses and limits flow and effective channels to the narrowest section. "
             "Without a Liquid Port installed on a face it does not connect to tanks. "
             "The Pipe Wrench turns the arrow (in extracts, out inserts); right-click with a bucket on a face with a port "
             "adds that fluid to the extraction (arrow in) or insertion (arrow out) filter. /linepipes fluidfilter manages filters."
@@ -519,10 +568,11 @@ def update_tag_and_lang():
             "%s liquid pipe · %s · %s channels · %s mB/cycle per channel · %s mB buffer per channel"),
         "linepipes.tooltip.pipe_wrench_liquid": (
             "On liquid pipes it turns the arrow and, with Shift, removes the port or disconnects the face."),
-        "linepipes.jade.liquid_pipe": "Liquid pipe: %s · Thickness: %s (%s)",
+        "linepipes.jade.liquid_pipe": "Liquid pipe: %s · Tier %s · %s (%s)",
         "linepipes.jade.liquid_capacity": "Per channel: %s mB/cycle · %s mB/s · buffer %s mB",
         "linepipes.jade.liquid_channel": "Channel %s: %s %s/%s mB",
         "linepipes.jade.liquid_channel_empty": "Channel %s: empty (0/%s mB)",
+        "linepipes.jade.liquid_empty_summary": "Empty channels: %s (0/%s mB)",
         "linepipes.jade.liquid_status": "Channels in use: %s/%s · ports: %s",
         "linepipes.message.port_needs_fluid_tank": (
             "That liquid pipe does not touch any fluid tank or container on any face."),
@@ -536,8 +586,8 @@ def update_tag_and_lang():
     }
     es_common = {
         "linepipes.tooltip.liquid": (
-            "Tubería de líquidos con 4 canales independientes: varios fluidos distintos viajan a la vez y nunca se mezclan. "
-            "Solo del mismo metal; el Adaptador une grosores y el caudal queda limitado por el tramo más estrecho. "
+            "Tubería de líquidos con canales independientes según el grosor (1, 2, 4, 6 o 9): varios fluidos distintos viajan a la vez y nunca se mezclan. "
+            "Solo del mismo metal; el Adaptador une grosores y limita el caudal y los canales efectivos al tramo más estrecho. "
             "Sin un Puerto de líquido instalado en una cara no se conecta a tanques. "
             "La llave gira la flecha (dentro extrae, fuera inserta); clic derecho con una cubeta sobre una cara con puerto "
             "añade ese fluido al filtro de extracción (flecha dentro) o inserción (flecha fuera). /linepipes fluidfilter gestiona los filtros."
@@ -546,10 +596,11 @@ def update_tag_and_lang():
             "Tubería de líquidos de %s · %s · %s canales · %s mB/ciclo por canal · %s mB de buffer por canal"),
         "linepipes.tooltip.pipe_wrench_liquid": (
             "En tuberías de líquidos gira la flecha y, con Shift, quita el puerto o desconecta la cara."),
-        "linepipes.jade.liquid_pipe": "Tubería de líquidos: %s · Grosor: %s (%s)",
+        "linepipes.jade.liquid_pipe": "Tubería de líquidos: %s · Tier %s · %s (%s)",
         "linepipes.jade.liquid_capacity": "Por canal: %s mB/ciclo · %s mB/s · buffer %s mB",
         "linepipes.jade.liquid_channel": "Canal %s: %s %s/%s mB",
         "linepipes.jade.liquid_channel_empty": "Canal %s: vacío (0/%s mB)",
+        "linepipes.jade.liquid_empty_summary": "Canales vacíos: %s (0/%s mB)",
         "linepipes.jade.liquid_status": "Canales en uso: %s/%s · puertos: %s",
         "linepipes.message.port_needs_fluid_tank": (
             "Esa tubería de líquidos no toca ningún tanque ni contenedor de fluidos en ninguna cara."),
@@ -562,24 +613,27 @@ def update_tag_and_lang():
             "Filtro de %s (cara %s): %s ya estaba en la lista o está llena."),
     }
     labels = {
-        "en_us": {"1x": "Normal", "2x": "Wide", "4x": "Huge", "8x": "Colossal"},
-        "es_es": {"1x": "Estándar", "2x": "Ancha", "4x": "Enorme", "8x": "Colosal"},
-        "es_mx": {"1x": "Estándar", "2x": "Ancha", "4x": "Enorme", "8x": "Colosal"},
+        "en_us": {"1x": "Normal", "2x": "Wide", "4x": "Huge", "8x": "Colossal",
+                  "16x": "Titanic"},
+        "es_es": {"1x": "Estándar", "2x": "Ancha", "4x": "Enorme", "8x": "Colosal",
+                  "16x": "Titánica"},
+        "es_mx": {"1x": "Estándar", "2x": "Ancha", "4x": "Enorme", "8x": "Colosal",
+                  "16x": "Titánica"},
     }
     for lang in ("en_us", "es_es", "es_mx"):
         path = os.path.join(ASSETS, "lang", lang + ".json")
         data = read_json(path)
         data.update(en_common if lang == "en_us" else es_common)
+        data["linepipes.thickness.16x"] = labels[lang]["16x"]
         for metal in METALS:
-            for tag, suffix in THICKNESSES:
+            for tier_number, (tag, suffix) in enumerate(THICKNESSES, start=1):
                 block_id = f"{metal['block']}{suffix}"
                 key = f"block.linepipes.{block_id}"
                 if lang == "en_us":
-                    data[key] = (f"{metal['en']} Liquid Line Pipe "
-                                 f"({tag} {labels[lang][tag]})")
+                    data[key] = f"{metal['en']} Liquid Pipe — Tier {tier_number} ({tag})"
                 else:
                     data[key] = (f"Tubería de líquidos de {metal['es']} "
-                                 f"({tag} {labels[lang][tag]})")
+                                 f"— Tier {tier_number} ({tag})")
         if lang == "en_us":
             data["block.linepipes.test_tank"] = "Test Tank (4 tanks · 16,000 mB each)"
         else:
@@ -614,7 +668,7 @@ def main():
     total = generate_models_and_blocks()
     update_tag_and_lang()
     update_generator_filters()
-    print(f"LinePipes: recursos de liquidos generados (16 bloques, {total} modelos, "
+    print(f"LinePipes: recursos de liquidos generados (20 bloques, {total} modelos, "
           "tanque de prueba, texturas, iconos, recetas, loot, tag e idiomas).")
 
 
