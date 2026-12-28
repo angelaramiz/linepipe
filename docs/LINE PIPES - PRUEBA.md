@@ -2,6 +2,13 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.8.0 (28 de diciembre de 2026)
+
+- `python tools/check_models.py`: **2638 comprobaciones OK**, con los 4 tiers, los 38 PNG del mod decodificados completos (CRC, zlib, filtros y píxeles RGBA), los 4 `*_frame.png` nuevos incluidos, núcleo de 13 elementos, brazos de 9 con 4 caras `#side` y tapa `#cap` exterior, y 0 caras coplanares solapadas dentro de cada modelo o entre núcleo y brazos.
+- Paquete `linepipes-v080-block-textures.zip` (SHA-256 `142f743360342e56550d057809a70d06791eaa205391f321d3c14996931ac0da`): los 20 PNG quedaron instalados byte a byte en `textures/block/` y los 52 modelos JSON de `reference/models/block/` copiados tal cual en `models/block/`, sin recolorear ni modificar. Iconos de ítem de 0.7.2, collares de puerto e indicadores de modo sin cambios.
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas; `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.8.0.jar` (SHA-256 `a7407f1723ecc07469d301e271dcffacf4bfeb7d20071b56a7b01fa982c9ff87`).
+- Verificación visual en cliente real (`runClient`) pendiente para el QA de Angel.
+
 ## Pruebas 0.7.2 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **1686 comprobaciones OK**, con los 4 modelos de ítem de tubería usando `minecraft:item/generated` y `layer0` propio, los 4 iconos nuevos `textures/item/*_line_pipe.png` y la decodificación completa de los 34 PNG del mod (CRC, zlib, filtros y píxeles RGBA).

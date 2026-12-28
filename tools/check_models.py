@@ -4,9 +4,16 @@ Verifica que para cada tier (cobre, hierro, oro, diamante):
 - el blockstate cubre el nucleo y los 6 brazos en sus dos estados (out e in);
 - cada modelo referenciado existe y sus texturas tambien (16x16);
 - todos los PNG bajo textures/ se decodifican por completo (CRC, zlib, filtros
-  y pixeles RGBA) sin errores, no solo se comprueba su cabecera;
-- la flecha de cada cara lateral de cada brazo apunta hacia fuera (out) o
-  hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
+  y pixeles RGBA) sin errores, no solo se comprueba su cabecera, incluidos los
+  *_frame.png de los 4 tiers;
+- el nucleo tiene 13 elementos: vidrio #glass con *_core y marco #frame con
+  *_frame (particula = *_frame);
+- cada brazo tiene 9 elementos: vidrio con exactamente 4 caras #side y una
+  tapa #cap en el borde exterior, y el resto de piezas con #frame;
+- la flecha de cada cara #side de cada brazo apunta hacia fuera (out) o hacia
+  dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
+- no hay caras coplanares solapadas dentro de un modelo ni entre el nucleo y
+  cada brazo;
 - existen modelo de item, loot table, receta e icono de cada tuberia y puerto,
   con su textura 16x16;
 - las texturas de collar del renderizador y de boca de inventario existen;
@@ -59,6 +66,11 @@ NORMALS = {
     "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0),
 }
 SIDES = ("down", "up", "north", "south", "west", "east")
+# Eje y signo de cada cara de un elemento de modelo (x=0, y=1, z=2).
+FACE_AXIS = {
+    "down": (1, -1), "up": (1, 1), "north": (2, -1),
+    "south": (2, 1), "west": (0, -1), "east": (0, 1),
+}
 BLOCKSTATE_PROPS = {
     "north", "south", "east", "west", "up", "down",
     "north_arrow", "south_arrow", "east_arrow", "west_arrow", "up_arrow", "down_arrow",
@@ -89,6 +101,49 @@ def texture_up(face, lo, hi, rotation):
 
 def sign(value):
     return (value > 0) - (value < 0)
+
+
+def face_planes(elements):
+    """Devuelve (indice, cara, eje, plano, rango u, rango v) de cada cara."""
+    planes = []
+    for index, element in enumerate(elements):
+        lo, hi = element["from"], element["to"]
+        for face, data in element.get("faces", {}).items():
+            if face not in FACE_AXIS:
+                continue
+            axis, side = FACE_AXIS[face]
+            plane = lo[axis] if side < 0 else hi[axis]
+            u, v = [k for k in range(3) if k != axis]
+            planes.append((index, face, axis, plane, (lo[u], hi[u]), (lo[v], hi[v])))
+    return planes
+
+
+def coplanar_overlaps(elements_a, elements_b=None):
+    """Pares de caras coplanares con solape positivo.
+
+    Sin elements_b compara entre elementos distintos de la misma lista.
+    Con elements_b compara solo caras de A contra caras de B.
+    """
+    planes_a = face_planes(elements_a)
+    if elements_b is None:
+        candidates = ((planes_a[i], planes_a[j])
+                      for i in range(len(planes_a))
+                      for j in range(i + 1, len(planes_a)))
+    else:
+        planes_b = face_planes(elements_b)
+        candidates = ((fa, fb) for fa in planes_a for fb in planes_b)
+    overlaps = []
+    for fa, fb in candidates:
+        if elements_b is None and fa[0] == fb[0]:
+            continue
+        if fa[2] != fb[2] or abs(fa[3] - fb[3]) > 1e-6:
+            continue
+        if min(fa[4][1], fb[4][1]) - max(fa[4][0], fb[4][0]) <= 1e-6:
+            continue
+        if min(fa[5][1], fb[5][1]) - max(fa[5][0], fb[5][0]) <= 1e-6:
+            continue
+        overlaps.append((fa, fb))
+    return overlaps
 
 
 # Eje y lado de cada Direction de Minecraft 1.20.1: (eje, signo, plano de la cara).
@@ -321,6 +376,8 @@ def check_pipe_tier(check, tier):
 
     side_tex = f"{MOD}:block/{prefix}pipe_arm"
     cap_tex = f"{MOD}:block/{prefix}pipe_cap"
+    frame_tex = f"{MOD}:block/{prefix}pipe_frame"
+    arm_elements = []
     for arm, outward in NORMALS.items():
         for suffix, expected in (("", outward), ("_in", tuple(-v for v in outward))):
             name = f"{prefix}line_pipe_arm_{arm}{suffix}"
@@ -330,44 +387,107 @@ def check_pipe_tier(check, tier):
                 continue
             model = load_json(path)
             textures = model.get("textures", {})
-            check(textures.get("side") == side_tex,
-                  f"{name}: textura lateral inesperada {textures.get('side')}")
-            check(textures.get("cap") == cap_tex,
-                  f"{name}: textura de tapa inesperada {textures.get('cap')}")
-            for ref in ("side", "cap"):
+            for ref, want in (("side", side_tex), ("cap", cap_tex),
+                              ("frame", frame_tex), ("particle", frame_tex)):
+                check(textures.get(ref) == want,
+                      f"{name}: textura {ref} inesperada {textures.get(ref)}")
                 loc = textures.get(ref, "")
                 tex_path = os.path.join(ASSETS, "textures", "block",
                                         loc.split(":")[-1].replace("block/", "") + ".png")
                 check(os.path.exists(tex_path), f"{name}: falta la textura {loc}")
             elements = model.get("elements", [])
-            check(len(elements) == 1, f"{name}: se esperaba un elemento y hay {len(elements)}")
+            check(len(elements) == 9, f"{name}: se esperaban 9 elementos y hay {len(elements)}")
+            arm_elements.append((name, elements))
+            check(not coplanar_overlaps(elements),
+                  f"{name}: tiene caras coplanares solapadas entre sus elementos")
             if not elements:
                 continue
-            element = elements[0]
-            lo, hi = element["from"], element["to"]
             arrow_faces = 0
-            for face, data in element["faces"].items():
-                if data.get("texture") != "#side":
-                    check(data.get("texture") == "#cap", f"{name}: cara {face} sin textura de tapa")
-                    continue
-                arrow_faces += 1
-                rotation = data.get("rotation", 0)
-                check(data.get("uv") == [0, 0, 16, 16], f"{name}: UV inesperada en {face}")
-                up = texture_up(face, lo, hi, rotation)
-                direction = tuple(sign(v) for v in up)
-                check(direction == expected,
-                      f"{name}: flecha en cara {face} apunta {direction}, se esperaba {expected}")
-            check(arrow_faces == 4, f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
+            cap_faces = 0
+            glass_elements = 0
+            for element in elements:
+                lo, hi = element["from"], element["to"]
+                face_map = element.get("faces", {})
+                refs = {data.get("texture") for data in face_map.values()}
+                if "#side" in refs:
+                    glass_elements += 1
+                    check(refs <= {"#side", "#cap"},
+                          f"{name}: el vidrio usa texturas inesperadas {sorted(refs)}")
+                    for face, data in face_map.items():
+                        ref = data.get("texture")
+                        if ref == "#side":
+                            arrow_faces += 1
+                            rotation = data.get("rotation", 0)
+                            check(data.get("uv") == [0, 0, 16, 16],
+                                  f"{name}: UV inesperada en {face}")
+                            up = texture_up(face, lo, hi, rotation)
+                            direction = tuple(sign(v) for v in up)
+                            check(direction == expected,
+                                  f"{name}: flecha en cara {face} apunta {direction}, "
+                                  f"se esperaba {expected}")
+                        elif ref == "#cap":
+                            cap_faces += 1
+                            check(face == arm,
+                                  f"{name}: la tapa debe estar en la cara exterior {arm} y esta en {face}")
+                            axis, side = FACE_AXIS[arm]
+                            outer = lo[axis] if side < 0 else hi[axis]
+                            edge = 0.0 if side < 0 else 16.0
+                            check(abs(outer - edge) < 1e-6,
+                                  f"{name}: la tapa no queda en el borde exterior ({outer})")
+                            check(data.get("uv") == [0, 0, 16, 16],
+                                  f"{name}: UV inesperada en la tapa {face}")
+                        else:
+                            check(False, f"{name}: cara {face} del vidrio con textura {ref}")
+                else:
+                    check(refs == {"#frame"},
+                          f"{name}: las piezas de marco deben usar #frame ({sorted(refs)})")
+            check(glass_elements == 1,
+                  f"{name}: se esperaba un elemento de vidrio y hay {glass_elements}")
+            check(arrow_faces == 4,
+                  f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
+            check(cap_faces == 1,
+                  f"{name}: se esperaba 1 cara de tapa y hay {cap_faces}")
 
     core = load_json(ASSETS, "models", "block", f"{prefix}line_pipe_core.json")
     core_tex = f"{MOD}:block/{prefix}pipe_core"
-    check(core.get("textures", {}).get("part") == core_tex,
-          f"{pipe}: el nucleo debe usar {core_tex}")
-    check(core.get("textures", {}).get("particle") == core_tex,
-          f"{pipe}: la particula del nucleo debe usar {core_tex}")
-    for face, data in core["elements"][0]["faces"].items():
-        check(data.get("texture") == "#part" and data.get("uv") == [0, 0, 16, 16],
-              f"nucleo {pipe}: cara {face} sin UV completa")
+    core_textures = core.get("textures", {})
+    check(core_textures.get("glass") == core_tex,
+          f"{pipe}: el vidrio del nucleo debe usar {core_tex}")
+    check(core_textures.get("frame") == frame_tex,
+          f"{pipe}: el marco del nucleo debe usar {frame_tex}")
+    check(core_textures.get("particle") == frame_tex,
+          f"{pipe}: la particula del nucleo debe usar {frame_tex}")
+    core_elements = core.get("elements", [])
+    check(len(core_elements) == 13,
+          f"nucleo {pipe}: se esperaban 13 elementos y hay {len(core_elements)}")
+    check(not coplanar_overlaps(core_elements),
+          f"nucleo {pipe}: tiene caras coplanares solapadas entre sus elementos")
+    glass_elements = 0
+    frame_elements = 0
+    for element in core_elements:
+        lo, hi = element["from"], element["to"]
+        face_map = element.get("faces", {})
+        refs = {data.get("texture") for data in face_map.values()}
+        if "#glass" in refs:
+            glass_elements += 1
+            check(refs == {"#glass"},
+                  f"nucleo {pipe}: el vidrio mezcla texturas {sorted(refs)}")
+            check(lo == [5.25, 5.25, 5.25] and hi == [10.75, 10.75, 10.75],
+                  f"nucleo {pipe}: caja de vidrio inesperada {lo}..{hi}")
+            for face, data in face_map.items():
+                check(data.get("uv") == [0, 0, 16, 16],
+                      f"nucleo {pipe}: cara {face} sin UV completa")
+        else:
+            frame_elements += 1
+            check(refs == {"#frame"},
+                  f"nucleo {pipe}: el marco debe usar #frame ({sorted(refs)})")
+    check(glass_elements == 1,
+          f"nucleo {pipe}: se esperaba un elemento de vidrio y hay {glass_elements}")
+    check(frame_elements == 12,
+          f"nucleo {pipe}: se esperaban 12 elementos de marco y hay {frame_elements}")
+    for name, elements in arm_elements:
+        check(not coplanar_overlaps(core_elements, elements),
+              f"{name}: caras coplanares solapadas entre el nucleo y el brazo")
 
     item_model_path = os.path.join(ASSETS, "models", "item", pipe + ".json")
     check(os.path.exists(item_model_path), f"falta el modelo de item {pipe}")
@@ -380,7 +500,7 @@ def check_pipe_tier(check, tier):
               f"modelo de item {pipe}: layer0 inesperado {layer}")
     check_png(check, f"textures/item/{pipe}.png", f"icono {pipe}")
 
-    for suffix in ("pipe_core", "pipe_arm", "pipe_cap", "pipe_socket"):
+    for suffix in ("pipe_core", "pipe_arm", "pipe_cap", "pipe_socket", "pipe_frame"):
         check_png(check, f"textures/block/{prefix}{suffix}.png", f"{tid}:{suffix}")
     check_png(check, f"textures/block/{tier['collar']}.png", f"{tid}:collar")
 

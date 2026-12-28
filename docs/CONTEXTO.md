@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.7.2** (ver `CHANGELOG.md`).
+**0.8.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -75,6 +75,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.7.0` | 2026-12-27 | Cuatro tiers de tuberías y puertos (cobre/hierro/oro/diamante) con velocidad 2/8/32/64 ítems/s y filtros de 3/6/9/15 slots; conexión solo entre tuberías del mismo tier, presupuesto compartido por red y límite por el tier más bajo; `PortTiers` en NBT con migración 0.6.0→cobre; drops exactos por tier; renderer con collar por tier; GUI única con cuadrícula por tier y velocidad efectiva; recetas, loot tables, idiomas y `test_v070.py`. |
 | `0.7.1` | 2026-12-27 | Hotfix visual tras QA en `runClient`: iconos `iron_port.png`, `gold_port.png` y `diamond_port.png` regenerados como PNG RGBA válidos (píxel transparente de 4 bytes en `gen_tiers.py`); `check_models.py` decodifica todos los PNG bajo `textures/` (CRC, zlib, filtros y píxeles); 3 px más de aire vertical bajo el título en `PortScreen`. |
 | `0.7.2` | 2026-12-28 | Iconos 16×16 aprobados por Angel para las 4 tuberías y los 4 puertos en `textures/item/`; los modelos de ítem de tubería pasan a `minecraft:item/generated` con `layer0` propio y `check_models.py` valida modelos e iconos con decodificación PNG completa; el bloque 3D no cambia. |
+| `0.8.0` | 2026-12-28 | Rediseño 3D de las tuberías de los 4 tiers estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro (núcleo de 13 elementos, brazos de 9), 20 PNG 16×16 opacos con `*_frame.png` y 52 modelos de referencia copiados tal cual; `check_models.py` valida la nueva geometría, decodifica los `*_frame.png` y comprueba que no haya caras coplanares solapadas; render sólido, colisión, blockstates, iconos de ítem y `PipePortRenderer` sin cambios. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

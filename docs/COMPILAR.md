@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.7.2`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -30,7 +30,7 @@ Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean
 python tools\check_models.py
 ```
 
-No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`).
+No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos.
 
 ## Probar con el servidor de prueba
 
@@ -75,6 +75,7 @@ python tools\test_v070.py
 - `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a las casillas visibles del modo activo (3 en cobre), quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
 - `test_v051.py` (9): traducción `es_mx` y `mods.toml` (`check_models.py` y comprobaciones estáticas), contraseña RCON fuera de la documentación, versión vigente en `gradle.properties`/`CHANGELOG.md` y limpieza de marcas huérfanas al romper o reemplazar un inventario marcado y colocar uno nuevo en la misma posición.
 - `test_v060.py` (13): validación del renderizador por `Direction` y `check_models.py`, layout de la GUI única y elipsis en `en_us`/`es_es`/`es_mx`, traducciones y versión/documentación, modo por flecha, giro con la llave actualizando `Visuals`, GUI de Extracción y GUI de Inserción con rechazo de controles de la otra vista, shift-clic al filtro visible lleno, despacho al girar flechas, puerto pausado y drops de ambos filtros tras alternar modos.
+- `test_v070.py` (16): los 4 tiers de tuberías y puertos, interfaz y documentación de la 0.7.0; conexión solo entre el mismo tier, velocidad 1/4/16/32 por ciclo, lotes multi-stack, combinaciones mixtas, filtros de 3/6/9/15 slots, GUI por tier con velocidad efectiva, drops exactos, retiro con llave agachado, rotura en supervivencia/creativo y migración NBT 0.6.0.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
 
 Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.

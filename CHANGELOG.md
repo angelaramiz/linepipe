@@ -10,6 +10,24 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.8.0] - 2026-12-28
+
+Rediseño 3D de las tuberías de los 4 tiers con estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro, brazos de vidrio con flecha y brida metálica en el extremo. La colisión, la selección y los blockstates no cambian.
+
+### Cambiado
+
+- **Paquete de arte `linepipes-v080-block-textures.zip`:** se instalaron byte a byte sus 20 PNG 16×16 RGBA opacos en `src/main/resources/assets/linepipes/textures/block/` (5 por tier): `*_core`, `*_arm`, `*_cap` y `*_socket` reemplazan a los de 0.7.2, y `*_frame` es nuevo (metal cepillado del tier para postes, rieles y bridas). Sin recolorear ni modificar.
+- **Modelos 3D:** los 52 JSON de `reference/models/block/` se copiaron tal cual a `src/main/resources/assets/linepipes/models/block/`. El núcleo `*_core.json` tiene 13 elementos: vidrio central `#glass` = `*_core` y 4 postes de esquina, 4 rieles en X y 4 rieles en Z con `#frame` = `*_frame`; `particle` = `*_frame`. Cada brazo (`*_arm_<cara>.json` y `*_arm_<cara>_in.json`) tiene 9 elementos: vidrio con 4 caras `#side` = `*_arm` (mismas rotaciones UV de flecha que 0.7.2) y tapa `#cap` = `*_cap` en el extremo exterior, 4 rieles de esquina y brida en anillo con `#frame`.
+- **Sin cambios en código de juego:** `PipePortRenderer`, `LinePipeBlock` (VoxelShape 5..11 y brazos 6×6), blockstates, render sólido, iconos de ítem de 0.7.2, collares de puerto e indicadores de modo se conservan. La brida queda dentro del collar, la banda y la boca del puerto sin compartir planos con ellos.
+- **Validación (`tools/check_models.py`):** exige y decodifica por completo los nuevos `*_frame.png` de los 4 tiers; valida el núcleo de 13 elementos y el brazo de 9 con exactamente 4 caras `#side`, tapa `#cap` en el borde exterior y el resto `#frame`; comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre núcleo y brazos (0 casos).
+- **Versión y documentación:** `mod_version=0.8.0` en `gradle.properties`; log de carga, README y documentos actualizados.
+
+### Pruebas
+
+- `tools/check_models.py`: **2638 comprobaciones OK**, con los 4 tiers, los 38 PNG del mod decodificados completos y 0 caras coplanares solapadas.
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.8.0.jar` (SHA-256 `a7407f1723ecc07469d301e271dcffacf4bfeb7d20071b56a7b01fa982c9ff87`).
+
 ## [0.7.2] - 2026-12-28
 
 Actualización visual de los iconos de inventario y mano: las 4 tuberías y los 4 puertos usan ya las texturas 16×16 aprobadas por Angel, sin recolorear ni modificar los PNG originales.
