@@ -12,11 +12,13 @@ displayTest="MATCH_VERSION"
 description='''
 Despachador inteligente de objetos para lineas de produccion multiproposito.
 Tuberias con flechas que dirigen el flujo en cuatro tiers (cobre, hierro, oro y
-diamante) y puerto de conexion instalable con visual propio del tier. La llave
+netherita) y puerto de conexion instalable con visual propio del tier. La llave
 gira la flecha y cambia entre extraccion e insercion; la GUI muestra un solo
 modo con filtros por tier, prioridad y orden por cara. Sin un puerto
 instalado no hay brazo ni conexion hacia un contenedor; las tuberias se
-conectan entre si y con los inventarios solo a traves de un puerto.
+conectan entre si y con los inventarios solo a traves de un puerto. Cobre se
+oxida y se encera con panal, Hierro reparte en round-robin, Oro impulsa la
+velocidad y Netherita resiste explosiones.
 '''
 
 [[dependencies.linepipes]]

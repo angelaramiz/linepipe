@@ -23,7 +23,7 @@ import org.joml.Matrix4f;
 
 /**
  * Draws the installed connection port over the pipe face touching an inventory:
- * a collar textured for the port tier (copper, iron, gold or diamond) with a
+ * a collar textured for the port tier (copper, iron, gold or netherite) with a
  * mode band (extract/insert/both/off). A face touching an inventory without a
  * port shows a dark open socket in the pipe tier material instead, so both
  * states are clearly different in the world.
@@ -84,7 +84,7 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
             boolean connected = state.getValue(PipeBlock.CONNECTIONS.get(direction));
             if (visual.hasPort()) {
                 // Collar texture and colour follow the installed port tier
-                // (copper, iron, gold or diamond), while the mode band keeps
+                // (copper, iron, gold or netherite), while the mode band keeps
                 // the amber/blue/grey-off signal clearly visible on top.
                 TextureAtlasSprite collarSprite = sprite(pipe.portTier(direction).collarTexture());
                 drawBox(consumer, matrix, last, COLLARS.get(direction), collarSprite, light, packedOverlay);

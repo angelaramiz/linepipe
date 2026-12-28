@@ -2,22 +2,22 @@
   "parent": "block/block",
   "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "linepipes:block/diamond_pipe_frame",
-    "side": "linepipes:block/diamond_pipe_arm",
-    "cap": "linepipes:block/diamond_pipe_cap",
-    "frame": "linepipes:block/diamond_pipe_frame"
+    "particle": "linepipes:block/netherite_pipe_frame",
+    "side": "linepipes:block/netherite_pipe_arm",
+    "cap": "linepipes:block/netherite_pipe_cap",
+    "frame": "linepipes:block/netherite_pipe_frame"
   },
   "elements": [
     {
       "from": [
+        0,
         6,
-        6,
-        10
+        6
       ],
       "to": [
+        6,
         10,
-        10,
-        16
+        10
       ],
       "faces": {
         "down": {
@@ -27,7 +27,8 @@
             0,
             16,
             16
-          ]
+          ],
+          "rotation": 270
         },
         "up": {
           "texture": "#side",
@@ -37,18 +38,9 @@
             16,
             16
           ],
-          "rotation": 180
+          "rotation": 270
         },
-        "south": {
-          "texture": "#cap",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
-        },
-        "west": {
+        "north": {
           "texture": "#side",
           "uv": [
             0,
@@ -58,7 +50,7 @@
           ],
           "rotation": 90
         },
-        "east": {
+        "south": {
           "texture": "#side",
           "uv": [
             0,
@@ -67,19 +59,28 @@
             16
           ],
           "rotation": 270
+        },
+        "west": {
+          "texture": "#cap",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
         }
       }
     },
     {
       "from": [
+        1.22,
         5.55,
-        5.55,
-        10.7
+        5.55
       ],
       "to": [
+        5.3,
         6.34,
-        6.34,
-        14.78
+        6.34
       ],
       "faces": {
         "down": {
@@ -140,14 +141,14 @@
     },
     {
       "from": [
-        9.66,
+        1.22,
         5.55,
-        10.7
+        9.66
       ],
       "to": [
-        10.45,
+        5.3,
         6.34,
-        14.78
+        10.45
       ],
       "faces": {
         "down": {
@@ -208,14 +209,14 @@
     },
     {
       "from": [
-        5.55,
+        1.22,
         9.66,
-        10.7
+        5.55
       ],
       "to": [
-        6.34,
+        5.3,
         10.45,
-        14.78
+        6.34
       ],
       "faces": {
         "down": {
@@ -276,14 +277,14 @@
     },
     {
       "from": [
+        1.22,
         9.66,
-        9.66,
-        10.7
+        9.66
       ],
       "to": [
+        5.3,
         10.45,
-        10.45,
-        14.78
+        10.45
       ],
       "faces": {
         "down": {
@@ -344,14 +345,14 @@
     },
     {
       "from": [
+        0.3,
         5.35,
-        5.35,
-        14.6
+        5.35
       ],
       "to": [
-        10.65,
+        1.4,
         6.42,
-        15.7
+        10.65
       ],
       "faces": {
         "down": {
@@ -412,14 +413,14 @@
     },
     {
       "from": [
-        5.35,
+        0.3,
         9.58,
-        14.6
+        5.35
       ],
       "to": [
+        1.4,
         10.65,
-        10.65,
-        15.7
+        10.65
       ],
       "faces": {
         "down": {
@@ -480,14 +481,14 @@
     },
     {
       "from": [
-        5.43,
+        0.38,
         6.22,
-        14.68
+        5.43
       ],
       "to": [
-        6.48,
+        1.32,
         9.78,
-        15.62
+        6.48
       ],
       "faces": {
         "down": {
@@ -548,14 +549,14 @@
     },
     {
       "from": [
-        9.52,
+        0.38,
         6.22,
-        14.68
+        9.52
       ],
       "to": [
-        10.57,
+        1.32,
         9.78,
-        15.62
+        10.57
       ],
       "faces": {
         "down": {

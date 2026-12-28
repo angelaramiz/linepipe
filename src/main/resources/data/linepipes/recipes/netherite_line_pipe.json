@@ -7,14 +7,14 @@
   ],
   "key": {
     "M": {
-      "item": "minecraft:diamond"
+      "item": "minecraft:netherite_ingot"
     },
     "D": {
       "item": "linepipes:gold_line_pipe"
     }
   },
   "result": {
-    "item": "linepipes:diamond_line_pipe",
+    "item": "linepipes:netherite_line_pipe",
     "count": 2
   }
 }

@@ -10,6 +10,17 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.9.0] - 2026-12-28
+
+Hito 3 completo de LinePipes: «Metales reales y propiedades especiales». Los cuatro tiers son ahora Cobre, Hierro, Oro y Netherite, cada uno con su propiedad especial.
+
+### H3-F1 - Netherite sustituye a Diamante
+
+- **Tier superior:** `PipeTier.NETHERITE` (`netherite`, `netherite_line_pipe`, `netherite_port`) conserva 32 ítems/ciclo = 64 ítems/s en grosor 1x y 15 filtros (cuadrícula 3×5). Alias de comando `netherite`/`netherita`.
+- **Recursos:** texturas de bloque, collar e iconos 16×16 con paleta de netherita (carbón con brillo violáceo), 13 modelos de bloque, modelos de item, blockstate, loot table, recetas con `minecraft:netherite_ingot` (4 alrededor de tubería de oro o vidrio) y tag `minecraft:mineable/pickaxe`. Nombres actualizados en `en_us`, `es_es` y `es_mx`.
+- **Migracion de mundos:** `LegacyRegistryAliases` escucha `MissingMappingsEvent` y reasigna `linepipes:diamond_line_pipe` y `linepipes:diamond_port` a los objetos de Netherite; los block entities no necesitan migracion porque el tier del puerto se guarda por ordinal y el ordinal 3 sigue siendo el tier superior (antes Diamante, ahora Netherite).
+- **Resistencia a explosiones:** la tubería de Netherite usa `strength(2.5F, 1200.0F)` (resistencia de obsidiana/netherita): la TNT no la rompe y el jugador sí puede romperla con pico.
+
 ## [0.8.4] - 2026-12-28
 
 Regla nueva pedida por Angel: **sin puerto, una tubería no se conecta a un contenedor con inventario**; solo se conecta con otras tuberías del mismo tier y con contenedores a través de un puerto instalado.

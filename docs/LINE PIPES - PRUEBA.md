@@ -2,6 +2,13 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.9.0 (28 de diciembre de 2026)
+
+- `mod_version=0.9.0`. H3-F1: Netherite sustituye a Diamante en tuberias, puertos, texturas, iconos, loot, recetas, tags, nombres y migracion de mundos.
+- H3-F2: reparto Round-Robin del Hierro entre salidas validas, persistente en NBT.
+- H3-F3: oxidacion y encerado del Cobre, impulso de velocidad del Oro y capacidad de Netherita sin tope fijo de 64.
+- Detalle completo de resultados en `CHANGELOG.md` [0.9.0].
+
 ## Pruebas 0.8.4 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **2732 comprobaciones OK** (modelos, texturas, recetas, loot tables, idiomas y renderizador sin cambios; la regla nueva no añade claves de idioma).

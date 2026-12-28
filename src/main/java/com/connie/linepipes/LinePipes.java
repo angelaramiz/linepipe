@@ -32,7 +32,7 @@ import org.slf4j.Logger;
 /**
  * LinePipes: item pipes that behave like a dispatcher for a multi-purpose
  * production line instead of a plain transport tube. Four material tiers
- * (copper, iron, gold, diamond) scale throughput and filter capacity.
+ * (copper, iron, gold, netherite) scale throughput and filter capacity.
  */
 @Mod(LinePipes.MOD_ID)
 public final class LinePipes {
@@ -78,12 +78,12 @@ public final class LinePipes {
             .sound(SoundType.METAL)
             .noOcclusion(), PipeTier.GOLD));
 
-    public static final RegistryObject<Block> DIAMOND_LINE_PIPE = BLOCKS.register("diamond_line_pipe",
+    public static final RegistryObject<Block> NETHERITE_LINE_PIPE = BLOCKS.register("netherite_line_pipe",
         () -> new PipeBlock(BlockBehaviour.Properties.of()
-            .mapColor(MapColor.DIAMOND)
-            .strength(2.5F)
-            .sound(SoundType.METAL)
-            .noOcclusion(), PipeTier.DIAMOND));
+            .mapColor(MapColor.COLOR_BLACK)
+            .strength(2.5F, 1200.0F)
+            .sound(SoundType.NETHERITE_BLOCK)
+            .noOcclusion(), PipeTier.NETHERITE));
 
     public static final RegistryObject<Item> LINE_PIPE_ITEM = ITEMS.register("line_pipe",
         () -> new BlockItem(LINE_PIPE.get(), new Item.Properties()));
@@ -94,8 +94,8 @@ public final class LinePipes {
     public static final RegistryObject<Item> GOLD_LINE_PIPE_ITEM = ITEMS.register("gold_line_pipe",
         () -> new BlockItem(GOLD_LINE_PIPE.get(), new Item.Properties()));
 
-    public static final RegistryObject<Item> DIAMOND_LINE_PIPE_ITEM = ITEMS.register("diamond_line_pipe",
-        () -> new BlockItem(DIAMOND_LINE_PIPE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> NETHERITE_LINE_PIPE_ITEM = ITEMS.register("netherite_line_pipe",
+        () -> new BlockItem(NETHERITE_LINE_PIPE.get(), new Item.Properties()));
 
     public static final RegistryObject<Item> PORT = ITEMS.register("port",
         () -> new PortItem(new Item.Properties(), PipeTier.COPPER));
@@ -106,8 +106,8 @@ public final class LinePipes {
     public static final RegistryObject<Item> GOLD_PORT = ITEMS.register("gold_port",
         () -> new PortItem(new Item.Properties(), PipeTier.GOLD));
 
-    public static final RegistryObject<Item> DIAMOND_PORT = ITEMS.register("diamond_port",
-        () -> new PortItem(new Item.Properties(), PipeTier.DIAMOND));
+    public static final RegistryObject<Item> NETHERITE_PORT = ITEMS.register("netherite_port",
+        () -> new PortItem(new Item.Properties(), PipeTier.NETHERITE));
 
     public static final RegistryObject<Item> PORT_MARKER = ITEMS.register("port_marker",
         () -> new PortMarkerItem(new Item.Properties().stacksTo(1)));
@@ -118,7 +118,7 @@ public final class LinePipes {
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
-                GOLD_LINE_PIPE.get(), DIAMOND_LINE_PIPE.get())
+                GOLD_LINE_PIPE.get(), NETHERITE_LINE_PIPE.get())
             .build(null));
 
     public static final RegistryObject<MenuType<PortMenu>> PORT_MENU =
@@ -154,7 +154,8 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
-        LOGGER.info("LinePipes 0.8.4 listo: 4 tiers de tuberias y puertos cargados.");
+        MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
+        LOGGER.info("LinePipes 0.9.0 listo: 4 tiers de tuberias y puertos cargados.");
     }
 
     /** Block item registered for a pipe tier. */
@@ -163,7 +164,7 @@ public final class LinePipes {
             case COPPER -> LINE_PIPE_ITEM.get();
             case IRON -> IRON_LINE_PIPE_ITEM.get();
             case GOLD -> GOLD_LINE_PIPE_ITEM.get();
-            case DIAMOND -> DIAMOND_LINE_PIPE_ITEM.get();
+            case NETHERITE -> NETHERITE_LINE_PIPE_ITEM.get();
         };
     }
 
@@ -173,7 +174,7 @@ public final class LinePipes {
             case COPPER -> LINE_PIPE.get();
             case IRON -> IRON_LINE_PIPE.get();
             case GOLD -> GOLD_LINE_PIPE.get();
-            case DIAMOND -> DIAMOND_LINE_PIPE.get();
+            case NETHERITE -> NETHERITE_LINE_PIPE.get();
         };
     }
 
@@ -183,7 +184,7 @@ public final class LinePipes {
             case COPPER -> PORT.get();
             case IRON -> IRON_PORT.get();
             case GOLD -> GOLD_PORT.get();
-            case DIAMOND -> DIAMOND_PORT.get();
+            case NETHERITE -> NETHERITE_PORT.get();
         };
     }
 

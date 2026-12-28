@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "linepipes:line_pipe",
+    "linepipes:iron_line_pipe",
+    "linepipes:gold_line_pipe",
+    "linepipes:netherite_line_pipe"
+  ]
+}

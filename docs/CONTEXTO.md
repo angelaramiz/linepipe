@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.8.4** (ver `CHANGELOG.md`).
+**0.9.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -36,7 +36,7 @@ enlaces en `REFERENCIAS.md`.
   se conecta con otras tuberías del mismo tier y con contenedores a través de un puerto instalado.
   Instalar el puerto recalcula `CONNECTIONS` (y limpia `Disconnected` de esa cara); quitarlo devuelve
   la cara a `CONNECTIONS=false` si toca un contenedor. Desde la 0.7.0 cualquier puerto
-  de los 4 tiers (cobre, hierro, oro, diamante) se instala en cualquier tubería y la GUI muestra la
+  de los 4 tiers (cobre, hierro, oro, netherita) se instala en cualquier tubería y la GUI muestra la
   cuadrícula exacta de su tier (1×3, 2×3, 3×3 o 3×5), con el tier y la velocidad efectiva en el
   subtítulo; en Inserción añade los controles de prioridad y orden.
 - **Las flechas dirigen el flujo y el modo del puerto.** Cada brazo lleva una flecha `in` (entra a
@@ -55,7 +55,7 @@ enlaces en `REFERENCIAS.md`.
   caras desconectadas a mano se guardan en el propio bloque (`Ports`, `PortFilters`, `Disconnected`,
   flechas en el blockstate) y sobreviven a recargar el mundo.
 - **Tiers y ritmo de fábrica.** Cuatro tiers de tubería y puerto: cobre 1 ítem/ciclo (2/s, 3 slots),
-  hierro 4 (8/s, 6 slots), oro 16 (32/s, 9 slots) y diamante 32 (64/s, 15 slots). Un ciclo cada 10
+  hierro 4 (8/s, 6 slots), oro 16 (32/s, 9 slots) y netherita 32 (64/s, 15 slots). Un ciclo cada 10
   ticks (medio segundo) por red; solo conectan tuberías del mismo tier y cada red reparte su
   presupuesto en round-robin entre sus fuentes activas, siempre limitado por el tier más bajo entre
   tubería, puerto fuente y puerto destino.
@@ -82,8 +82,8 @@ enlaces en `REFERENCIAS.md`.
 | `0.5.0` | 2026-12-27 | GUI del puerto con cara e inventario visible, shift-clic del inventario a filtros, botones de prioridad y orden, y quitar puerto agachado lo devuelve al inventario. |
 | `0.5.1` | 2026-12-27 | Traducción `es_mx`, limpieza de marcas huérfanas al romper o reemplazar inventarios, `mods.toml` actualizado y documentación sin contraseña RCON en texto plano. |
 | `0.6.0` | 2026-12-27 | Corrección crítica del render del puerto por `Direction` (sin `ordinal()`); modo por flecha (`in`=Extracción ámbar, `out`=Inserción azul, pausado gris con aspa); GUI única según el modo activo con layout de ancho completo, elipsis en el encabezado, filtros separados conservados y drops sin pérdida; pruebas `test_v060.py` y `check_models.py` con validación de caras. |
-| `0.7.0` | 2026-12-27 | Cuatro tiers de tuberías y puertos (cobre/hierro/oro/diamante) con velocidad 2/8/32/64 ítems/s y filtros de 3/6/9/15 slots; conexión solo entre tuberías del mismo tier, presupuesto compartido por red y límite por el tier más bajo; `PortTiers` en NBT con migración 0.6.0→cobre; drops exactos por tier; renderer con collar por tier; GUI única con cuadrícula por tier y velocidad efectiva; recetas, loot tables, idiomas y `test_v070.py`. |
-| `0.7.1` | 2026-12-27 | Hotfix visual tras QA en `runClient`: iconos `iron_port.png`, `gold_port.png` y `diamond_port.png` regenerados como PNG RGBA válidos (píxel transparente de 4 bytes en `gen_tiers.py`); `check_models.py` decodifica todos los PNG bajo `textures/` (CRC, zlib, filtros y píxeles); 3 px más de aire vertical bajo el título en `PortScreen`. |
+| `0.7.0` | 2026-12-27 | Cuatro tiers de tuberías y puertos (cobre/hierro/oro/netherita) con velocidad 2/8/32/64 ítems/s y filtros de 3/6/9/15 slots; conexión solo entre tuberías del mismo tier, presupuesto compartido por red y límite por el tier más bajo; `PortTiers` en NBT con migración 0.6.0→cobre; drops exactos por tier; renderer con collar por tier; GUI única con cuadrícula por tier y velocidad efectiva; recetas, loot tables, idiomas y `test_v070.py`. |
+| `0.7.1` | 2026-12-27 | Hotfix visual tras QA en `runClient`: iconos `iron_port.png`, `gold_port.png` y `netherite_port.png` regenerados como PNG RGBA válidos (píxel transparente de 4 bytes en `gen_tiers.py`); `check_models.py` decodifica todos los PNG bajo `textures/` (CRC, zlib, filtros y píxeles); 3 px más de aire vertical bajo el título en `PortScreen`. |
 | `0.7.2` | 2026-12-28 | Iconos 16×16 aprobados por Angel para las 4 tuberías y los 4 puertos en `textures/item/`; los modelos de ítem de tubería pasan a `minecraft:item/generated` con `layer0` propio y `check_models.py` valida modelos e iconos con decodificación PNG completa; el bloque 3D no cambia. |
 | `0.8.0` | 2026-12-28 | Rediseño 3D de las tuberías de los 4 tiers estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro (núcleo de 13 elementos, brazos de 9), 20 PNG 16×16 opacos con `*_frame.png` y 52 modelos de referencia copiados tal cual; `check_models.py` valida la nueva geometría, decodifica los `*_frame.png` y comprueba que no haya caras coplanares solapadas; render sólido, colisión, blockstates, iconos de ítem y `PipePortRenderer` sin cambios. |
 | `0.8.1` | 2026-12-28 | Ventanas de vidrio transparente estilo cristal vanilla (`minecraft:cutout`): 8 PNG nuevos `*_core.png` y `*_arm.png` (alpha 0/255, destellos y flecha legible) y 52 modelos con `render_type`; sin cambios de geometría, blockstates, colisión, iconos ni renderizador. `check_models.py` exige `render_type`, alpha 0/255 con ambos tipos de píxel en las ventanas y alpha 255 en marco, tapa y boca. |
@@ -96,7 +96,7 @@ El detalle de cada versión está en `CHANGELOG.md`.
 ## Cómo se relaciona con los referentes
 
 - **Classic Pipes (J4gm)** demuestra que se puede cubrir mucho terreno con familias de tuberías
-  especializadas (cobre, cobre avanzada, diamante, hierro, red de tuberías para ordenar y fabricar).
+  especializadas (cobre, cobre avanzada, netherita, hierro, red de tuberías para ordenar y fabricar).
   LinePipes elige el camino contrario: una sola tubería base y toda la inteligencia en puertos por
   cara y flechas.
 - **Pretty Pipes (Ellpeck)** popularizó la idea de tubería simple + módulos de tres niveles

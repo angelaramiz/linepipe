@@ -16,7 +16,7 @@ public enum PipeTier {
     COPPER("copper", "line_pipe", "port", 1, 3, 1, 3, 0xAC6943),
     IRON("iron", "iron_line_pipe", "iron_port", 4, 6, 2, 3, 0xB4BDC9),
     GOLD("gold", "gold_line_pipe", "gold_port", 16, 9, 3, 3, 0xE0B23E),
-    DIAMOND("diamond", "diamond_line_pipe", "diamond_port", 32, 15, 3, 5, 0x4FC8D4);
+    NETHERITE("netherite", "netherite_line_pipe", "netherite_port", 32, 15, 3, 5, 0x7A627A);
 
     private final String id;
     private final String pipeId;
@@ -125,7 +125,7 @@ public enum PipeTier {
         return "item/" + textureName() + "port";
     }
 
-    /** Model prefix: "" for copper, "iron_", "gold_" or "diamond_". */
+    /** Model prefix: "" for copper, "iron_", "gold_" or "netherite_". */
     public String modelPrefix() {
         return this == COPPER ? "" : id + "_";
     }
@@ -151,7 +151,7 @@ public enum PipeTier {
             case "cobre" -> COPPER;
             case "hierro" -> IRON;
             case "oro" -> GOLD;
-            case "diamante" -> DIAMOND;
+            case "netherita" -> NETHERITE;
             default -> null;
         };
     }

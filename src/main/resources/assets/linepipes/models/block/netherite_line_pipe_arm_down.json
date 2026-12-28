@@ -2,10 +2,10 @@
   "parent": "block/block",
   "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "linepipes:block/diamond_pipe_frame",
-    "side": "linepipes:block/diamond_pipe_arm",
-    "cap": "linepipes:block/diamond_pipe_cap",
-    "frame": "linepipes:block/diamond_pipe_frame"
+    "particle": "linepipes:block/netherite_pipe_frame",
+    "side": "linepipes:block/netherite_pipe_arm",
+    "cap": "linepipes:block/netherite_pipe_cap",
+    "frame": "linepipes:block/netherite_pipe_frame"
   },
   "elements": [
     {
@@ -36,7 +36,8 @@
             0,
             16,
             16
-          ]
+          ],
+          "rotation": 180
         },
         "south": {
           "texture": "#side",
@@ -45,7 +46,8 @@
             0,
             16,
             16
-          ]
+          ],
+          "rotation": 180
         },
         "west": {
           "texture": "#side",
@@ -54,7 +56,8 @@
             0,
             16,
             16
-          ]
+          ],
+          "rotation": 180
         },
         "east": {
           "texture": "#side",
@@ -63,7 +66,8 @@
             0,
             16,
             16
-          ]
+          ],
+          "rotation": 180
         }
       }
     },

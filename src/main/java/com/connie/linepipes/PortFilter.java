@@ -12,9 +12,9 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Item filter of one side of a connection port (extraction or insertion).
  *
- * <p>It stores up to {@link #MAX_SIZE} (15) entries, enough for a diamond
+ * <p>It stores up to {@link #MAX_SIZE} (15) entries, enough for a netherite
  * port, but only the first {@link #activeSlots()} entries are active: 3 for
- * copper, 6 for iron, 9 for gold and 15 for diamond. An empty active list
+ * copper, 6 for iron, 9 for gold and 15 for netherite. An empty active list
  * means no restriction. With a whitelist only matching items pass; with a
  * blacklist matching items are blocked. The metadata flag chooses between
  * matching only the item id or also its NBT data.

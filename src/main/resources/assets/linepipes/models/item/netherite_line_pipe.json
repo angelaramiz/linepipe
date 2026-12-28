@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "linepipes:item/diamond_line_pipe"
+    "layer0": "linepipes:item/netherite_line_pipe"
   }
 }

@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * (items leave the inventory) and {@code out} is an insertion port (items
  * enter it). The screen shows a single view for the active mode with the
  * exact filter grid of the installed port tier: copper 1x3 (3 slots), iron
- * 2x3 (6), gold 3x3 (9) and diamond 3x5 (15). In insertion mode it also shows
+ * 2x3 (6), gold 3x3 (9) and netherite 3x5 (15). In insertion mode it also shows
  * the priority and line order controls. Both filters stay stored separately
  * in the pipe, so turning the arrow with the wrench never loses either list.
  *

@@ -6,7 +6,7 @@
       "entries": [
         {
           "type": "minecraft:item",
-          "name": "linepipes:diamond_line_pipe"
+          "name": "linepipes:netherite_line_pipe"
         }
       ],
       "conditions": [

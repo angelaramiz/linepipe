@@ -207,7 +207,7 @@ def dir_vector(name):
 def check_models(check):
     names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
     check("modelos: hay 52 JSON de bloque", len(names) == 52, f"hay {len(names)}")
-    tiers = ("line_pipe", "iron_line_pipe", "gold_line_pipe", "diamond_line_pipe")
+    tiers = ("line_pipe", "iron_line_pipe", "gold_line_pipe", "netherite_line_pipe")
     cutout_missing = []
     core_bad = []
     arm_bad = []
@@ -262,12 +262,12 @@ def check_models(check):
           not arm_bad, "; ".join(arm_bad[:4]))
     # Los 48 brazos existen para los 4 tiers y las 6 caras en out e in.
     expected_arms = {f"{prefix}line_pipe_arm_{face}{suffix}.json"
-                     for prefix in ("", "iron_", "gold_", "diamond_")
+                     for prefix in ("", "iron_", "gold_", "netherite_")
                      for face in FACE_LOWER.values() for suffix in ("", "_in")}
     check("modelos: 48 brazos (4 tiers x 6 caras x out/in) presentes",
           expected_arms <= set(names), f"faltan {sorted(expected_arms - set(names))[:4]}")
     check("modelos: 4 nucleos presentes",
-          all(f"{prefix}line_pipe_core.json" in names for prefix in ("", "iron_", "gold_", "diamond_")),
+          all(f"{prefix}line_pipe_core.json" in names for prefix in ("", "iron_", "gold_", "netherite_")),
           "falta algun nucleo")
     _ = tiers
 

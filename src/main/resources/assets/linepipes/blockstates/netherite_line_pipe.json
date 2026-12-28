@@ -2,7 +2,7 @@
   "multipart": [
     {
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_core"
+        "model": "linepipes:block/netherite_line_pipe_core"
       }
     },
     {
@@ -11,7 +11,7 @@
         "north_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_north"
+        "model": "linepipes:block/netherite_line_pipe_arm_north"
       }
     },
     {
@@ -20,7 +20,7 @@
         "north_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_north_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_north_in"
       }
     },
     {
@@ -29,7 +29,7 @@
         "south_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_south"
+        "model": "linepipes:block/netherite_line_pipe_arm_south"
       }
     },
     {
@@ -38,7 +38,7 @@
         "south_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_south_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_south_in"
       }
     },
     {
@@ -47,7 +47,7 @@
         "west_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_west"
+        "model": "linepipes:block/netherite_line_pipe_arm_west"
       }
     },
     {
@@ -56,7 +56,7 @@
         "west_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_west_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_west_in"
       }
     },
     {
@@ -65,7 +65,7 @@
         "east_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_east"
+        "model": "linepipes:block/netherite_line_pipe_arm_east"
       }
     },
     {
@@ -74,7 +74,7 @@
         "east_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_east_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_east_in"
       }
     },
     {
@@ -83,7 +83,7 @@
         "down_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_down"
+        "model": "linepipes:block/netherite_line_pipe_arm_down"
       }
     },
     {
@@ -92,7 +92,7 @@
         "down_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_down_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_down_in"
       }
     },
     {
@@ -101,7 +101,7 @@
         "up_arrow": "out"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_up"
+        "model": "linepipes:block/netherite_line_pipe_arm_up"
       }
     },
     {
@@ -110,7 +110,7 @@
         "up_arrow": "in"
       },
       "apply": {
-        "model": "linepipes:block/diamond_line_pipe_arm_up_in"
+        "model": "linepipes:block/netherite_line_pipe_arm_up_in"
       }
     }
   ]

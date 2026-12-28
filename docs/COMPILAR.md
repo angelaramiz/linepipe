@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.4`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.9.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -33,6 +33,8 @@ python tools\check_models.py
 No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 52 modelos de tuberia, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`. Desde la 0.8.2 exige el vidrio del nucleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor ni Java) valida ademas la `VoxelShape` 5.45..10.55, las cajas de `COLLARS`/`BANDS`/`SOCKETS`, los modelos delgados y el mapeo UV de la banda en las 24 caras laterales (extraccion e insercion) y las 12 tapas. Desde la 0.8.3 los 6 PNG de triangulos (`*_arm.png` y `port_indicator_extract/insert.png`) se instalan byte a byte con su SHA-256 (check_models queda en 2732: 2726 base + 6 de las 2 claves de mensaje nuevas en los 3 idiomas) y `test_v083.py` (18 comprobaciones, sin servidor las estaticas) valida esas texturas, la auto-orientacion al colocar, la desconexion manual con `Shift + clic derecho` y su NBT. Desde la 0.8.4 no hay brazo hacia un contenedor sin puerto (modelos y texturas sin cambios; `check_models.py` sigue en 2732) y `test_v084.py` (8 comprobaciones: 2 estaticas y 6 en servidor) valida la regla nueva: sin puerto no hay `CONNECTIONS` ni brazo, instalar con item o comando conecta y transfiere, quitar con `Shift + llave` desconecta, tuberia-tuberia y desconexion manual siguen funcionando, y colocar contra un cofre deja la cara `IN` con el brazo oculto hasta instalar el puerto.
 
 ## Probar con el servidor de prueba
+
+Las suites del Hito 3 son `tools/test_h3f1.py`, `tools/test_h3f2.py` y `tools/test_h3f3.py` (ademas de las suites historicas).
 
 Las pruebas de integracion usan RCON en `127.0.0.1:25575` (contrasena `<RCON_PASSWORD>` en el servidor local de pruebas, mundo plano en `-2..8 / 99..101`). Hay que tener el servidor Forge 1.20.1 encendido con el jar nuevo en `mods` y RCON habilitado en `server.properties`:
 

@@ -60,7 +60,7 @@ TIERS = [
     ("copper", "line_pipe", "port", 1, 3, 2, 0),
     ("iron", "iron_line_pipe", "iron_port", 4, 6, 8, 1),
     ("gold", "gold_line_pipe", "gold_port", 16, 9, 32, 2),
-    ("diamond", "diamond_line_pipe", "diamond_port", 32, 15, 64, 3),
+    ("netherite", "netherite_line_pipe", "netherite_port", 32, 15, 64, 3),
 ]
 TIER_BY_ID = {tid: (pipe, port, per_cycle, slots, per_sec, ordinal)
               for tid, pipe, port, per_cycle, slots, per_sec, ordinal in TIERS}
@@ -185,7 +185,7 @@ def test_static_contract(check):
         re.search(r'%s\("%s",\s*"%s",\s*"%s",\s*%d,\s*%d,\s*%d,\s*%d,' % (
             tid.upper(), tid, pipe, port, per_cycle, slots,
             1 if tid == "copper" else (2 if tid == "iron" else 3),
-            3 if tid != "diamond" else 5), sources["PipeTier.java"])
+            3 if tid != "netherite" else 5), sources["PipeTier.java"])
         for tid, pipe, port, per_cycle, slots, _, _ in TIERS)
     contract = (
         "MAX_SIZE = 15" in sources["PortFilter.java"]
@@ -261,15 +261,15 @@ def test_static_texts_layout_docs(check):
 
 def test_no_connection_between_tiers(rc, check):
     clean(rc)
-    rc.cmd(f"setblock {pos((1, 100, 0))} linepipes:diamond_line_pipe")
+    rc.cmd(f"setblock {pos((1, 100, 0))} linepipes:netherite_line_pipe")
     rc.cmd(f"setblock {pos((2, 100, 0))} linepipes:iron_line_pipe")
     time.sleep(0.15)
-    diamond_east = command_ok(rc, f"execute if block {pos((1, 100, 0))} linepipes:diamond_line_pipe[east=true]")
+    netherite_east = command_ok(rc, f"execute if block {pos((1, 100, 0))} linepipes:netherite_line_pipe[east=true]")
     iron_west = command_ok(rc, f"execute if block {pos((2, 100, 0))} linepipes:iron_line_pipe[west=true]")
     info_d = rc.cmd(f"linepipes info {pos((1, 100, 0))}")
     info_i = rc.cmd(f"linepipes info {pos((2, 100, 0))}")
     isolated = ("Red de 1 tubos" in info_d and "Red de 1 tubos" in info_i
-                and "tier diamond" in info_d and "tier iron" in info_i)
+                and "tier netherite" in info_d and "tier iron" in info_i)
 
     setup_parallel_tiers(rc)
     time.sleep(0.15)
@@ -286,10 +286,10 @@ def test_no_connection_between_tiers(rc, check):
                    and dst1 == {"minecraft:iron_ingot": 16}
                    and "tier copper" in info0 and "tier iron" in info1
                    and "Red de 1 tubos" in info0 and "Red de 1 tubos" in info1)
-    ok = (not diamond_east and not iron_west and isolated
+    ok = (not netherite_east and not iron_west and isolated
           and not p0_south and not p1_north and parallel_ok)
     check("Tiers distintos no conectan (blockstate y red separada); lineas paralelas cobre/hierro no se mezclan",
-          ok, f"diamond_east={diamond_east} iron_west={iron_west} aisladas={isolated} "
+          ok, f"netherite_east={netherite_east} iron_west={iron_west} aisladas={isolated} "
               f"paralelas_conectadas={p0_south}/{p1_north} dst={dst0}/{dst1} "
               f"info0={info0.splitlines()[:1]} info1={info1.splitlines()[:1]}")
 
@@ -400,12 +400,12 @@ def test_batch_multi_stack_and_split_destinations(rc, check):
 
 def test_mixed_port_pipe_combinations(rc, check):
     cases = [
-        ("diamond_line_pipe", "copper", "copper", 1, "cobre en diamante"),
-        ("line_pipe", "diamond", "diamond", 1, "diamante en cobre"),
+        ("netherite_line_pipe", "copper", "copper", 1, "cobre en netherita"),
+        ("line_pipe", "netherite", "netherite", 1, "netherita en cobre"),
         ("gold_line_pipe", "iron", "iron", 4, "hierro en oro"),
-        ("diamond_line_pipe", "iron", "iron", 4, "hierro en diamante"),
-        ("diamond_line_pipe", "copper", "diamond", 1, "source cobre, sink diamante"),
-        ("diamond_line_pipe", "diamond", "copper", 1, "source diamante, sink cobre"),
+        ("netherite_line_pipe", "iron", "iron", 4, "hierro en netherita"),
+        ("netherite_line_pipe", "copper", "netherite", 1, "source cobre, sink netherita"),
+        ("netherite_line_pipe", "netherite", "copper", 1, "source netherita, sink cobre"),
         ("gold_line_pipe", "gold", "copper", 1, "sink cobre en oro"),
     ]
     problems = []
@@ -465,17 +465,17 @@ def test_shared_network_budget_round_robin(rc, check):
                  and gold_measure[0] == [16, 16, 16, 16]
                  and gold_measure[1] == [32, 32] and gold_measure[2] == 64)
 
-    # b) Red de diamante (32/ciclo): fuente de hierro (4) en cara sur (se descubre
-    #    antes que oeste) y fuente de diamante (32) en cara oeste. En dos ciclos
+    # b) Red de netherita (32/ciclo): fuente de hierro (4) en cara sur (se descubre
+    #    antes que oeste) y fuente de netherita (32) en cara oeste. En dos ciclos
     #    forzados cada fuente arranca una vez: el ciclo que empieza por el hierro
-    #    mueve 4 + 28 y el que empieza por el diamante mueve 0 + 32; en total
-    #    hierro pierde 4 y diamante 60, con 32 movidos en cada ciclo.
+    #    mueve 4 + 28 y el que empieza por el netherita mueve 0 + 32; en total
+    #    hierro pierde 4 y netherita 60, con 32 movidos en cada ciclo.
     clean(rc)
     P1, P2 = (1, 100, 0), (2, 100, 0)
-    S_iron, S_diamond, DST = (1, 100, 1), (0, 100, 0), (3, 100, 0)
-    for p, block in ((S_iron, "minecraft:barrel"), (S_diamond, "minecraft:barrel"),
-                     (DST, "minecraft:barrel"), (P1, "linepipes:diamond_line_pipe"),
-                     (P2, "linepipes:diamond_line_pipe")):
+    S_iron, S_netherite, DST = (1, 100, 1), (0, 100, 0), (3, 100, 0)
+    for p, block in ((S_iron, "minecraft:barrel"), (S_netherite, "minecraft:barrel"),
+                     (DST, "minecraft:barrel"), (P1, "linepipes:netherite_line_pipe"),
+                     (P2, "linepipes:netherite_line_pipe")):
         rc.cmd(f"setblock {pos(p)} {block}")
     rc.cmd(f"linepipes arrow {pos(P1)} south in")
     rc.cmd(f"linepipes arrow {pos(P1)} west in")
@@ -483,21 +483,21 @@ def test_shared_network_budget_round_robin(rc, check):
     rc.cmd(f"linepipes arrow {pos(P2)} west in")
     rc.cmd(f"linepipes arrow {pos(P2)} east out")
     rc.cmd(f"linepipes port {pos(P1)} south install iron")
-    rc.cmd(f"linepipes port {pos(P1)} west install diamond")
-    rc.cmd(f"linepipes port {pos(P2)} east install diamond")
+    rc.cmd(f"linepipes port {pos(P1)} west install netherite")
+    rc.cmd(f"linepipes port {pos(P2)} east install netherite")
 
     def refill_mixed():
-        for source in (S_iron, S_diamond, DST):
+        for source in (S_iron, S_netherite, DST):
             rc.cmd(f"setblock {pos(source)} minecraft:barrel")
         fill(rc, S_iron, "minecraft:iron_ingot", 64, 1)
-        fill(rc, S_diamond, "minecraft:iron_ingot", 64, 1)
+        fill(rc, S_netherite, "minecraft:iron_ingot", 64, 1)
 
-    mixed_measure = measure_cycles(rc, P1, [S_iron, S_diamond], DST, 2, refill_mixed)
+    mixed_measure = measure_cycles(rc, P1, [S_iron, S_netherite], DST, 2, refill_mixed)
     mixed_ok = (mixed_measure is not None
                 and mixed_measure[0] == [32, 32]
                 and mixed_measure[1] == [4, 60] and mixed_measure[2] == 64)
 
-    check("Presupuesto compartido por red y round-robin: 2 fuentes oro comparten 16 (32 c/u en 4 ciclos); fuente hierro en red diamante gasta 4 por ciclo y el resto queda para la de diamante",
+    check("Presupuesto compartido por red y round-robin: 2 fuentes oro comparten 16 (32 c/u en 4 ciclos); fuente hierro en red netherita gasta 4 por ciclo y el resto queda para la de netherita",
           shared_ok and mixed_ok,
           f"compartido={shared_ok} {gold_measure} mixto={mixed_ok} {mixed_measure}")
 
@@ -527,7 +527,7 @@ def test_filter_slots_per_tier_and_hidden_slots(rc, check):
         details.append(f"{tid}:added={added},extra={extra[-40:]!r},list={listing[:70]!r}")
 
     # Slots ocultos (indice 3+) ignorados por allows() en un puerto de cobre:
-    # lista blanca activa con hierro/oro/cobre; el diamante inyectado en el
+    # lista blanca activa con hierro/oro/cobre; el netherita inyectado en el
     # cuarto slot no debe pasar, y el oro si (el cobre mueve 1 por ciclo).
     p = setup_single(rc, "line_pipe", "copper", "copper")
     nbt = ('{PortFilters:{west:{Extract:{Whitelist:1b,MatchNbt:0b,Items:['
@@ -543,7 +543,7 @@ def test_filter_slots_per_tier_and_hidden_slots(rc, check):
     hidden_ok = (dst.get("minecraft:gold_ingot", 0) >= 2
                  and dst.get("minecraft:diamond", 0) == 0
                  and src.get("minecraft:diamond", 0) == 2
-                 and "3/3" in listing and "diamond" not in listing)
+                 and "3/3" in listing and "netherite" not in listing)
     check("Slots de filtro por tier (3/6/9/15), tope al anadir y allows() solo con los slots activos (ignora slots ocultos)",
           not problems and hidden_ok,
           f"fallos={problems} {' '.join(details)} ocultos={hidden_ok} "
@@ -554,16 +554,16 @@ def test_info_and_recipes_all_tiers(rc, check):
     clean(rc)
     P = (1, 100, 0)
     rc.cmd(f"setblock {pos((0, 100, 0))} minecraft:barrel")
-    rc.cmd(f"setblock {pos(P)} linepipes:diamond_line_pipe")
+    rc.cmd(f"setblock {pos(P)} linepipes:netherite_line_pipe")
     for face, posn in (("east", (2, 100, 0)), ("north", (1, 100, -1)),
                        ("south", (1, 100, 1)), ("up", (1, 101, 0))):
         rc.cmd(f"setblock {pos(posn)} minecraft:barrel")
     rc.cmd(f"linepipes port {pos(P)} west install copper")
     rc.cmd(f"linepipes port {pos(P)} east install iron")
     rc.cmd(f"linepipes port {pos(P)} north install gold")
-    rc.cmd(f"linepipes port {pos(P)} south install diamond")
+    rc.cmd(f"linepipes port {pos(P)} south install netherite")
     info = rc.cmd(f"linepipes info {pos(P)}")
-    info_ok = ("tier diamond, 32 items/ciclo, 64 items/s" in info
+    info_ok = ("tier netherite, 32 items/ciclo, 64 items/s" in info
                and "puerto copper (3 slots)" in info
                and "puerto iron (6 slots)" in info
                and "puerto gold (9 slots)" in info
@@ -572,8 +572,8 @@ def test_info_and_recipes_all_tiers(rc, check):
     recipes = rc.cmd("linepipes recipes")
     expected_recipes = [
         "linepipes:line_pipe", "linepipes:iron_line_pipe", "linepipes:gold_line_pipe",
-        "linepipes:diamond_line_pipe", "linepipes:port", "linepipes:iron_port",
-        "linepipes:gold_port", "linepipes:diamond_port", "linepipes:port_marker",
+        "linepipes:netherite_line_pipe", "linepipes:port", "linepipes:iron_port",
+        "linepipes:gold_port", "linepipes:netherite_port", "linepipes:port_marker",
         "linepipes:pipe_wrench",
     ]
     recipes_ok = all(f"Receta {rid}: cargada" in recipes for rid in expected_recipes)
@@ -584,7 +584,7 @@ def test_info_and_recipes_all_tiers(rc, check):
 def test_install_replacement_rejected(rc, check):
     p = setup_single(rc, "line_pipe", "iron", "iron")
     rc.cmd(f"linepipes port {pos(p)} west extract add minecraft:iron_ingot")
-    reply_cmd = rc.cmd(f"linepipes port {pos(p)} west install diamond")
+    reply_cmd = rc.cmd(f"linepipes port {pos(p)} west install netherite")
     tiers_after_cmd = tier_bytes(rc, p)
     parity_after_cmd = port_bytes(rc, p)
     filter_after_cmd = filter_items(rc, p, "west", "Extract")
@@ -598,13 +598,13 @@ def test_install_replacement_rejected(rc, check):
         bot = PortBot()
         try:
             bot_reset(rc, bot)
-            rc.cmd(f"item replace entity {BOT_NAME} container.8 with linepipes:diamond_port 1")
+            rc.cmd(f"item replace entity {BOT_NAME} container.8 with linepipes:netherite_port 1")
             time.sleep(0.15)
             bot.cmd("HAND 8")
             use = bot.cmd(f"USE {pos(p)} {WEST}")
             time.sleep(0.15)
             player = player_items(rc)
-            ok_bot = (use.get("ok") and player.get("linepipes:diamond_port") == 1
+            ok_bot = (use.get("ok") and player.get("linepipes:netherite_port") == 1
                       and tier_bytes(rc, p)[WEST] == 1
                       and port_bytes(rc, p)[WEST] == "1b"
                       and filter_items(rc, p, "west", "Extract") == [("minecraft:iron_ingot", 1)])
@@ -620,11 +620,11 @@ def test_drops_all_port_tiers(rc, check):
     clean(rc)
     P = (1, 100, 0)
     rc.cmd(f"setblock {pos((0, 100, 0))} minecraft:barrel")
-    rc.cmd(f"setblock {pos(P)} linepipes:diamond_line_pipe")
+    rc.cmd(f"setblock {pos(P)} linepipes:netherite_line_pipe")
     for face, posn in (("east", (2, 100, 0)), ("north", (1, 100, -1)),
                        ("south", (1, 100, 1))):
         rc.cmd(f"setblock {pos(posn)} minecraft:barrel")
-    for face, tier in (("west", "copper"), ("east", "iron"), ("north", "gold"), ("south", "diamond")):
+    for face, tier in (("west", "copper"), ("east", "iron"), ("north", "gold"), ("south", "netherite")):
         rc.cmd(f"linepipes port {pos(P)} {face} install {tier}")
     rc.cmd(f"linepipes port {pos(P)} west extract add minecraft:iron_ingot")
     time.sleep(0.1)
@@ -633,7 +633,7 @@ def test_drops_all_port_tiers(rc, check):
     time.sleep(0.2)
     got_break = drops(rc, P, radius=6)
     expected_break = {"linepipes:port": 1, "linepipes:iron_port": 1,
-                      "linepipes:gold_port": 1, "linepipes:diamond_port": 1,
+                      "linepipes:gold_port": 1, "linepipes:netherite_port": 1,
                       "minecraft:iron_ingot": 1}
     break_ok = got_break == expected_break
 
@@ -642,14 +642,14 @@ def test_drops_all_port_tiers(rc, check):
     rc.cmd(f"setblock {pos((0, 100, 0))} minecraft:barrel")
     rc.cmd(f"setblock {pos((2, 100, 0))} minecraft:barrel")
     rc.cmd(f"setblock {pos(P)} linepipes:gold_line_pipe")
-    rc.cmd(f"linepipes port {pos(P)} west install diamond")
+    rc.cmd(f"linepipes port {pos(P)} west install netherite")
     rc.cmd(f"linepipes port {pos(P)} west extract add minecraft:gold_ingot")
     time.sleep(0.1)
     kill_drops(rc, P, radius=6)
     removed = rc.cmd(f"linepipes port {pos(P)} west remove")
     time.sleep(0.15)
     got_remove = drops(rc, P, radius=6)
-    remove_ok = (got_remove == {"linepipes:diamond_port": 1, "minecraft:gold_ingot": 1}
+    remove_ok = (got_remove == {"linepipes:netherite_port": 1, "minecraft:gold_ingot": 1}
                  and "Puerto quitado" in removed
                  and port_bytes(rc, P)[WEST] == "0b"
                  and tier_bytes(rc, P)[WEST] == 0
@@ -660,7 +660,7 @@ def test_drops_all_port_tiers(rc, check):
 
 def test_break_survival_and_creative_bot(rc, check):
     if not bot_available():
-        check("Rotura real con jugador: supervivencia dropea tuberia, puerto diamante y filtro; creativo no dropea nada",
+        check("Rotura real con jugador: supervivencia dropea tuberia, puerto netherita y filtro; creativo no dropea nada",
               None, "OMITIDA: falta node o tools/bot/node_modules/mineflayer")
         return
     pipe = (2, 100, 0)
@@ -669,9 +669,9 @@ def test_break_survival_and_creative_bot(rc, check):
         clean(rc)
         rc.cmd("fill 0 99 -3 4 99 3 minecraft:stone")
         rc.cmd(f"setblock {pos((1, 100, 0))} minecraft:barrel")
-        rc.cmd(f"setblock {pos(pipe)} linepipes:diamond_line_pipe")
+        rc.cmd(f"setblock {pos(pipe)} linepipes:netherite_line_pipe")
         rc.cmd(f"linepipes arrow {pos(pipe)} west in")
-        rc.cmd(f"linepipes port {pos(pipe)} west install diamond")
+        rc.cmd(f"linepipes port {pos(pipe)} west install netherite")
         rc.cmd(f"linepipes port {pos(pipe)} west extract add minecraft:iron_ingot")
         time.sleep(0.1)
         kill_drops(rc, pipe, radius=6)
@@ -679,16 +679,16 @@ def test_break_survival_and_creative_bot(rc, check):
         time.sleep(0.35)
         got = drops(rc, pipe, radius=6)
         results[gamemode] = (broke, got)
-    expected_survival = {"linepipes:diamond_line_pipe": 1, "linepipes:diamond_port": 1,
+    expected_survival = {"linepipes:netherite_line_pipe": 1, "linepipes:netherite_port": 1,
                          "minecraft:iron_ingot": 1}
     ok = (results["survival"][0] is True and results["survival"][1] == expected_survival
           and results["creative"][0] is True and results["creative"][1] == {})
-    check("Rotura real con jugador: supervivencia dropea tuberia, puerto diamante y filtro; creativo no dropea nada",
+    check("Rotura real con jugador: supervivencia dropea tuberia, puerto netherita y filtro; creativo no dropea nada",
           ok, f"resultados={results}")
 
 
 def test_wrench_and_empty_hand_removal_bot(rc, bot, check):
-    p = setup_single(rc, "diamond_line_pipe", "diamond", "diamond")
+    p = setup_single(rc, "netherite_line_pipe", "netherite", "netherite")
     rc.cmd(f"linepipes port {pos(p)} west extract add minecraft:iron_ingot")
     bot_reset(rc, bot, x=4.5, z=0.5)
     rc.cmd(f"item replace entity {BOT_NAME} container.8 with linepipes:pipe_wrench 1")
@@ -701,13 +701,13 @@ def test_wrench_and_empty_hand_removal_bot(rc, bot, check):
     ground_wrench = drops(rc, p, radius=5)
     iron_total = (player_wrench.get("minecraft:iron_ingot", 0)
                   + ground_wrench.get("minecraft:iron_ingot", 0))
-    diamond_total = (player_wrench.get("linepipes:diamond_port", 0)
-                     + ground_wrench.get("linepipes:diamond_port", 0))
-    wrench_ok = (removed.get("ok") and player_wrench.get("linepipes:diamond_port") == 1
+    netherite_total = (player_wrench.get("linepipes:netherite_port", 0)
+                     + ground_wrench.get("linepipes:netherite_port", 0))
+    wrench_ok = (removed.get("ok") and player_wrench.get("linepipes:netherite_port") == 1
                  and player_wrench.get("linepipes:pipe_wrench") == 1
                  and port_bytes(rc, p)[WEST] == "0b" and tier_bytes(rc, p)[WEST] == 0
                  and filter_items(rc, p, "west", "Extract") == []
-                 and iron_total == 1 and diamond_total == 1)
+                 and iron_total == 1 and netherite_total == 1)
 
     # Mano vacia agachado con puerto de hierro: devuelve el item de SU tier.
     rc.cmd(f"linepipes port {pos(p)} west install iron")
@@ -718,7 +718,7 @@ def test_wrench_and_empty_hand_removal_bot(rc, bot, check):
     time.sleep(0.25)
     player_hand = player_items(rc)
     hand_ok = (removed2.get("ok") and player_hand.get("linepipes:iron_port") == 1
-               and "linepipes:diamond_port" not in player_hand
+               and "linepipes:netherite_port" not in player_hand
                and port_bytes(rc, p)[WEST] == "0b" and tier_bytes(rc, p)[WEST] == 0)
     check("Retirar puerto con llave agachado (y mano vacia) devuelve exactamente el item de su PortTier al inventario",
           wrench_ok and hand_ok,
@@ -761,8 +761,8 @@ def test_gui_tiers_and_effective_speed(rc, bot, check):
                        f"shift={slots_after.get(str(slots - 1))},again={again.get('changed')},"
                        f"entries={len(entries)},player={player.get('minecraft:apple')}")
 
-    # Velocidad efectiva en la GUI: puerto de cobre en tuberia de diamante = 2 items/s.
-    p = setup_single(rc, "diamond_line_pipe", "copper", "copper")
+    # Velocidad efectiva en la GUI: puerto de cobre en tuberia de netherita = 2 items/s.
+    p = setup_single(rc, "netherite_line_pipe", "copper", "copper")
     bot_reset(rc, bot, x=2.5, z=0.5)
     opened = bot.cmd(f"OPEN {pos(p)} {WEST}")
     data = opened.get("data", {})
@@ -793,13 +793,13 @@ def test_nbt_migration_and_persistence(rc, check):
                   and "puerto iron" not in info
                   and "no se pudo anadir" in fourth and "3/3" in listing)
 
-    # b) Persistencia real en disco (chunk lejano): puerto diamante con 4 filtros
+    # b) Persistencia real en disco (chunk lejano): puerto netherita con 4 filtros
     #    sobrevive a descargar y recargar; luego migracion a cobre tambien persiste.
     rc.cmd(f"forceload add {FAR_CHUNK}")
     rc.cmd(f"setblock {pos(FAR_INV)} minecraft:barrel")
-    rc.cmd(f"setblock {pos(FAR_PIPE)} linepipes:diamond_line_pipe")
+    rc.cmd(f"setblock {pos(FAR_PIPE)} linepipes:netherite_line_pipe")
     rc.cmd(f"linepipes arrow {pos(FAR_PIPE)} west in")
-    rc.cmd(f"linepipes port {pos(FAR_PIPE)} west install diamond")
+    rc.cmd(f"linepipes port {pos(FAR_PIPE)} west install netherite")
     for item in FILTER_ITEMS[:4]:
         rc.cmd(f"linepipes port {pos(FAR_PIPE)} west extract add {item}")
     rc.cmd("save-all flush")
@@ -814,7 +814,7 @@ def test_nbt_migration_and_persistence(rc, check):
     listing_reload = rc.cmd(f"linepipes port {pos(FAR_PIPE)} west extract list")
     reload_ok = (saved_tiers[WEST] == 3 and loaded_tiers[WEST] == 3
                  and port_bytes(rc, FAR_PIPE)[WEST] == "1b"
-                 and "tier diamond, 32 items/ciclo, 64 items/s" in info_reload
+                 and "tier netherite, 32 items/ciclo, 64 items/s" in info_reload
                  and "puerto diamond (15 slots)" in info_reload
                  and "4/15" in listing_reload)
 

@@ -46,7 +46,7 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Esa cara del tubo no toca ningun inventario."));
     private static final SimpleCommandExceptionType BAD_TIER =
         new SimpleCommandExceptionType(Component.literal(
-            "Tier invalido: usa copper/cobre, iron/hierro, gold/oro o diamond/diamante."));
+            "Tier invalido: usa copper/cobre, iron/hierro, gold/oro o netherite/netherita."));
     private static final SimpleCommandExceptionType NO_INSTALLED_PORT =
         new SimpleCommandExceptionType(Component.literal(
             "Esa cara no tiene un puerto instalado. Usa el item Puerto de conexion o /linepipes port <pos> <cara> install."));
@@ -102,7 +102,7 @@ public final class LinePipesCommand {
                         .executes(context -> installPort(context, PipeTier.COPPER))
                         .then(Commands.argument("tier", StringArgumentType.word())
                             .suggests((context, builder) -> SharedSuggestionProvider.suggest(
-                                new String[]{"copper", "iron", "gold", "diamond"}, builder))
+                                new String[]{"copper", "iron", "gold", "netherite"}, builder))
                             .executes(context -> installPort(context,
                                 parseTier(StringArgumentType.getString(context, "tier"))))))
                     .then(Commands.literal("remove")
@@ -190,8 +190,8 @@ public final class LinePipesCommand {
         RecipeManager manager = context.getSource().getServer().getRecipeManager();
         String[] ids = {
             "linepipes:line_pipe", "linepipes:iron_line_pipe", "linepipes:gold_line_pipe",
-            "linepipes:diamond_line_pipe", "linepipes:port", "linepipes:iron_port",
-            "linepipes:gold_port", "linepipes:diamond_port", "linepipes:port_marker",
+            "linepipes:netherite_line_pipe", "linepipes:port", "linepipes:iron_port",
+            "linepipes:gold_port", "linepipes:netherite_port", "linepipes:port_marker",
             "linepipes:pipe_wrench"
         };
         int found = 0;

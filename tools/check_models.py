@@ -1,6 +1,6 @@
 """Comprueba modelos, texturas, recetas e idiomas de LinePipes (4 tiers) sin juego.
 
-Verifica que para cada tier (cobre, hierro, oro, diamante):
+Verifica que para cada tier (cobre, hierro, oro, netherita):
 - el blockstate cubre el nucleo y los 6 brazos en sus dos estados (out e in);
 - cada modelo referenciado existe y sus texturas tambien (16x16);
 - todos los PNG bajo textures/ se decodifican por completo (CRC, zlib, filtros
@@ -51,8 +51,8 @@ TIERS = [
      "collar": "iron_port_collar", "items": 4, "slots": 6, "rows": 2, "cols": 3},
     {"id": "gold", "prefix": "gold_", "pipe": "gold_line_pipe", "port": "gold_port",
      "collar": "gold_port_collar", "items": 16, "slots": 9, "rows": 3, "cols": 3},
-    {"id": "diamond", "prefix": "diamond_", "pipe": "diamond_line_pipe",
-     "port": "diamond_port", "collar": "diamond_port_collar",
+    {"id": "netherite", "prefix": "netherite_", "pipe": "netherite_line_pipe",
+     "port": "netherite_port", "collar": "netherite_port_collar",
      "items": 32, "slots": 15, "rows": 3, "cols": 5},
 ]
 

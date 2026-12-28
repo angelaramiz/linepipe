@@ -7,14 +7,14 @@
   ],
   "key": {
     "M": {
-      "item": "minecraft:diamond"
+      "item": "minecraft:netherite_ingot"
     },
     "G": {
       "item": "minecraft:glass"
     }
   },
   "result": {
-    "item": "linepipes:diamond_port",
+    "item": "linepipes:netherite_port",
     "count": 4
   }
 }

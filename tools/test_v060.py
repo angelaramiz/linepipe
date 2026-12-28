@@ -157,7 +157,7 @@ def test_single_view_layout_and_ellipsis(check):
     W, H = consts["PANEL_W"], consts["PANEL_H"]
 
     # Rejilla dinamica por tier: 1x3, 2x3, 3x3 y 3x5 (filas x columnas).
-    tier_shapes = {"copper": (1, 3), "iron": (2, 3), "gold": (3, 3), "diamond": (3, 5)}
+    tier_shapes = {"copper": (1, 3), "iron": (2, 3), "gold": (3, 3), "netherite": (3, 5)}
     slot_fit = []
     grid_ok = ("EXTRACT_X" not in consts and "INSERT_X" not in consts
                and "Container active = extracting ? extract : insert;" in menu_src
@@ -238,7 +238,7 @@ def test_single_view_layout_and_ellipsis(check):
                 too_wide.append(f"{lang_name}:{key}")
         tier_line = lang["linepipes.port.tier_line"]
         for tier_key in ("linepipes.tier.copper", "linepipes.tier.iron",
-                         "linepipes.tier.gold", "linepipes.tier.diamond"):
+                         "linepipes.tier.gold", "linepipes.tier.netherite"):
             for speed in (2, 8, 32, 64):
                 text = tier_line % (lang[tier_key], speed)
                 if text_width(text) > W - 2 * margin:
