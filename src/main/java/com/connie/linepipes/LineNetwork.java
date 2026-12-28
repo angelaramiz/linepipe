@@ -317,7 +317,8 @@ public final class LineNetwork {
             }
             Map<BlockPos, Integer> fromSource = distancesByPipe.computeIfAbsent(
                 source.pipe, start -> directedDistances(start, edges));
-            moved += transferFrom(level, source, ports, fromSource, budget);
+            moved += transferFrom(level, source, ports, fromSource, budget, be,
+                networkTier == PipeTier.IRON);
         }
         // Store the next index within the current source list, so the rotation
         // never resets and the shared budget is shared fairly across cycles.
@@ -389,7 +390,8 @@ public final class LineNetwork {
 
     private static int transferFrom(ServerLevel level, Port source, List<Port> ports,
                                     Map<BlockPos, Integer> distancesFromSource,
-                                    CycleBudget budget) {
+                                    CycleBudget budget, PipeBlockEntity dispatcher,
+                                    boolean ironRoundRobin) {
         IItemHandler handler = source.handler;
         PortFilter extractFilter = source.owner.extractFilter(source.face);
         int moved = 0;
@@ -405,6 +407,34 @@ public final class LineNetwork {
                     break;
                 }
                 int allowance = Math.min(budget.sourceLeft[source.index], budget.networkLeft);
+                if (ironRoundRobin) {
+                    // Hierro: un objeto por turno entre las salidas validas. El
+                    // anillo se ordena por prioridad, orden, posicion y cara;
+                    // las salidas llenas, desconectadas o filtradas no entran
+                    // en el anillo, y el turno solo avanza cuando hay entrega.
+                    List<Port> ring = roundRobinDestinations(
+                        ports, source, stack, distancesFromSource, budget);
+                    if (ring.isEmpty()) {
+                        break;
+                    }
+                    int start = Math.floorMod(dispatcher.roundRobinTurn(), ring.size());
+                    boolean delivered = false;
+                    for (int step = 0; step < ring.size(); step++) {
+                        Port destination = ring.get((start + step) % ring.size());
+                        int reallyMoved = attemptTransfer(level, source, handler, slot, stack,
+                            destination, budget, 1);
+                        if (reallyMoved > 0) {
+                            moved += reallyMoved;
+                            dispatcher.advanceRoundRobinTurn();
+                            delivered = true;
+                            break;
+                        }
+                    }
+                    if (!delivered) {
+                        break;
+                    }
+                    continue;
+                }
                 List<Port> destinations = destinations(ports, source, stack, distancesFromSource, budget);
                 if (destinations.isEmpty()) {
                     break;
@@ -459,6 +489,49 @@ public final class LineNetwork {
     }
 
     /**
+     * Intenta mover hasta {@code maxAmount} objetos del stack fuente al destino
+     * indicado, con simulacion previa y devolucion a la fuente si el destino
+     * rechaza parte. Devuelve la cantidad realmente movida.
+     */
+    private static int attemptTransfer(ServerLevel level, Port source, IItemHandler handler,
+                                       int slot, ItemStack stack, Port destination,
+                                       CycleBudget budget, int maxAmount) {
+        int amount = Math.min(stack.getCount(), maxAmount);
+        amount = Math.min(amount, destination.freeSpaceFor(stack));
+        if (amount <= 0) {
+            return 0;
+        }
+        ItemStack simulated = handler.extractItem(slot, amount, true);
+        if (simulated.isEmpty()) {
+            return 0;
+        }
+        ItemStack rejected = insertAll(destination.handler, simulated, true);
+        int accepted = simulated.getCount() - rejected.getCount();
+        if (accepted <= 0) {
+            return 0;
+        }
+        ItemStack taken = handler.extractItem(slot, accepted, false);
+        if (taken.isEmpty()) {
+            return 0;
+        }
+        ItemStack leftover = insertAll(destination.handler, taken, false);
+        if (!leftover.isEmpty()) {
+            ItemStack back = insertAll(handler, leftover, false);
+            if (!back.isEmpty()) {
+                Containers.dropItemStack(level, source.inventoryPos.getX() + 0.5,
+                    source.inventoryPos.getY() + 1.0, source.inventoryPos.getZ() + 0.5, back);
+            }
+        }
+        int reallyMoved = taken.getCount() - leftover.getCount();
+        if (reallyMoved > 0) {
+            budget.networkLeft -= reallyMoved;
+            budget.sourceLeft[source.index] -= reallyMoved;
+            budget.sinkLeft[destination.index] -= reallyMoved;
+        }
+        return Math.max(0, reallyMoved);
+    }
+
+    /**
      * Valid destinations for this stack, best score first. Valid means: it can
      * sink, it is reachable from the source pipe following the arrows, it is
      * not the source itself, the face and port filters allow the item, and it
@@ -466,9 +539,9 @@ public final class LineNetwork {
      * the source pipe to the destination pipe, not the distance to the
      * controller.
      */
-    private static List<Port> destinations(List<Port> ports, Port source, ItemStack stack,
-                                           Map<BlockPos, Integer> distancesFromSource,
-                                           CycleBudget budget) {
+    private static List<Port> validDestinations(List<Port> ports, Port source, ItemStack stack,
+                                                 Map<BlockPos, Integer> distancesFromSource,
+                                                 CycleBudget budget) {
         List<Port> candidates = new ArrayList<>();
         for (Port port : ports) {
             if (!port.canSink()) {
@@ -494,10 +567,50 @@ public final class LineNetwork {
             }
             candidates.add(port);
         }
+        return candidates;
+    }
+
+    private static List<Port> destinations(List<Port> ports, Port source, ItemStack stack,
+                                           Map<BlockPos, Integer> distancesFromSource,
+                                           CycleBudget budget) {
+        List<Port> candidates = validDestinations(ports, source, stack, distancesFromSource, budget);
         // List.sort is stable: equal scores keep the network order.
         candidates.sort((left, right) -> Long.compare(
             score(right, stack, distancesFromSource.get(right.pipe)),
             score(left, stack, distancesFromSource.get(left.pipe))));
+        return candidates;
+    }
+
+    /**
+     * Anillo estable del Round-Robin de Hierro: solo salidas validas para este
+     * stack; prioridad descendente, orden ascendente y desempate por posicion
+     * de la tuberia y cara del puerto. La prioridad y el orden deciden en que
+     * lugar del anillo va cada salida, pero todas las validas reciben el mismo
+     * numero de turnos (no hay pesos ni llenado preferente).
+     */
+    private static List<Port> roundRobinDestinations(List<Port> ports, Port source, ItemStack stack,
+                                                      Map<BlockPos, Integer> distancesFromSource,
+                                                      CycleBudget budget) {
+        List<Port> candidates = validDestinations(ports, source, stack, distancesFromSource, budget);
+        candidates.sort((left, right) -> {
+            int cmp = Integer.compare(right.priority, left.priority);
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = Integer.compare(left.order, right.order);
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = left.pipe.compareTo(right.pipe);
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = Integer.compare(left.face.ordinal(), right.face.ordinal());
+            if (cmp != 0) {
+                return cmp;
+            }
+            return Integer.compare(left.index, right.index);
+        });
         return candidates;
     }
 
@@ -868,6 +981,11 @@ public final class LineNetwork {
             + " (tier " + networkTier.id() + ", " + networkTier.itemsPerCycle() + " items/ciclo, "
             + networkTier.itemsPerSecond() + " items/s)");
         lines.add("Puertos: " + ports.size());
+        if (networkTier == PipeTier.IRON
+            && level.getBlockEntity(component.dispatcher) instanceof PipeBlockEntity dispatcher) {
+            lines.add("Round-Robin Hierro: turno " + dispatcher.roundRobinTurn()
+                + " (prioridad/orden fijan el anillo; todas las salidas validas reciben turnos iguales)");
+        }
         if (component.tooLarge) {
             lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES
                 + " tubos cargados): no se despacha.");

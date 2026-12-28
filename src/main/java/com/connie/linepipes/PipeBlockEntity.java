@@ -43,6 +43,8 @@ public class PipeBlockEntity extends BlockEntity {
     private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
 
     private int cursor;
+    /** Turno Round-Robin de destinos de una red de Hierro; se guarda en NBT. */
+    private int roundRobinTurn;
     private int lastMoved;
     /** Set when a creative player breaks the pipe: the break must not drop ports or filters. */
     private boolean suppressDrops;
@@ -463,6 +465,25 @@ public class PipeBlockEntity extends BlockEntity {
         }
     }
 
+    /** Turno persistente del reparto Round-Robin de Hierro (índice de la rotación). */
+    public int roundRobinTurn() {
+        return roundRobinTurn;
+    }
+
+    public void setRoundRobinTurn(int value) {
+        int normalized = Math.max(0, value);
+        if (this.roundRobinTurn != normalized) {
+            this.roundRobinTurn = normalized;
+            super.setChanged();
+        }
+    }
+
+    /** Avanza un turno tras entregar un objeto en una red de Hierro. */
+    public void advanceRoundRobinTurn() {
+        int next = roundRobinTurn == Integer.MAX_VALUE ? 0 : roundRobinTurn + 1;
+        setRoundRobinTurn(next);
+    }
+
     public int lastMoved() {
         return lastMoved;
     }
@@ -499,6 +520,7 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.put("Rules", list);
         tag.putInt("Cursor", cursor);
+        tag.putInt("RoundRobinTurn", roundRobinTurn);
 
         byte[] portBytes = new byte[6];
         for (int i = 0; i < 6; i++) {
@@ -631,5 +653,6 @@ public class PipeBlockEntity extends BlockEntity {
             }
         }
         cursor = tag.getInt("Cursor");
+        roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));
     }
 }

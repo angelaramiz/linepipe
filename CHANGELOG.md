@@ -14,6 +14,13 @@ _Cambios ya hechos en el proyecto que todavía no tienen número de versión asi
 
 Hito 3 completo de LinePipes: «Metales reales y propiedades especiales». Los cuatro tiers son ahora Cobre, Hierro, Oro y Netherite, cada uno con su propiedad especial.
 
+### H3-F2 - Hierro: reparto Round-Robin
+
+- **Round-Robin de Hierro (`LineNetwork`):** en redes de `PipeTier.IRON`, cada objeto se entrega a la siguiente salida valida en turnos de un objeto. Las salidas validas son las de siempre: pueden insertar, son alcanzables por las flechas, los filtros y reglas lo permiten y tienen espacio real. Si una salida se llena, se desconecta o deja de aceptar el objeto, se omite y el turno sigue; al volver se reincorpora en su posicion del anillo sin acaparar (no se le dan turnos extra para "alcanzar" a las demas).
+- **Prioridad/Orden:** el anillo se ordena de forma canonica por prioridad descendente, orden ascendente y desempate por posicion de tuberia y cara; todas las salidas validas reciben el mismo numero de turnos (sin pesos). Los demas metales conservan el enrutamiento por puntaje.
+- **Persistencia:** `PipeBlockEntity` guarda `RoundRobinTurn` en NBT (se lee/guarda con el bloque) y lo marca con `super.setChanged()` sin invalidar la cache de red; `/linepipes info` de una red de Hierro muestra el turno actual.
+- **Pruebas:** nuevo `tools/test_h3f2.py` (5 comprobaciones: 1 estatica y 4 en servidor) con cruce de Hierro de 3 salidas: reparto 8/8/8, salida llena omitida y reincorporada sin acaparar, salida desconectada omitida y reincorporada, y persistencia de `RoundRobinTurn` tras descargar/recargar el chunk.
+
 ### H3-F1 - Netherite sustituye a Diamante
 
 - **Tier superior:** `PipeTier.NETHERITE` (`netherite`, `netherite_line_pipe`, `netherite_port`) conserva 32 ítems/ciclo = 64 ítems/s en grosor 1x y 15 filtros (cuadrícula 3×5). Alias de comando `netherite`/`netherita`.
