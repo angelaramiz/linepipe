@@ -89,5 +89,16 @@
   "block.linepipes.gold_line_pipe_8x": "Tubería de oro (8x Colosal)",
   "block.linepipes.netherite_line_pipe_2x": "Tubería de netherita (2x Ancha)",
   "block.linepipes.netherite_line_pipe_4x": "Tubería de netherita (4x Enorme)",
-  "block.linepipes.netherite_line_pipe_8x": "Tubería de netherita (8x Colosal)"
+  "block.linepipes.netherite_line_pipe_8x": "Tubería de netherita (8x Colosal)",
+  "linepipes.jade.metal_thickness": "Metal: %s · Grosor: %s (%s)",
+  "linepipes.jade.capacity": "Capacidad: %s ítems/ciclo · %s ítems/s",
+  "linepipes.jade.state_copper": "Estado: oxidación %s",
+  "linepipes.jade.state_copper_waxed": "Estado: oxidación %s · encerada con panal",
+  "linepipes.jade.state_active": "Estado: activa · puertos instalados: %s",
+  "linepipes.jade.buffer": "Buffer interno: %s/%s ítems",
+  "linepipes.oxidation.none": "ninguna",
+  "linepipes.oxidation.exposed": "expuesta",
+  "linepipes.oxidation.weathered": "desgastada",
+  "linepipes.oxidation.oxidized": "oxidada",
+  "config.jade.plugin_linepipes.pipe": "Tubería de LinePipes"
 }

@@ -91,6 +91,17 @@ Los puertos se escalan con el grosor de la red (el mínimo entre red, puerto fue
 
 **Recetas por grosor (más material al subir):** 1x usa 4 lingotes (o 4 netheritas) y rinde 2; 2x usa 8 lingotes alrededor de 1 tubería 1x del mismo metal y rinde 2; 4x usa 8 lingotes alrededor de 1 tubería 2x y rinde 1; 8x usa 8 lingotes alrededor de 1 tubería 4x y rinde 1. El coste equivalente por tubería crece 2 → 5 → 13 → 21 lingotes. Nombres distinguibles por grosor en `en_us`, `es_es` y `es_mx`; iconos de ítem propios y 364 modelos de bloque (91 base × 4 grosores).
 
+## Integración opcional con Jade (H4-F2, 1.0.0)
+
+Jade es **opcional**: LinePipes compila contra Jade **11.13.1+forge** para Forge 1.20.1 solo con `compileOnly` (repositorio Maven de Modrinth), el jar de Jade **no se empaqueta** y ninguna clase del núcleo lo referencia. Sin Jade el mod carga y funciona exactamente igual, sin errores ni avisos de clases faltantes. Con Jade instalado, su escaneo descubre el plugin `@WailaPlugin` de LinePipes (proveedor de datos en servidor + componente de bloque en cliente) y al mirar una tubería el HUD muestra:
+
+- **Metal y grosor:** por ejemplo «Metal: Cobre · Grosor: 2x (Ancha)».
+- **Capacidad:** ítems por ciclo e ítems/s efectivos en régimen natural (con el impulso x2 del Oro y la ralentización por oxidación del Cobre).
+- **Estado:** en Cobre la etapa de oxidación (`ninguna`, `expuesta`, `desgastada`, `oxidada`) y si está encerada con panal; en Hierro, Oro y Netherita, estado activa y puertos instalados.
+- **Buffer interno:** ocupación y capacidad, por ejemplo «Buffer interno: 5/8 ítems».
+
+`/linepipes jade <pos>` muestra ese mismo contrato de datos (y si Jade está cargado) para diagnóstico y pruebas. La verificación visual con el mod real de Jade en `runClient` la hace mine en la QA.
+
 ## Recetas para creativo y JEI
 
 - **Tubería de línea de cobre (x2):** 4 lingotes de cobre alrededor de una tolva.

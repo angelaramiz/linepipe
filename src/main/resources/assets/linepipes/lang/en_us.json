@@ -89,5 +89,16 @@
   "block.linepipes.gold_line_pipe_8x": "Gold Line Pipe (8x Colossal)",
   "block.linepipes.netherite_line_pipe_2x": "Netherite Line Pipe (2x Wide)",
   "block.linepipes.netherite_line_pipe_4x": "Netherite Line Pipe (4x Huge)",
-  "block.linepipes.netherite_line_pipe_8x": "Netherite Line Pipe (8x Colossal)"
+  "block.linepipes.netherite_line_pipe_8x": "Netherite Line Pipe (8x Colossal)",
+  "linepipes.jade.metal_thickness": "Metal: %s · Thickness: %s (%s)",
+  "linepipes.jade.capacity": "Capacity: %s items/cycle · %s items/s",
+  "linepipes.jade.state_copper": "State: oxidation %s",
+  "linepipes.jade.state_copper_waxed": "State: oxidation %s · waxed with honeycomb",
+  "linepipes.jade.state_active": "State: active · installed ports: %s",
+  "linepipes.jade.buffer": "Internal buffer: %s/%s items",
+  "linepipes.oxidation.none": "none",
+  "linepipes.oxidation.exposed": "exposed",
+  "linepipes.oxidation.weathered": "weathered",
+  "linepipes.oxidation.oxidized": "oxidized",
+  "config.jade.plugin_linepipes.pipe": "LinePipes pipe"
 }

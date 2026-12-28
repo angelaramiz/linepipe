@@ -27,6 +27,7 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraftforge.fml.ModList;
 
 /** Operator commands to configure and inspect a line. */
 public final class LinePipesCommand {
@@ -66,6 +67,10 @@ public final class LinePipesCommand {
         root.then(Commands.literal("run")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::run)));
+
+        root.then(Commands.literal("jade")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .executes(LinePipesCommand::jadeInfo)));
 
         root.then(Commands.literal("recipes").executes(LinePipesCommand::recipes));
 
@@ -190,6 +195,21 @@ public final class LinePipesCommand {
         context.getSource().sendSuccess(
             () -> Component.literal("Ciclo de despacho: " + moved + " items movidos."), false);
         return moved;
+    }
+
+    /** Diagnostico del contrato de datos de Jade, con o sin Jade instalado. */
+    private static int jadeInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_A_PIPE.create();
+        }
+        boolean loaded = ModList.get().isLoaded("jade");
+        String summary = PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
+        for (String line : summary.split("\n")) {
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
     }
 
     /** Consulta la capacidad preparada para H4: tier, grosor 1x/2x/4x/8x. */

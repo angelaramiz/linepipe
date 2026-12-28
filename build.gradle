@@ -2,6 +2,15 @@ plugins {
     id 'net.neoforged.moddev.legacyforge' version '2.0.103'
 }
 
+repositories {
+    // Jade 11.x para Forge 1.20.1: dependencia opcional solo de compilacion.
+    maven { url = 'https://api.modrinth.com/maven' }
+}
+
+dependencies {
+    compileOnly 'maven.modrinth:jade:11.13.1+forge'
+}
+
 def modVersion = providers.gradleProperty('mod_version').get()
 if (!(modVersion ==~ /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/)) {
     throw new GradleException("mod_version no es una version SemVer valida: ${modVersion}")
