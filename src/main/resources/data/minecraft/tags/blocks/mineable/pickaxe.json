@@ -17,6 +17,26 @@
     "linepipes:netherite_line_pipe_2x",
     "linepipes:netherite_line_pipe_4x",
     "linepipes:netherite_line_pipe_8x",
-    "linepipes:adapter"
+    "linepipes:adapter",
+    "linepipes:wireless_line_pipe_t1",
+    "linepipes:wireless_line_pipe_t2",
+    "linepipes:wireless_line_pipe_t3",
+    "linepipes:wireless_line_pipe_t4",
+    "linepipes:wireless_line_pipe_t5",
+    "linepipes:iron_wireless_line_pipe_t1",
+    "linepipes:iron_wireless_line_pipe_t2",
+    "linepipes:iron_wireless_line_pipe_t3",
+    "linepipes:iron_wireless_line_pipe_t4",
+    "linepipes:iron_wireless_line_pipe_t5",
+    "linepipes:gold_wireless_line_pipe_t1",
+    "linepipes:gold_wireless_line_pipe_t2",
+    "linepipes:gold_wireless_line_pipe_t3",
+    "linepipes:gold_wireless_line_pipe_t4",
+    "linepipes:gold_wireless_line_pipe_t5",
+    "linepipes:netherite_wireless_line_pipe_t1",
+    "linepipes:netherite_wireless_line_pipe_t2",
+    "linepipes:netherite_wireless_line_pipe_t3",
+    "linepipes:netherite_wireless_line_pipe_t4",
+    "linepipes:netherite_wireless_line_pipe_t5"
   ]
 }

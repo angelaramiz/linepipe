@@ -1,7 +1,9 @@
 package com.connie.linepipes;
 
 import java.util.Locale;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -23,6 +25,16 @@ public final class PipeDisplayData {
     public static final String BUFFER_COUNT = "BufferCount";
     public static final String BUFFER_CAPACITY = "BufferCapacity";
     public static final String PORTS = "Ports";
+    // H5-F1: datos de la tuberia inalambrica.
+    public static final String WIRELESS = "Wireless";
+    public static final String RANGE = "Range";
+    public static final String EFFECTIVE_RANGE = "EffectiveRange";
+    public static final String PEER = "Peer";
+    public static final String PEER_DIM = "PeerDim";
+    public static final String PEER_X = "PeerX";
+    public static final String PEER_Y = "PeerY";
+    public static final String PEER_Z = "PeerZ";
+    public static final String LINK_STATUS = "LinkStatus";
 
     private PipeDisplayData() {
     }
@@ -60,6 +72,28 @@ public final class PipeDisplayData {
             data.putString(OXIDATION, CopperOxidation.NONE.id());
             data.putBoolean(WAXED, false);
         }
+        if (state.getBlock() instanceof WirelessPipeBlock wireless) {
+            data.putBoolean(WIRELESS, true);
+            WirelessRange range = wireless.range();
+            data.putString(RANGE, range.id());
+            WirelessRange effective = WirelessLinks.effectiveRange(wireless, pipe);
+            data.putString(EFFECTIVE_RANGE, effective.id());
+            WirelessLinks.LinkStatus status = pipe.getLevel() instanceof ServerLevel server
+                ? WirelessLinks.status(server, pipe.getBlockPos(), pipe)
+                : (pipe.hasWirelessPeer() ? WirelessLinks.LinkStatus.CHUNK_UNLOADED
+                    : WirelessLinks.LinkStatus.NO_PEER);
+            data.putString(LINK_STATUS, status.id());
+            if (pipe.hasWirelessPeer()) {
+                GlobalPos peer = pipe.wirelessPeer();
+                data.putString(PEER_DIM, peer.dimension().location().toString());
+                data.putInt(PEER_X, peer.pos().getX());
+                data.putInt(PEER_Y, peer.pos().getY());
+                data.putInt(PEER_Z, peer.pos().getZ());
+                data.putString(PEER, WirelessLinks.formatPos(peer));
+            } else {
+                data.putString(PEER, "");
+            }
+        }
         return data;
     }
 
@@ -89,8 +123,12 @@ public final class PipeDisplayData {
     public static String summary(PipeBlockEntity pipe, BlockState state, boolean jadeLoaded) {
         CompoundTag data = build(pipe, state);
         StringBuilder out = new StringBuilder();
+        boolean wireless = data.getBoolean(WIRELESS);
         out.append("Jade cargado: ").append(jadeLoaded ? "si" : "no").append('\n');
         out.append("Metal: ").append(data.getString(TIER)).append('\n');
+        if (wireless) {
+            out.append("Inalambrica: ").append(data.getString(RANGE)).append('\n');
+        }
         out.append("Grosor: ").append(data.getString(THICKNESS)).append('\n');
         out.append("Capacidad: ").append(data.getInt(PER_CYCLE)).append(" items/ciclo, ")
             .append(formatSpeed(data.getDouble(PER_SECOND))).append(" items/s\n");
@@ -99,6 +137,18 @@ public final class PipeDisplayData {
                 .append(data.getBoolean(WAXED) ? ", encerada" : ", sin encerar").append('\n');
         } else {
             out.append("Estado: activa\n");
+        }
+        if (wireless) {
+            WirelessRange range = WirelessRange.byId(data.getString(RANGE));
+            out.append("Alcance: ").append(data.getString(RANGE));
+            if (range != null) {
+                out.append(" (").append(range.rangeTextEs()).append(')');
+            }
+            out.append('\n');
+            out.append("Alcance efectivo: ").append(data.getString(EFFECTIVE_RANGE)).append('\n');
+            String peer = data.getString(PEER);
+            out.append("Enlace: ").append(peer.isEmpty() ? "sin pareja" : peer).append('\n');
+            out.append("Estado del enlace: ").append(data.getString(LINK_STATUS)).append('\n');
         }
         out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
             .append(data.getInt(BUFFER_CAPACITY)).append('\n');

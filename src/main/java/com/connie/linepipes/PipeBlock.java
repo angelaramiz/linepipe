@@ -140,7 +140,12 @@ public class PipeBlock extends BaseEntityBlock {
         for (EnumProperty<FlowArrow> property : ARROWS.values()) {
             state = state.setValue(property, FlowArrow.OUT);
         }
-        state = state.setValue(OXIDATION, CopperOxidation.NONE).setValue(WAXED, Boolean.FALSE);
+        if (state.hasProperty(OXIDATION)) {
+            state = state.setValue(OXIDATION, CopperOxidation.NONE);
+        }
+        if (state.hasProperty(WAXED)) {
+            state = state.setValue(WAXED, Boolean.FALSE);
+        }
         this.registerDefaultState(state);
     }
 
@@ -492,7 +497,8 @@ public class PipeBlock extends BaseEntityBlock {
      */
     private static InteractionResult waxCopper(BlockState state, Level level, BlockPos pos,
                                                Player player, InteractionHand hand, ItemStack held) {
-        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER
+            || !state.hasProperty(WAXED) || !state.hasProperty(OXIDATION)) {
             return InteractionResult.PASS;
         }
         if (state.getValue(WAXED)) {

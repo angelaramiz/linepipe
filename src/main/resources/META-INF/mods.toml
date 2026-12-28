@@ -21,6 +21,10 @@ explosiones. Cada bloque tiene un buffer interno tipo tolva sin GUI (4/8/16/32
 items segun grosor, persistente y con drops). Integracion opcional con Jade
 para ver metal, grosor, estado y buffer, y Adaptador universal que conecta
 grosores distintos del mismo metal limitado por el tramo mas lento.
+Tuberias inalambricas con Perla de Ender en 5 tiers de alcance (T1 mismo chunk,
+T2 3x3 chunks, T3 5x5 chunks, T4 toda la dimension y T5 interdimensional), que
+solo transfieren cuando los chunks de ambos extremos estan cargados, respetan
+velocidad y filtros de la red y se enlazan con Perla de Ender o comandos.
 '''
 
 [[dependencies.linepipes]]

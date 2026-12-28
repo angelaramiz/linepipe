@@ -10,6 +10,34 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [1.1.0] - 2026-12-28
+
+Hito 5 completo de LinePipes: «Tuberias inalambricas con Perla de Ender». Una sola fase H5-F1 en un commit atomico sobre v1.0.0 (`30085d3`). El Hito 6 (multi-canal de liquidos) no se inicia.
+
+### H5-F1 - 5 tiers de alcance inalambrico
+
+- **20 bloques e items (4 metales x T1..T5):** para cada metal (Cobre, Hierro, Oro y Netherita) hay cinco tuberias inalambricas: T1 mismo chunk (1x1), T2 3x3 chunks, T3 5x5 chunks, T4 toda la dimension e T5 interdimensional. En las inalambricas el tier aumenta el alcance, no el grosor lineal: conservan el grosor 1x, buffer interno de 4 items, puertos instalables, flechas, filtros, oxidacion del Cobre fisico sin tocar y reglas de mismo metal/Adaptador. Su blockstate solo guarda conexiones y flechas (4096 estados por bloque, sin oxidation/waxed) para no agotar el heap del servidor con 20 bloques nuevos.
+- **Enlace 1:1:** clic derecho con Perla de Ender en el extremo A y luego en el B del mismo metal; agachado + perla desenlaza. Tambien `/linepipes wireless link <posA> <posB> [dimB]`, `unlink <pos>` e `info <pos>`. Cada extremo guarda su pareja en NBT (`WirelessPeer`: dimension, posicion, metal y alcance); reenlazar reemplaza el enlace anterior; el enlace es mutual y los dos chunks deben estar cargados para crearlo. `/linepipes info` anade una linea por tuberia inalambrica con su tier, pareja y estado.
+- **Alcance y fuera de alcance:** el alcance efectivo de un enlace es el menor tier de los dos extremos. Si el destino cae fuera de alcance, el enlace se conserva pero queda `out_of_range`, no se extrae nada hacia el y Jade lo muestra; para alcanzar mas hay que usar tiers mayores en ambos extremos (dos T5 para cruzar dimensiones) o reenlazar.
+- **Solo con ambos chunks cargados:** `LineNetwork` usa nodos `(dimension, posicion)` y solo atraviesa el enlace si su pareja esta en un chunk cargado (`level.isLoaded`), sin forzar nunca la carga. Si el chunk extremo se descarga el estado pasa a `chunk_unloaded`, no hay transferencia y los items quedan en la fuente/buffers; al recargar, el enlace persistido se reanuda solo. La cache de red es global por nodo y se invalida al cargar/descargar chunks, y el grafo de despacho admite componentes que cruzan dimensiones (T5).
+- **Velocidad, filtros y reglas:** la red inalambrica usa la capacidad del metal en 1x (Cobre 1/ciclo 2/s, Hierro 4/ciclo 8/s, Oro 16/ciclo 64/s efectivos, Netherita 32/ciclo 64/s) y respeta prioridad, orden, Round-Robin del Hierro, filtros de puerto, flechas y reglas. Sin puerto instalado no conecta a cofres/maquinas; solo enlaza mismo metal; entre grosores distintos hace falta Adaptador y el caudal queda limitado al grosor minimo (probado con Netherita fisica 2x + Adaptador + inalambrica 1x: 32 items/ciclo, grosor 1x).
+- **Aspecto, recetas e idiomas:** marco metalico + ventana de vidrio con acento morado de Perla de Ender y perla interior con 1..5 puntos dorados segun tier; 260 modelos (20 x 13), 16 texturas de bloque inalambricas + 5 perlas + 20 iconos, 20 blockstates, 20 recetas, 20 loot tables, tag de pico y nombres/textos completos en `en_us`, `es_es` y `es_mx`. Recetas: T1 4 vidrios + 4 Perlas alrededor de la tuberia fisica 1x del metal; T2 4 lingotes + 4 Perlas alrededor de T1; T3 8 Perlas alrededor de T2; T4 4 Perlas + 4 Ojos de Ender alrededor de T3; T5 8 Ojos de Ender alrededor de T4.
+- **Jade opcional:** `PipeDisplayData` expone `Wireless`, `Range`, `EffectiveRange`, `Peer`, `LinkStatus`, etc.; `PipeJadeProvider` muestra metal, tier de alcance y su medida, capacidad, enlace (dimension y coordenadas o sin pareja), estado del enlace (`enlazado`, `sin pareja`, `fuera de alcance`, `chunk extremo descargado`, `enlace roto`, `metal incompatible`) y buffer interno. Sigue siendo `compileOnly` 11.13.1+forge, sin clases Jade en el jar; sin Jade el mod carga igual. `/linepipes jade <pos>` expone el mismo contrato.
+- **Pruebas:** `tools/test_h5f1.py` (10 comprobaciones): contrato estatico y recursos; T1 mismo chunk vs otro chunk (y minimo T1+T5); T2 3x3; T3 5x5; T4 dimension completa vs cruce de dimension bloqueado; T5 Overworld<->Nether con 32 items/ciclo; chunks cargados con descarga, no carga forzada, persistencia NBT y reanudacion; velocidad/filtros/Adaptador; mismo metal y sin puerto sin contenedor; Jade con y sin mod real.
+
+### Supuestos documentados
+
+- **Emparejamiento:** enlace 1:1 mutual por extremo creado con Perla de Ender (A y luego B) o `/linepipes wireless link`; ambos chunks cargados para enlazar, sin forzar carga; reenlazar reemplaza la pareja anterior. El alcance efectivo es el menor tier de los dos extremos.
+- **Fuera de alcance:** el enlace no se borra: queda `out_of_range` y no transfiere hasta reenlazar con alcance suficiente; dos T5 son necesarios para cruzar dimensiones. T4 cubre toda la dimension actual (en Overworld, todo el Overworld).
+- **Tuberias inalambricas:** 4 metales x 5 tiers, grosor 1x y buffer 4; no oxidan ni se enceran (estado reducido por memoria); el Cobre fisico conserva su oxidacion.
+- **Jade:** compilado contra `11.13.1+forge`, `compileOnly`; el HUD muestra tier de alcance + medida, capacidad, enlace (dimension/coordenadas), estado del enlace y buffer. La QA visual en `runClient` con Jade real queda a cargo de mine.
+
+### Pruebas y empaquetado
+
+- `python3 tools/check_models.py`: **29265 comprobaciones OK** (4 tiers fisicos x 4 grosores = 364 modelos + 7 del Adaptador + 260 de tuberias inalambricas; blockstates, texturas, recetas, loot, tags e idiomas).
+- Suites: nueva `test_h5f1.py` **10/10**; regresion de las 23 suites previas **218/218** (0 fallidas, 0 omitidas); total **24 suites, 228/228**.
+- `gradle clean build --no-daemon --console=plain` BUILD SUCCESSFUL; `linepipes-1.1.0.jar`; `./gradlew build` BUILD SUCCESSFUL.
+
 ## [1.0.0] - 2026-12-28
 
 Hito 4 completo de LinePipes: «Grosores exponenciales, buffer interno, Jade y Adaptador». Entrega en tres commits atomicos: H4-F1 (`d8c8303316c90d6f3b374723b1f995e169356afbea5daebaf11a21b35f35391f`), H4-F2 (`560114f62c2b5a7dbdc6c02e2f67d5e23fd2f7ea6c46ed2df626ad3b8f740610`) y H4-F3 (este commit). Los mundos de v0.9.0 cargan sin migracion: los ids originales de tuberia (`line_pipe`, `iron_line_pipe`, `gold_line_pipe`, `netherite_line_pipe`) son el grosor 1x.

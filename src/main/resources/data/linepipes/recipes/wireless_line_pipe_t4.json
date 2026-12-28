@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "EPE",
+    "PWP",
+    "EPE"
+  ],
+  "key": {
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "P": {
+      "item": "minecraft:ender_pearl"
+    },
+    "W": {
+      "item": "linepipes:wireless_line_pipe_t3"
+    }
+  },
+  "result": {
+    "item": "linepipes:wireless_line_pipe_t4",
+    "count": 1
+  }
+}

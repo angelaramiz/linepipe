@@ -275,7 +275,7 @@ def test_static_lang_and_version(check):
     version = version_match.group(1) if version_match else None
     changelog = read(CHANGELOG_PATH)
     doc_problems = []
-    if version not in ("0.8.3", "0.8.4", "0.9.0", "1.0.0"):
+    if version not in ("0.8.3", "0.8.4", "0.9.0", "1.0.0", "1.1.0"):
         doc_problems.append(f"mod_version={version}")
     if "## [0.8.3]" not in changelog or "## [0.8.2]" not in changelog:
         doc_problems.append("CHANGELOG sin [0.8.3] o sin conservar [0.8.2]")

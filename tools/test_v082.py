@@ -206,9 +206,12 @@ def dir_vector(name):
 
 def check_models(check):
     all_names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
-    names = [name for name in all_names if not name.startswith("adapter_")]
-    check("modelos: hay 371 JSON de bloque (364 de tuberias: 91 base 1x x 4 grosores + 7 del Adaptador)",
-          len(all_names) == 371 and len(names) == 364, f"hay {len(all_names)} (tuberias {len(names)})")
+    wireless_names = [name for name in all_names if "wireless" in name]
+    names = [name for name in all_names
+             if not name.startswith("adapter_") and "wireless" not in name]
+    check("modelos: hay 631 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5)",
+          len(all_names) == 631 and len(names) == 364 and len(wireless_names) == 260,
+          f"hay {len(all_names)} (fisicas {len(names)}, inalambricas {len(wireless_names)})")
     prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
     thickness_prefixes = []
     for tag in ("2x", "4x", "8x"):
@@ -276,8 +279,12 @@ def check_models(check):
                         arm_bad.append(f"{name}: marco en eje {lo}..{hi}")
             if seen_glass != 1:
                 arm_bad.append(f"{name}: {seen_glass} vidrios")
-    check("modelos: los 364 declaran render_type minecraft:cutout", not cutout_missing,
-          f"sin cutout: {cutout_missing[:4]}")
+    wireless_cutout_missing = [
+        name for name in wireless_names
+        if json.loads(read(os.path.join(MODELS, name))).get("render_type") != "minecraft:cutout"]
+    check("modelos: los 364 fisicos y las 260 inalambricas declaran render_type minecraft:cutout",
+          not cutout_missing and not wireless_cutout_missing,
+          f"sin cutout: {(cutout_missing + wireless_cutout_missing)[:4]}")
     check("modelos: nucleos de 13 elementos y vidrio/marco 1x exactos (6..10 / 5.45..10.55) en los 4 tiers",
           not core_bad, "; ".join(core_bad[:4]))
     check("modelos: brazos de 9 elementos, vidrio/marco 1x exactos y nacen en el borde en todos los grosores",

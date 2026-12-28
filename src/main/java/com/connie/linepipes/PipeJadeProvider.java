@@ -49,6 +49,34 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         if (tier == null || thickness == null) {
             return;
         }
+        if (data.getBoolean(PipeDisplayData.WIRELESS)) {
+            WirelessRange range = WirelessRange.byId(data.getString(PipeDisplayData.RANGE));
+            if (range == null) {
+                return;
+            }
+            tooltip.add(Component.translatable("linepipes.jade.wireless_metal_range",
+                tier.label(), range.label()).withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.translatable("linepipes.jade.capacity",
+                data.getInt(PipeDisplayData.PER_CYCLE),
+                PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.PER_SECOND)))
+                .withStyle(ChatFormatting.GRAY));
+            Component peer = data.getString(PipeDisplayData.PEER).isEmpty()
+                ? Component.translatable("linepipes.jade.link_none")
+                : Component.literal(data.getString(PipeDisplayData.PEER));
+            tooltip.add(Component.translatable("linepipes.jade.wireless_link", peer)
+                .withStyle(ChatFormatting.GRAY));
+            String statusId = data.getString(PipeDisplayData.LINK_STATUS);
+            if (statusId.isEmpty()) {
+                statusId = WirelessLinks.LinkStatus.NO_PEER.id();
+            }
+            tooltip.add(Component.translatable("linepipes.jade.wireless_status",
+                    Component.translatable("linepipes.wireless.status." + statusId))
+                .withStyle(ChatFormatting.YELLOW));
+            tooltip.add(Component.translatable("linepipes.jade.buffer",
+                data.getInt(PipeDisplayData.BUFFER_COUNT),
+                data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));
+            return;
+        }
         tooltip.add(Component.translatable("linepipes.jade.metal_thickness",
             tier.label(), Component.translatable(thickness.translationKey()), thickness.id())
             .withStyle(ChatFormatting.GOLD));

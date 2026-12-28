@@ -7,9 +7,13 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -43,6 +47,13 @@ public class PipeBlockEntity extends BlockEntity {
     private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
     /** Buffer interno tipo tolva, sin GUI; su capacidad depende del grosor. */
     private final PipeBuffer buffer = new PipeBuffer();
+    /** Extremo opuesto del enlace inalambrico (solo tuberias inalambricas). */
+    @Nullable
+    private GlobalPos wirelessPeer;
+    @Nullable
+    private PipeTier wirelessPeerTier;
+    @Nullable
+    private WirelessRange wirelessPeerRange;
 
     private int cursor;
     /** Turno Round-Robin de destinos de una red de Hierro; se guarda en NBT. */
@@ -605,6 +616,42 @@ public class PipeBlockEntity extends BlockEntity {
         this.lastMoved = moved;
     }
 
+    // --- Enlace inalambrico (H5-F1) -----------------------------------------
+
+    public boolean hasWirelessPeer() {
+        return wirelessPeer != null;
+    }
+
+    @Nullable
+    public GlobalPos wirelessPeer() {
+        return wirelessPeer;
+    }
+
+    @Nullable
+    public PipeTier wirelessPeerTier() {
+        return wirelessPeerTier;
+    }
+
+    @Nullable
+    public WirelessRange wirelessPeerRange() {
+        return wirelessPeerRange;
+    }
+
+    /** Guarda o borra el extremo opuesto del enlace inalambrico y persiste el bloque. */
+    public void setWirelessPeer(@Nullable GlobalPos peer, @Nullable PipeTier peerTier,
+                                @Nullable WirelessRange peerRange) {
+        if (peer == null) {
+            wirelessPeer = null;
+            wirelessPeerTier = null;
+            wirelessPeerRange = null;
+        } else {
+            wirelessPeer = GlobalPos.of(peer.dimension(), peer.pos().immutable());
+            wirelessPeerTier = peerTier;
+            wirelessPeerRange = peerRange;
+        }
+        setChanged();
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
@@ -633,6 +680,18 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.put("Rules", list);
         tag.put("Buffer", buffer.save());
+        if (wirelessPeer != null) {
+            CompoundTag peerTag = new CompoundTag();
+            peerTag.putString("Dimension", wirelessPeer.dimension().location().toString());
+            peerTag.putLong("Pos", wirelessPeer.pos().asLong());
+            if (wirelessPeerTier != null) {
+                peerTag.putString("Tier", wirelessPeerTier.id());
+            }
+            if (wirelessPeerRange != null) {
+                peerTag.putString("Range", wirelessPeerRange.id());
+            }
+            tag.put("WirelessPeer", peerTag);
+        }
         tag.putInt("Cursor", cursor);
         tag.putInt("RoundRobinTurn", roundRobinTurn);
         tag.putInt("OxidationTicks", oxidationTicks);
@@ -770,6 +829,19 @@ public class PipeBlockEntity extends BlockEntity {
         buffer.clear();
         if (tag.contains("Buffer", Tag.TAG_LIST)) {
             buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
+        }
+        wirelessPeer = null;
+        wirelessPeerTier = null;
+        wirelessPeerRange = null;
+        if (tag.contains("WirelessPeer", Tag.TAG_COMPOUND)) {
+            CompoundTag peerTag = tag.getCompound("WirelessPeer");
+            ResourceLocation dimensionId = ResourceLocation.tryParse(peerTag.getString("Dimension"));
+            if (dimensionId != null) {
+                ResourceKey<Level> dimension = ResourceKey.create(Registries.DIMENSION, dimensionId);
+                wirelessPeer = GlobalPos.of(dimension, BlockPos.of(peerTag.getLong("Pos")));
+                wirelessPeerTier = PipeTier.byName(peerTag.getString("Tier"));
+                wirelessPeerRange = WirelessRange.byId(peerTag.getString("Range"));
+            }
         }
         cursor = tag.getInt("Cursor");
         roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));

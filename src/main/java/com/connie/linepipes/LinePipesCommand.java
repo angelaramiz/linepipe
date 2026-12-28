@@ -1,6 +1,7 @@
 package com.connie.linepipes;
 
 import java.util.Optional;
+import javax.annotation.Nullable;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -17,8 +18,11 @@ import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +31,7 @@ import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.fml.ModList;
 
 /** Operator commands to configure and inspect a line. */
@@ -51,6 +56,10 @@ public final class LinePipesCommand {
     private static final SimpleCommandExceptionType NO_INSTALLED_PORT =
         new SimpleCommandExceptionType(Component.literal(
             "Esa cara no tiene un puerto instalado. Usa el item Puerto de conexion o /linepipes port <pos> <cara> install."));
+    private static final SimpleCommandExceptionType NOT_WIRELESS =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una tuberia inalambrica."));
+    private static final SimpleCommandExceptionType BAD_DIMENSION =
+        new SimpleCommandExceptionType(Component.literal("Dimension invalida: usa minecraft:overworld, minecraft:the_nether o minecraft:the_end."));
 
     private LinePipesCommand() {
     }
@@ -71,6 +80,23 @@ public final class LinePipesCommand {
         root.then(Commands.literal("jade")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::jadeInfo)));
+
+        root.then(Commands.literal("wireless")
+            .then(Commands.literal("link")
+                .then(Commands.argument("posA", BlockPosArgument.blockPos())
+                    .then(Commands.argument("posB", BlockPosArgument.blockPos())
+                        .executes(context -> wirelessLink(context, null))
+                        .then(Commands.argument("dimB", StringArgumentType.greedyString())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"}, builder))
+                            .executes(context -> wirelessLink(context,
+                                StringArgumentType.getString(context, "dimB")))))))
+            .then(Commands.literal("unlink")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(LinePipesCommand::wirelessUnlink)))
+            .then(Commands.literal("info")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(LinePipesCommand::wirelessInfo))));
 
         root.then(Commands.literal("recipes").executes(LinePipesCommand::recipes));
 
@@ -207,6 +233,92 @@ public final class LinePipesCommand {
         boolean loaded = ModList.get().isLoaded("jade");
         String summary = PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
         for (String line : summary.split("\n")) {
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int wirelessLink(CommandContext<CommandSourceStack> context, @Nullable String dimB)
+        throws CommandSyntaxException {
+        ServerLevel aLevel = context.getSource().getLevel();
+        BlockPos aPos = BlockPosArgument.getLoadedBlockPos(context, "posA");
+        ServerLevel bLevel = aLevel;
+        if (dimB != null) {
+            ResourceLocation dimensionId = ResourceLocation.tryParse(dimB);
+            if (dimensionId == null) {
+                throw BAD_DIMENSION.create();
+            }
+            bLevel = context.getSource().getServer().getLevel(
+                ResourceKey.create(Registries.DIMENSION, dimensionId));
+            if (bLevel == null) {
+                throw new SimpleCommandExceptionType(Component.literal(
+                    "La dimension " + dimB + " no existe en este servidor.")).create();
+            }
+        }
+        BlockPos bPos = BlockPosArgument.getBlockPos(context, "posB");
+        if (!bLevel.isLoaded(bPos)) {
+            throw new SimpleCommandExceptionType(Component.literal(
+                "El chunk del extremo B no esta cargado; no se fuerza la carga.")).create();
+        }
+        WirelessLinks.PairResult result = WirelessLinks.pair(aLevel, aPos, bLevel, bPos);
+        if (result != WirelessLinks.PairResult.LINKED) {
+            String reason = switch (result) {
+                case NOT_WIRELESS -> "ambos extremos deben ser tuberias inalambricas";
+                case DIFFERENT_METAL -> "ambos extremos deben ser del mismo metal";
+                case SAME_POS -> "una tuberia no puede enlazarse consigo misma";
+                case NOT_LOADED -> "ambos chunks extremos deben estar cargados";
+                default -> "enlace rechazado";
+            };
+            throw new SimpleCommandExceptionType(Component.literal("No se pudo enlazar: " + reason + ".")).create();
+        }
+        final ServerLevel targetLevel = bLevel;
+        final BlockPos targetPos = bPos;
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Enlace inalambrico creado: " + posLabel(aLevel, aPos) + " <-> "
+                + posLabel(targetLevel, targetPos) + "."), false);
+        return 1;
+    }
+
+    private static String posLabel(ServerLevel level, BlockPos pos) {
+        return level.dimension().location() + " " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
+    }
+
+    private static int wirelessUnlink(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockState(pos).getBlock() instanceof WirelessPipeBlock)) {
+            throw NOT_WIRELESS.create();
+        }
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_WIRELESS.create();
+        }
+        boolean removed = WirelessLinks.unlink(level, pos, pipe);
+        context.getSource().sendSuccess(() -> Component.literal(removed
+            ? "Enlace inalambrico eliminado." : "Esa tuberia inalambrica no tenia enlace."), false);
+        return removed ? 1 : 0;
+    }
+
+    private static int wirelessInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockState(pos).getBlock() instanceof WirelessPipeBlock wireless)) {
+            throw NOT_WIRELESS.create();
+        }
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_WIRELESS.create();
+        }
+        WirelessLinks.LinkStatus status = WirelessLinks.status(level, pos, pipe);
+        WirelessRange effective = WirelessLinks.effectiveRange(wireless, pipe);
+        GlobalPos peer = pipe.hasWirelessPeer() ? pipe.wirelessPeer() : null;
+        String peerText = peer == null ? "sin pareja" : WirelessLinks.formatPos(peer);
+        String[] lines = {
+            "Tuberia inalambrica: metal " + wireless.tier().id() + ", alcance " + wireless.range().id()
+                + " (" + wireless.range().rangeTextEs() + ")",
+            "Alcance efectivo: " + effective.id() + " (" + effective.rangeTextEs() + ")",
+            "Enlace: " + peerText,
+            "Estado del enlace: " + status.id(),
+        };
+        for (String line : lines) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
         }
         return 1;

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "EEE",
+    "EWE",
+    "EEE"
+  ],
+  "key": {
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "W": {
+      "item": "linepipes:wireless_line_pipe_t4"
+    }
+  },
+  "result": {
+    "item": "linepipes:wireless_line_pipe_t5",
+    "count": 1
+  }
+}

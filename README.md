@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **1.0.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **1.1.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Tiers (0.7.0)
 
@@ -113,6 +113,25 @@ El **Adaptador de tubería** (`linepipes:adapter`, bloque e ítem) conecta tuber
 - **Sin puerto no hay contenedor:** el Adaptador no tiene entidad de bloque, ni puerto, ni GUI; no se conecta a cofres, barriles o máquinas. La regla de v0.8.4 sigue igual: una tubería solo conecta a un inventario a través de un puerto instalado en esa cara.
 - **Receta:** 4 lingotes de hierro alrededor de 1 vidrio rinde 2 Adaptadores. Tiene modelo, icono, loot table propio, tag de pico y nombres en `en_us`, `es_es` y `es_mx`.
 
+## Tuberías inalámbricas con Perla de Ender (H5-F1, 1.1.0)
+
+Las **tuberías inalámbricas** (`linepipes:wireless_line_pipe_t1`..`t5` para Cobre, y sus equivalentes `iron_wireless_line_pipe_t1`, `gold_wireless_line_pipe_t1`, `netherite_wireless_line_pipe_t1`, etc.) transportan ítems sin tubería física entre dos extremos enlazados. Conservan el **grosor 1x**, el buffer interno de 4 ítems, los puertos instalables, las flechas, los filtros y las reglas de metal y Adaptador de las tuberías físicas. A diferencia de las físicas, su tier **T1..T5 aumenta el alcance de la señal, no el grosor lineal** (20 bloques e ítems: 4 metales × 5 tiers).
+
+| Tier | Alcance | Medida |
+|---|---|---|
+| T1 | mismo chunk | 1×1 chunks |
+| T2 | 3×3 chunks | ±1 chunk respecto al extremo |
+| T3 | 5×5 chunks | ±2 chunks respecto al extremo |
+| T4 | toda la dimensión | sin límite de distancia en la misma dimensión |
+| T5 | interdimensional | cualquier dimensión (Overworld, Nether, End…) |
+
+- **Emparejamiento del enlace (1:1):** con una **Perla de Ender** (`minecraft:ender_pearl`), clic derecho en el extremo A y luego clic derecho en el extremo B del **mismo metal**. Agachado + clic derecho con perla desenlaza el extremo pulsado (y su pareja si está cargada). También están los comandos `/linepipes wireless link <posA> <posB> [dimB]`, `/linepipes wireless unlink <pos>` e `/linepipes wireless info <pos>`. Un extremo solo tiene una pareja; volver a enlazarlo reemplaza su enlace anterior. Los dos chunks deben estar cargados para crear el enlace (no se fuerza la carga). Con la mano vacía, clic derecho en una tubería inalámbrica sin puertos muestra su estado de enlace.
+- **Alcance efectivo:** el de menor tier de los dos extremos (igual que el tramo más lento del Adaptador). Un T1 con un T5 solo alcanza el mismo chunk; dos T5 pueden cruzar dimensiones. Si el destino queda **fuera de alcance**, el enlace se guarda pero queda `out_of_range`, no se extrae nada hacia él y Jade lo muestra así; para llegar más lejos hay que usar un tier mayor en ambos extremos o reenlazar.
+- **Solo con ambos chunks cargados:** si el chunk de uno de los extremos está descargado, el enlace queda `chunk_unloaded`, no hay transferencia y nunca se fuerza la carga del chunk. Al recargarlo, el enlace guardado en NBT (`WirelessPeer`) se reanuda solo y los ítems retenidos en la fuente o en los buffers siguen su curso. `/linepipes info` y `/linepipes jade` indican el estado (`linked`, `no_peer`, `out_of_range`, `chunk_unloaded`, `broken`, `wrong_metal`).
+- **Velocidad, filtros y reglas vigentes:** la red inalámbrica usa la capacidad del metal en grosor 1x (Cobre 1/ciclo · 2/s, Hierro 4/ciclo · 8/s, Oro 16/ciclo · 64/s efectivos, Netherita 32/ciclo · 64/s) y respeta la misma prioridad, orden, Round-Robin del Hierro, filtros de puerto, flechas y reglas que una red física. Sin puerto instalado en la cara que toca un cofre/máquina, la tubería inalámbrica no se conecta al contenedor. Solo enlazaﬁa mismo metal; entre grosores distintos sigue haciendo falta el Adaptador, que limita el caudal al grosor mínimo (una inalámbrica 1x con una física 2x y Adaptador rinde como 1x). Las inalámbricas no oxidan ni se enceran: su blockstate solo guarda conexiones y flechas (4096 estados por bloque) para no disparar el consumo de memoria del servidor; el Cobre físico conserva su oxidación intacta.
+- **Aspecto, recetas e idiomas:** marco metálico del metal + ventana de vidrio con acento morado de Perla de Ender y una perla interior con 1..5 puntos dorados según el tier; 260 modelos (20 bloques × 13), iconos 16×16 propios, blockstates, loot, tag de pico y nombres en `en_us`, `es_es` y `es_mx`. Recetas encadenadas por tier: **T1** = 4 cristales + 4 Perlas de Ender alrededor de la tubería física 1x del metal; **T2** = 4 lingotes del metal + 4 Perlas alrededor de T1; **T3** = 8 Perlas alrededor de T2; **T4** = 4 Perlas + 4 Ojos de Ender alrededor de T3; **T5** = 8 Ojos de Ender alrededor de T4.
+- **Jade opcional:** sigue siendo `compileOnly` 11.13.1+forge sin clases Jade en el jar. Al mirar una tubería inalámbrica, el HUD muestra metal, tier de alcance (`T1`..`T5` y su medida), capacidad, **enlace** (dimension y coordenadas de la pareja o «sin pareja»), **estado del enlace** (`enlazado`, `sin pareja`, `fuera de alcance`, `chunk extremo descargado`, `enlace roto`, `metal incompatible`) y buffer interno. `/linepipes jade <pos>` expone el mismo contrato y `/linepipes wireless info <pos>` el estado del enlace.
+
 ## Recetas para creativo y JEI
 
 - **Tubería de línea de cobre 1x (x2):** 4 lingotes de cobre alrededor de una tolva.
@@ -121,14 +140,15 @@ El **Adaptador de tubería** (`linepipes:adapter`, bloque e ítem) conecta tuber
 - **Tubería de netherita 1x (x2):** 4 netheritas alrededor de 1 tubería de oro.
 - **Grosores 2x/4x/8x:** 8 lingotes (u 8 netheritas) alrededor de la tubería del grosor anterior del mismo metal; 2x rinde 2 y 4x/8x rinden 1 (ver H4-F1).
 - **Adaptador de tubería (x2):** 4 lingotes de hierro alrededor de 1 vidrio.
+- **Tuberías inalámbricas T1..T5 (por metal):** T1 = 4 vidrios + 4 Perlas de Ender alrededor de la tubería física 1x del metal; T2 = 4 lingotes + 4 Perlas alrededor de T1; T3 = 8 Perlas alrededor de T2; T4 = 4 Perlas + 4 Ojos de Ender alrededor de T3; T5 = 8 Ojos de Ender alrededor de T4 (ver H5-F1).
 - **Puerto de conexión (x4):** 4 lingotes de cobre alrededor de 1 vidrio.
 - **Puerto de hierro (x4):** 4 lingotes de hierro alrededor de 1 vidrio.
 - **Puerto de oro (x4):** 4 lingotes de oro alrededor de 1 vidrio.
 - **Puerto de netherita (x4):** 4 netheritas alrededor de 1 vidrio.
 - **Marcador de puerto:** 3 lingotes de cobre y 1 redstone.
 - **Llave de tubería:** 3 lingotes de cobre en diagonal y 1 palo.
-- Todos los bloques e ítems (16 tuberías: 4 metales × 4 grosores; 4 puertos; marcador; llave; adaptador) están en la pestaña **LinePipes** de creativo; las tuberías y el adaptador aparecen además en **Bloque de redstone** y los puertos, el marcador y la llave en **Herramientas y utilidades**.
-- JEI muestra las 23 recetas y los items automáticamente.
+- Todos los bloques e ítems (16 tuberías físicas: 4 metales × 4 grosores; 20 tuberías inalámbricas: 4 metales × 5 alcances; 4 puertos; marcador; llave; adaptador) están en la pestaña **LinePipes** de creativo; las tuberías y el adaptador aparecen además en **Bloque de redstone** y los puertos, el marcador y la llave en **Herramientas y utilidades**.
+- JEI muestra las 43 recetas y los items automáticamente.
 
 ## Qué hace el despacho
 
@@ -161,7 +181,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=1.0.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=1.1.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -191,6 +211,7 @@ python tools\test_h3f3.py
 python tools\test_h4f1.py
 python tools\test_h4f2.py
 python tools\test_h4f3.py
+python tools\test_h5f1.py
 ```
 
 `check_models.py` no necesita servidor: revisa modelos, flechas, texturas de los 4 tiers de tubería y puerto, recetas, loot tables e idiomas, valida el núcleo de 13 elementos y cada brazo de 9 (vidrio `#glass`, marco `#frame`, 4 caras `#side` y tapa `#cap` exterior), que no haya caras coplanares solapadas dentro de un modelo ni entre núcleo y brazos, que los 4 modelos de ítem de tubería usen `minecraft:item/generated` con su `layer0`; exige `"render_type": "minecraft:cutout"` en los 364 modelos de tubería (91 base de 1x + 273 de 2x/4x/8x) y valida los 7 modelos del Adaptador, alpha 0/255 con píxeles de ambos tipos en `*_core.png` y `*_arm.png`, alpha 255 completo en `*_frame.png`, `*_cap.png` y `*_socket.png`, y que todos los PNG decodifiquen completos; también valida que `PipePortRenderer` asocie las 6 direcciones a su cara geométrica correcta sin usar `ordinal()` y elija el collar por tier. Desde la 0.8.2 exige el vidrio del núcleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor) valida la `VoxelShape` 5.45..10.55, las cajas de collar, banda y boca, los modelos delgados y que las flechas de la banda sigan el eje del puerto en las 24 caras laterales. `test_v070.py` (16 pruebas) cubre los 4 tiers: no conexión entre tiers distintos, velocidad exacta por ciclo (1/4/16/32), cadencia de 10 ticks, combinaciones mixtas puerto/tubería, presupuesto compartido y round-robin, slots de filtro 3/6/9/15, GUI por tier con velocidad efectiva, rechazo de reemplazo, drops exactos por tier, retiro con llave agachado, rotura supervivencia/creativo y migración NBT 0.6.0. `test_v083.py` (18 comprobaciones, actualizado en 0.8.4 a la regla de puertos) valida las texturas de triángulos 0.8.3, la auto-orientación al colocar (cofre → tubería → tubería → tubería y cambios de vecino; junto al cofre sin puerto `west=false,east=true` y `west_arrow=in`), la desconexión/reconexión manual con llave entre tuberías, la persistencia NBT y tras `neighborChanged`, la precedencia del puerto (con puerto solo al oeste `west=true,east=false`; sin puerto `west=false,east=false`) y el clic normal `in ↔ out`. `test_v084.py` valida la regla nueva: sin puerto no hay brazo ni conexión hacia el cofre, instalar con ítem o comando conecta y transfiere, quitar con `Shift + llave` desconecta, tubería-tubería y desconexión manual siguen funcionando, y colocar contra un cofre deja la cara `IN` con brazo oculto hasta instalar el puerto. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo, marcar puertos y girar la flecha. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a las casillas visibles del modo activo y de vuelta, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo). `test_v060.py` (13 pruebas) cubre el mapeo de caras del renderizador, el layout de la GUI única en los tres idiomas con elipsis, las traducciones y versión, el modo por flecha, el giro con la llave actualizando `Visuals`, la GUI de Extracción y la de Inserción, el shift-clic al filtro visible, el despacho al girar flechas, el estado pausado y los drops de ambos filtros tras alternar modos.
@@ -207,6 +228,10 @@ python tools\test_h4f3.py
 - `tools/test_h4f1.py` (5): los 16 bloques (4 metales × 4 grosores), 364 modelos de tubería, recetas con más material (coste equivalente 2 → 5 → 13 → 21), nombres distintos por grosor en `en_us`/`es_es`/`es_mx`, tabla de capacidades, caudal real de los 16 bloques, buffer interno 4/8/16/32 que retiene el sobrante y lo entrega después, persistencia NBT tras descargar/recargar chunk y drops exactos al romper sin GUI.
 - `tools/test_h4f2.py` (3): Jade 11.13.1+forge solo `compileOnly` y sin clases Jade en el jar; plugin `@WailaPlugin` con proveedor servidor/cliente y núcleo aislado; contrato de datos de HUD (metal, grosor, capacidad, oxidación/encerado y buffer) y carga sin errores con y sin Jade real (probado también con Jade instalado en servidor: registra `com.connie.linepipes.JadePlugin`).
 - `tools/test_h4f3.py` (6): Adaptador universal bloque/ítem, 7 modelos, receta, loot y traducciones; conecta 1x-2x y 4x-8x del mismo metal, caudal limitado por el tramo más lento (Hierro 1x-2x = 4/ciclo; Netherita 4x-8x = 128/ciclo), sin Adaptador grosores distintos no conectan, no mezcla metales, no acepta puertos ni conecta contenedores sin puerto, y un Adaptador compartido mantiene separadas las redes de Cobre y Hierro.
+
+### Pruebas del Hito 5 (1.1.0)
+
+- `tools/test_h5f1.py` (10): H5-F1 tuberías inalámbricas: contrato estático de los 20 bloques/ítems, 260 modelos, recetas con Perla/Ojo de Ender, textos en 3 idiomas, estado reducido y Jade opcional aislado; alcances T1 (mismo chunk), T2 (3×3 chunks), T3 (5×5), T4 (toda la dimensión) y T5 (interdimensional Overworld↔Nether) con sus casos fuera de alcance y alcance efectivo mínimo; regla de ambos chunks cargados (descarga sin transferencia, sin forzar carga y reanudación con el enlace NBT persistente); velocidad 4/ciclo (8/s) y filtros whitelist; Adaptador obligatorio con física 2x y tope 1x; mismo metal y sin puerto sin contenedor; Jade con/sin mod real.
 
 ## Versión e historial
 
@@ -242,6 +267,7 @@ python tools\gen_netherite.py
 python tools\gen_copper_oxidation.py
 python tools\gen_thickness.py
 python tools\gen_adapter.py
+python tools\gen_wireless.py
 ```
 
 `gen-textures.mjs` dibuja las texturas de 16x16 (`pipe_core`, `pipe_arm` con la flecha y `pipe_cap`), `gen_pipe_wrench.py` el icono de la llave, `gen_port.py` el del puerto y `gen_port_visual_textures.py` las texturas del puerto instalado (`port_collar`, `pipe_socket` y los indicadores `port_indicator_extract/insert/both/off`). `gen_assets.py` genera los modelos de cada brazo en sus dos sentidos (normal e `_in`), el blockstate con las propiedades `<cara>_arrow`, la loot table y el modelo del item de la tubería.

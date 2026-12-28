@@ -72,6 +72,7 @@ python tools\test_h3f3.py
 python tools\test_h4f1.py
 python tools\test_h4f2.py
 python tools\test_h4f3.py
+python tools\test_h5f1.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -93,6 +94,7 @@ python tools\test_h4f3.py
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
 - `test_h3f1.py` (7): H3-F1 Netherite (recursos, registro, recetas, tags, idiomas, alias, migracion `MissingMappingsEvent`/ordinal 3, explosion TNT y rotura por jugador).
 - `test_h3f2.py` (5): H3-F2 Round-Robin del Hierro (reparto parejo, salida llena/desconectada omitida y reincorporada sin acaparar, `RoundRobinTurn` persistente).
+- `test_h5f1.py` (10): H5-F1 tuberias inalambricas con Perla de Ender (T1 mismo chunk, T2 3x3, T3 5x5, T4 toda la dimension, T5 interdimensional), enlace 1:1, ambos chunks cargados sin forzar carga, velocidad y filtros, Adaptador/mismo metal/puerto, Jade con y sin mod real y documentacion 1.1.0.
 - `test_h3f3.py` (7): H3-F3 oxidacion/encerado del Cobre, impulso del Oro, capacidad de Netherite por grosor y handler de limite 1024 (`tools/h3f3_testmod`, jar auxiliar `h3test-1.0.0.jar` que no forma parte del mod; se compila con `gradle build` dentro de `tools/h3f3_testmod` y solo hace falta para la ultima comprobacion).
 - `test_h4f1.py` (5): H4-F1 grosores 1x/2x/4x/8x en los 4 metales, 364 modelos, recetas con mas material, tabla de capacidades, buffer 4/8/16/32 con persistencia NBT y drops exactos al romper, sin GUI.
 - `test_h4f2.py` (3): H4-F2 Jade 11.13.1+forge opcional (`compileOnly`), plugin aislado, datos de HUD con metal/grosor/capacidad/estado/buffer y carga con y sin Jade.
@@ -112,6 +114,7 @@ python tools\gen_port_marker.py
 python tools\gen_tiers.py
 python tools\gen_thickness.py
 python tools\gen_adapter.py
+python tools\gen_wireless.py
 ```
 
-Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. `gen_thickness.py` replica los 91 modelos base en 2x/4x/8x (364 modelos de tuberia), genera blockstates, iconos, recetas con mas material, loot y traducciones por grosor; `gen_adapter.py` genera texturas, 7 modelos, blockstate, receta, loot, tag y nombres del Adaptador. Para 1.0.0 los recursos vigentes son los del repo; `gen_tiers.py`/`gen_assets.py` se conservan como referencia historica.
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. `gen_thickness.py` replica los 91 modelos base en 2x/4x/8x (364 modelos de tuberia), genera blockstates, iconos, recetas con mas material, loot y traducciones por grosor; `gen_adapter.py` genera texturas, 7 modelos, blockstate, receta, loot, tag y nombres del Adaptador; `gen_wireless.py` genera las 20 tuberias inalambricas (260 modelos, texturas con perlas T1..T5, iconos, recetas, loot, tag y textos). Para 1.1.0 los recursos vigentes son los del repo; `gen_tiers.py`/`gen_assets.py` se conservan como referencia historica.

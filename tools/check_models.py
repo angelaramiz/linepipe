@@ -779,6 +779,234 @@ def check_adapter(check):
           "adaptador: nombre sin traducir en es_es/es_mx")
 
 
+WIRELESS_METALS = (
+    {"id": "copper", "block": "wireless_line_pipe", "pipe": "line_pipe", "en": "Copper", "es": "cobre",
+     "stages": (("none", "", ""),)},
+    {"id": "iron", "block": "iron_wireless_line_pipe", "pipe": "iron_line_pipe", "en": "Iron", "es": "hierro",
+     "stages": (("none", "iron_", "iron_"),)},
+    {"id": "gold", "block": "gold_wireless_line_pipe", "pipe": "gold_line_pipe", "en": "Gold", "es": "oro",
+     "stages": (("none", "gold_", "gold_"),)},
+    {"id": "netherite", "block": "netherite_wireless_line_pipe", "pipe": "netherite_line_pipe",
+     "en": "Netherite", "es": "netherita", "stages": (("none", "netherite_", "netherite_"),)},
+)
+WIRELESS_RANGES = ("t1", "t2", "t3", "t4", "t5")
+
+
+def wireless_model_prefix(metal_id, stage_name, range_id):
+    tag = f"wireless_{range_id}_" if stage_name == "none" else f"wireless_{stage_name}_{range_id}_"
+    if metal_id == "copper":
+        return tag
+    return f"{metal_id}_{tag}"
+
+
+def check_wireless(check):
+    """Valida recursos y contrato Java de las 20 tuberias inalambricas H5-F1."""
+    langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
+             for name in ("en_us", "es_es", "es_mx")}
+    for range_id in WIRELESS_RANGES:
+        rel = f"textures/block/wireless_pearl_{range_id}.png"
+        check_png(check, rel, f"perla inalambrica {range_id}")
+        check_png_alpha(check, rel, "opaque")
+    tag = load_json(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
+    lang_keys = (
+        "linepipes.tooltip.wireless", "linepipes.tooltip.wireless_range",
+        "linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+        "linepipes.jade.wireless_status", "linepipes.jade.link_none",
+        "linepipes.jade.peer_at", "linepipes.message.wireless_linked",
+        "linepipes.message.wireless_selected", "linepipes.message.wireless_unlinked",
+        "linepipes.message.wireless_different_metal",
+        "linepipes.message.wireless_target_not_loaded",
+    )
+    for range_id in WIRELESS_RANGES:
+        lang_keys += (f"linepipes.wireless.{range_id}",)
+        for status in ("linked", "no_peer", "out_of_range", "chunk_unloaded", "broken", "wrong_metal"):
+            lang_keys += (f"linepipes.wireless.status.{status}",)
+    for key in lang_keys:
+        check(all(key in langs[name] and str(langs[name][key]).strip() for name in langs),
+              f"inalambrica: falta texto {key} en algun idioma")
+        if all(key in langs[name] for name in langs):
+            check(langs["es_es"][key] != langs["en_us"][key] and langs["es_mx"][key] != langs["en_us"][key],
+                  f"inalambrica: {key} sin traducir en es_es/es_mx")
+    model_count = 0
+    block_ids = []
+    for metal in WIRELESS_METALS:
+        for stage_name, base_prefix, tex_prefix in metal["stages"]:
+            wtex = f"{tex_prefix}wireless_pipe_"
+            frame_tex = f"{MOD}:block/{wtex}frame"
+            core_tex = f"{MOD}:block/{wtex}core"
+            arm_tex = f"{MOD}:block/{wtex}arm"
+            cap_tex = f"{MOD}:block/{wtex}cap"
+            for kind, mode in (("frame", "opaque"), ("core", "glass"), ("arm", "glass"), ("cap", "opaque")):
+                rel = f"textures/block/{wtex}{kind}.png"
+                check_png(check, rel, f"inalambrica {metal['id']}/{stage_name}:{kind}")
+                check_png_alpha(check, rel, mode)
+            for range_id in WIRELESS_RANGES:
+                wprefix = wireless_model_prefix(metal["id"], stage_name, range_id)
+                core_name = f"{wprefix}line_pipe_core"
+                core_path = os.path.join(ASSETS, "models", "block", core_name + ".json")
+                check(os.path.exists(core_path), f"inalambrica: falta modelo {core_name}")
+                if os.path.exists(core_path):
+                    core = load_json(core_path)
+                    check(core.get("render_type") == "minecraft:cutout",
+                          f"inalambrica: {core_name} sin cutout")
+                    textures = core.get("textures", {})
+                    expected_tex = {"particle": frame_tex, "frame": frame_tex,
+                                    "glass": core_tex,
+                                    "pearl": f"{MOD}:block/wireless_pearl_{range_id}"}
+                    check(all(textures.get(k) == v for k, v in expected_tex.items()),
+                          f"inalambrica: {core_name} texturas inesperadas {textures}")
+                    elements = core.get("elements", [])
+                    check(len(elements) == 14,
+                          f"inalambrica: {core_name} debe tener 14 elementos (13 de marco/vidrio + perla) y tiene {len(elements)}")
+                    check(not coplanar_overlaps(elements), f"inalambrica: {core_name} con caras coplanares")
+                    if len(elements) >= 14:
+                        pearl = elements[-1]
+                        check(pearl.get("from") == [7, 7, 7] and pearl.get("to") == [9, 9, 9]
+                              and all(face.get("texture") == "#pearl"
+                                      for face in pearl.get("faces", {}).values())
+                              and len(pearl.get("faces", {})) == 6,
+                              f"inalambrica: {core_name} perla interior inesperada")
+                        glass_ok = any(
+                            "#glass" in {d.get("texture") for d in e.get("faces", {}).values()}
+                            and e.get("from") == [6, 6, 6] and e.get("to") == [10, 10, 10]
+                            for e in elements[:-1])
+                        check(glass_ok, f"inalambrica: {core_name} vidrio 1x 6..10 inesperado")
+                    model_count += 1
+                for arm in SIDES:
+                    for suffix in ("", "_in"):
+                        arm_name = f"{wprefix}line_pipe_arm_{arm}{suffix}"
+                        arm_path = os.path.join(ASSETS, "models", "block", arm_name + ".json")
+                        check(os.path.exists(arm_path), f"inalambrica: falta modelo {arm_name}")
+                        if not os.path.exists(arm_path):
+                            continue
+                        data = load_json(arm_path)
+                        check(data.get("render_type") == "minecraft:cutout",
+                              f"inalambrica: {arm_name} sin cutout")
+                        textures = data.get("textures", {})
+                        expected_tex = {"particle": frame_tex, "frame": frame_tex,
+                                        "side": arm_tex, "cap": cap_tex}
+                        check(all(textures.get(k) == v for k, v in expected_tex.items()),
+                              f"inalambrica: {arm_name} texturas inesperadas {textures}")
+                        elements = data.get("elements", [])
+                        check(len(elements) == 9,
+                              f"inalambrica: {arm_name} debe tener 9 elementos y tiene {len(elements)}")
+                        check(not coplanar_overlaps(elements), f"inalambrica: {arm_name} con caras coplanares")
+                        model_count += 1
+        for range_id in WIRELESS_RANGES:
+            block_id = f"{metal['block']}_{range_id}"
+            block_ids.append(block_id)
+            state_path = os.path.join(ASSETS, "blockstates", block_id + ".json")
+            check(os.path.exists(state_path), f"inalambrica: falta blockstate {block_id}")
+            if os.path.exists(state_path):
+                entries = load_json(state_path).get("multipart", [])
+                expected_entries = 13 * len(metal["stages"])
+                check(len(entries) == expected_entries,
+                      f"inalambrica: blockstate {block_id} con {len(entries)} entradas (esperadas {expected_entries})")
+                seen_models = set()
+                for entry in entries:
+                    model = entry.get("apply", {}).get("model", "")
+                    stem = model.split("/", 1)[-1]
+                    seen_models.add(stem)
+                    check(os.path.exists(os.path.join(ASSETS, "models", "block", stem + ".json")),
+                          f"inalambrica: {block_id} referencia modelo ausente {stem}")
+                    when = entry.get("when") or {}
+                    check("oxidation" not in when,
+                          f"inalambrica: {block_id} no debe usar oxidation (estado reducido)")
+                    if any(k.endswith("_arrow") for k in when):
+                        arm_keys = [k for k in when if k.endswith("_arrow")]
+                        check(len(arm_keys) == 1, f"inalambrica: {block_id} con varias flechas en {when}")
+                        side = arm_keys[0][:-6]
+                        check(when.get(side) is True and when[arm_keys[0]] in ("out", "in"),
+                              f"inalambrica: {block_id} condicion de brazo invalida {when}")
+                expected_models = set()
+                for stage_name, _, _ in metal["stages"]:
+                    wprefix = wireless_model_prefix(metal["id"], stage_name, range_id)
+                    expected_models.add(f"{wprefix}line_pipe_core")
+                    for arm in SIDES:
+                        expected_models.add(f"{wprefix}line_pipe_arm_{arm}")
+                        expected_models.add(f"{wprefix}line_pipe_arm_{arm}_in")
+                check(seen_models == expected_models,
+                      f"inalambrica: blockstate {block_id} no cubre exactamente sus modelos")
+            item_model_path = os.path.join(ASSETS, "models", "item", block_id + ".json")
+            check(os.path.exists(item_model_path), f"inalambrica: falta modelo de item {block_id}")
+            if os.path.exists(item_model_path):
+                item_model = load_json(item_model_path)
+                check(item_model.get("parent") == "minecraft:item/generated"
+                      and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
+                      f"inalambrica: modelo de item {block_id} inesperado")
+            check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
+            recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
+            check(os.path.exists(recipe_path), f"inalambrica: falta receta {block_id}")
+            if os.path.exists(recipe_path):
+                recipe = load_json(recipe_path)
+                check(recipe.get("result", {}).get("item") == f"{MOD}:{block_id}",
+                      f"inalambrica: receta {block_id} con resultado inesperado")
+                ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
+                check("minecraft:ender_pearl" in ingredients or "minecraft:ender_eye" in ingredients,
+                      f"inalambrica: receta {block_id} sin Perla/Ojo de Ender")
+                prev = recipe.get("key", {}).get("W", {}).get("item")
+                if range_id == "t1":
+                    check(prev == f"{MOD}:{metal['pipe']}",
+                          f"inalambrica: receta {block_id} debe partir de {metal['pipe']} y parte de {prev}")
+                else:
+                    previous_index = WIRELESS_RANGES.index(range_id) - 1
+                    previous_block = f"{metal['block']}_{WIRELESS_RANGES[previous_index]}"
+                    check(prev == f"{MOD}:{previous_block}",
+                          f"inalambrica: receta {block_id} debe encadenar desde {previous_block} y usa {prev}")
+            loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", block_id + ".json")
+            check(os.path.exists(loot_path), f"inalambrica: falta loot table {block_id}")
+            if os.path.exists(loot_path):
+                loot = load_json(loot_path)
+                entries = [e.get("name") for pool in loot.get("pools", []) for e in pool.get("entries", [])]
+                check(f"{MOD}:{block_id}" in entries, f"inalambrica: loot {block_id} no suelta su bloque")
+            check(f"{MOD}:{block_id}" in tag.get("values", []),
+                  f"inalambrica: {block_id} fuera de mineable/pickaxe")
+            for lang, data in langs.items():
+                key = f"block.linepipes.{block_id}"
+                check(key in data and str(data[key]).strip(), f"inalambrica: falta {key} en {lang}")
+                if key in data:
+                    check(data[key] != langs["en_us"].get(key) if lang != "en_us" else True,
+                          f"inalambrica: {key} sin traducir en {lang}")
+    check(len(block_ids) == 20, f"inalambrica: se esperaban 20 bloques y hay {len(block_ids)}")
+    check(model_count == 260, f"inalambrica: se esperaban 260 modelos y hay {model_count}")
+    # Contrato Java H5-F1.
+    files = {name: open(os.path.join(JAVA_DIR, name), encoding="utf-8").read()
+             for name in ("WirelessRange.java", "WirelessPipeBlock.java", "WirelessLinks.java",
+                          "WirelessPipeItem.java", "PipeBlockEntity.java", "PipeDisplayData.java",
+                          "PipeJadeProvider.java", "LineNetwork.java", "LinePipes.java")}
+    for needle in ('T1("t1", 1', 'T2("t2", 3', 'T3("t3", 5', 'T4("t4", 0', 'T5("t5", -1',
+                   "within(ResourceKey<Level>", "effective(WirelessRange"):
+        check(needle in files["WirelessRange.java"], f"inalambrica: WirelessRange sin {needle}")
+    check("class WirelessPipeBlock extends PipeBlock" in files["WirelessPipeBlock.java"],
+          "inalambrica: WirelessPipeBlock debe extender PipeBlock")
+    check("PipeThickness.NORMAL" in files["WirelessPipeBlock.java"],
+          "inalambrica: la tuberia inalambrica conserva el grosor 1x")
+    check("createBlockStateDefinition" in files["WirelessPipeBlock.java"]
+          and "CONNECTIONS.values().forEach(builder::add)" in files["WirelessPipeBlock.java"],
+          "inalambrica: WirelessPipeBlock debe reducir sus estados (sin oxidation/waxed)")
+    for needle in ("enum LinkStatus", "activePeer", "status(ServerLevel", "pair(", "unlink(",
+                   "linepipes.message.wireless_different_metal", "OUT_OF_RANGE", "CHUNK_UNLOADED"):
+        check(needle in files["WirelessLinks.java"], f"inalambrica: WirelessLinks sin {needle}")
+    for needle in ('tag.put("WirelessPeer"', 'tag.contains("WirelessPeer"', "setWirelessPeer",
+                   "hasWirelessPeer", "wirelessPeerRange"):
+        check(needle in files["PipeBlockEntity.java"], f"inalambrica: PipeBlockEntity sin {needle}")
+    for needle in ("WirelessPipeBlock", "WirelessLinks.status", "LINK_STATUS", "EFFECTIVE_RANGE", "PEER"):
+        check(needle in files["PipeDisplayData.java"], f"inalambrica: PipeDisplayData sin {needle}")
+    for needle in ("linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+                   "linepipes.jade.wireless_status", "linepipes.jade.link_none"):
+        check(needle in files["PipeJadeProvider.java"], f"inalambrica: PipeJadeProvider sin {needle}")
+    for needle in ("WirelessPipeBlock", "WirelessLinks.activePeer", "undirectedPipeNeighbors",
+                   "directedEdges", "record Node(ServerLevel level, BlockPos pos)"):
+        check(needle in files["LineNetwork.java"], f"inalambrica: LineNetwork sin {needle}")
+    for needle in ('"wireless_line_pipe_t1"', '"wireless_line_pipe_t5"',
+                   '"iron_wireless_line_pipe_t1"', '"gold_wireless_line_pipe_t3"',
+                   '"netherite_wireless_line_pipe_t5"', "new WirelessPipeBlock", "new WirelessPipeItem"):
+        check(needle in files["LinePipes.java"], f"inalambrica: LinePipes sin {needle}")
+    check("snownee." not in files["PipeDisplayData.java"], "inalambrica: PipeDisplayData no debe depender de Jade")
+    toml = open(os.path.join(RES, "META-INF", "mods.toml"), encoding="utf-8").read()
+    check("inalambr" in toml.lower(), "inalambrica: mods.toml debe describir las tuberias inalambricas")
+
+
 def check_pipe_tier_java(check):
     path = os.path.join(JAVA_DIR, "PipeTier.java")
     check(os.path.isfile(path), "falta PipeTier.java")
@@ -831,6 +1059,7 @@ def main():
         check_pipe_tier(check, tier)
         check_port_tier(check, tier)
     check_adapter(check)
+    check_wireless(check)
 
     # --- Renderizador del puerto: cada Direction en su cara geometrica y collar por tier
     check_renderer_directions(check)
@@ -947,7 +1176,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de 4 tiers (modelos, flechas, renderizador, recetas, loot e idiomas).")
+    print(f"OK: {checks} comprobaciones de 4 tiers fisicos y 20 tuberias inalambricas (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 
