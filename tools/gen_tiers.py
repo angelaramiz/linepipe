@@ -18,7 +18,7 @@ RES = os.path.join(ROOT, "src", "main", "resources")
 ASSETS = os.path.join(RES, "assets", "linepipes")
 MOD = "linepipes"
 
-CLEAR = (0, 0, 0, 0, 0)
+CLEAR = (0, 0, 0, 0)
 
 PALETTES = {
     "iron": {

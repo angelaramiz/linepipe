@@ -10,6 +10,22 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.7.1] - 2026-12-27
+
+Hotfix visual tras la QA en vivo en `runClient`: corrige los 3 iconos de puerto que salían como textura faltante, blinda la validación de texturas y da más aire vertical al encabezado de la GUI.
+
+### Corregido
+
+- **Iconos de puerto corruptos:** `iron_port.png`, `gold_port.png` y `diamond_port.png` se regeneraron como PNG 16×16 RGBA válidos. La causa era `CLEAR = (0, 0, 0, 0, 0)` en `tools/gen_tiers.py`: cada píxel transparente ocupaba 5 bytes en vez de 4 y desalineaba las filas (`Corrupt PNG` / `bad adaptive filter`). Ahora `CLEAR = (0, 0, 0, 0)` y los tres iconos conservan el diseño pixel-art de `port.png` con la paleta de hierro, oro y diamante.
+- **Validación real de PNG en `tools/check_models.py`:** todos los `.png` bajo `textures/` se decodifican por completo (firma, CRC de chunks, IHDR 16×16 RGBA de 8 bits, descompresión zlib de IDAT, filtros de fila 0..4 y reconstrucción de píxeles), no solo la cabecera.
+- **Aire vertical en `PortScreen`:** el bloque de subtítulos (`Nivel`, `Cara`, `Modo`) baja 3 px respecto al título y el resto del layout se desplaza otros 3 px con el panel ampliado a 319 px; `Prioridad`, `Orden` y la cuadrícula de 15 slots de Diamante siguen sin solaparse.
+
+### Pruebas
+
+- `tools/check_models.py`: **1670 comprobaciones OK** (incluye los 30 PNG de `textures/` decodificados completos).
+- `tools/test_v070.py` y demás suites de servidor: **136/136 pruebas OK**.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.7.1.jar`.
+
 ## [0.7.0] - 2026-12-27
 
 Cuatro tiers de tuberías y puertos (cobre, hierro, oro y diamante) con velocidad y capacidad de filtro crecientes, conexión solo entre tuberías del mismo tier y presupuesto compartido por red.

@@ -236,13 +236,16 @@ def test_static_texts_layout_docs(check):
               and "Math.min(installed.itemsPerCycle(), pipeTier.itemsPerCycle())" in menu_src)
 
     props = read(os.path.join(ROOT, "gradle.properties"))
-    version_ok = "mod_version=0.7.0" in props
+    version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
+    version = version_match.group(1) if version_match else None
+    version_ok = version is not None
     changelog = read(CHANGELOG_PATH)
     docs_ok = ("## [0.7.0]" in changelog and "## [0.6.0]" in changelog
-               and "0.7.0" in read(README_PATH))
+               and version is not None and f"## [{version}]" in changelog
+               and version in read(README_PATH))
     for name in ("COMPILAR.md", "CONTEXTO.md", "LINE PIPES - DISENO.md", "LINE PIPES - PRUEBA.md"):
         path = os.path.join(DOCS_DIR, name)
-        if not os.path.isfile(path) or "0.7.0" not in read(path):
+        if not os.path.isfile(path) or version is None or version not in read(path):
             docs_ok = False
     compilar = read(os.path.join(DOCS_DIR, "COMPILAR.md"))
     docs_ok = docs_ok and "test_v070.py" in compilar and "<RCON_PASSWORD>" in compilar

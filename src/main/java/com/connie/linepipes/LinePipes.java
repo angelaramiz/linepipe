@@ -154,7 +154,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
-        LOGGER.info("LinePipes 0.7.0 listo: 4 tiers de tuberias y puertos cargados.");
+        LOGGER.info("LinePipes 0.7.1 listo: 4 tiers de tuberias y puertos cargados.");
     }
 
     /** Block item registered for a pipe tier. */

@@ -36,34 +36,34 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class PortMenu extends AbstractContainerMenu {
     public static final int PANEL_W = 200;
-    public static final int PANEL_H = 316;
+    public static final int PANEL_H = 319;
 
     /** Base filter grid geometry; each PipeTier sets its own rows x columns. */
     public static final int FILTER_SLOT_STEP = 18;
-    public static final int FILTER_Y = 119;
+    public static final int FILTER_Y = 122;
     public static final int INV_X = 20;
-    public static final int INV_Y = 234;
-    public static final int HOTBAR_Y = 292;
+    public static final int INV_Y = 237;
+    public static final int HOTBAR_Y = 295;
 
     /** Full-width buttons of the single visible view. */
     public static final int BUTTON_X = 12;
     public static final int BUTTON_WIDTH = 176;
     public static final int BUTTON_HEIGHT = 18;
-    public static final int ROW1_Y = 47;
-    public static final int ROW2_Y = 67;
-    public static final int ROW3_Y = 87;
+    public static final int ROW1_Y = 50;
+    public static final int ROW2_Y = 70;
+    public static final int ROW3_Y = 90;
     /** Mode indicator heading, centered above the buttons. */
-    public static final int MODE_Y = 36;
+    public static final int MODE_Y = 39;
     /** Filter caption, centered above the tier grid. */
-    public static final int FILTER_LABEL_Y = 108;
+    public static final int FILTER_LABEL_Y = 111;
 
     /** Header context line (face + connected inventory) and tier subtitle. */
-    public static final int TIER_Y = 16;
-    public static final int CONTEXT_Y = 26;
+    public static final int TIER_Y = 19;
+    public static final int CONTEXT_Y = 29;
 
     /** Priority and line order controls (insertion view only). */
-    public static final int CONTROL_PRIORITY_Y = 180;
-    public static final int CONTROL_ORDER_Y = 200;
+    public static final int CONTROL_PRIORITY_Y = 183;
+    public static final int CONTROL_ORDER_Y = 203;
     public static final int CONTROL_BUTTON_SIZE = 18;
     public static final int CONTROL_MINUS_X = 104;
     public static final int CONTROL_VALUE_X = 124;

@@ -3,6 +3,8 @@
 Verifica que para cada tier (cobre, hierro, oro, diamante):
 - el blockstate cubre el nucleo y los 6 brazos en sus dos estados (out e in);
 - cada modelo referenciado existe y sus texturas tambien (16x16);
+- todos los PNG bajo textures/ se decodifican por completo (CRC, zlib, filtros
+  y pixeles RGBA) sin errores, no solo se comprueba su cabecera;
 - la flecha de cada cara lateral de cada brazo apunta hacia fuera (out) o
   hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
 - existen modelo de item, loot table, receta e icono de puerto con su textura;
@@ -20,7 +22,9 @@ Uso: python tools/check_models.py
 import json
 import os
 import re
+import struct
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -166,19 +170,115 @@ def check_renderer_directions(check):
                       f"geometrica (caja {a}..{b})")
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def decode_png(path):
+    """Decodifica un PNG completo y devuelve (ancho, alto, bytes RGBA).
+
+    Valida firma, CRC de cada chunk, IHDR 8 bits RGBA sin entrelazar,
+    descompresion zlib completa de IDAT, filtros de fila 0..4 y reconstruye
+    todos los pixeles. Lanza ValueError con el motivo ante cualquier fallo.
+    """
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if data[:8] != PNG_SIGNATURE:
+        raise ValueError("firma PNG invalida")
+    pos = 8
+    header = None
+    idat = []
+    seen_iend = False
+    while pos < len(data):
+        if pos + 12 > len(data):
+            raise ValueError("chunk truncado")
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        kind = data[pos + 4:pos + 8]
+        end = pos + 12 + length
+        if end > len(data):
+            raise ValueError(f"chunk {kind!r} truncado")
+        body = data[pos + 8:pos + 8 + length]
+        crc = struct.unpack(">I", data[pos + 8 + length:end])[0]
+        if crc != (zlib.crc32(kind + body) & 0xFFFFFFFF):
+            raise ValueError(f"CRC invalido en {kind!r}")
+        if kind == b"IHDR":
+            if length != 13:
+                raise ValueError("IHDR con longitud invalida")
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            idat.append(body)
+        elif kind == b"IEND":
+            seen_iend = True
+            break
+        pos = end
+    if header is None:
+        raise ValueError("falta IHDR")
+    if not seen_iend:
+        raise ValueError("falta IEND")
+    width, height, bit_depth, color_type, compression, filter_method, interlace = header
+    if width == 0 or height == 0:
+        raise ValueError("dimensiones vacias")
+    if (bit_depth, color_type, compression, filter_method, interlace) != (8, 6, 0, 0, 0):
+        raise ValueError("no es PNG RGBA de 8 bits sin entrelazar")
+    if not idat:
+        raise ValueError("falta IDAT")
+    try:
+        raw = zlib.decompress(b"".join(idat))
+    except zlib.error as error:
+        raise ValueError(f"zlib: {error}") from error
+    bpp = 4
+    stride = width * bpp
+    expected = height * (stride + 1)
+    if len(raw) != expected:
+        raise ValueError(f"datos de pixeles con longitud {len(raw)}, se esperaban {expected}")
+    previous = bytearray(stride)
+    pixels = bytearray(height * stride)
+    for y in range(height):
+        base = y * (stride + 1)
+        filter_type = raw[base]
+        if filter_type > 4:
+            raise ValueError(f"filtro PNG invalido {filter_type} en fila {y}")
+        row = bytearray(raw[base + 1:base + 1 + stride])
+        if filter_type == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif filter_type == 2:
+            for i in range(stride):
+                row[i] = (row[i] + previous[i]) & 0xFF
+        elif filter_type == 3:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + previous[i]) >> 1)) & 0xFF
+        elif filter_type == 4:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                up = previous[i]
+                up_left = previous[i - bpp] if i >= bpp else 0
+                estimate = left + up - up_left
+                da = abs(estimate - left)
+                db = abs(estimate - up)
+                dc = abs(estimate - up_left)
+                predictor = left if (da <= db and da <= dc) else (up if db <= dc else up_left)
+                row[i] = (row[i] + predictor) & 0xFF
+        pixels[y * stride:(y + 1) * stride] = row
+        previous = row
+    return width, height, bytes(pixels)
+
+
 def check_png(check, rel_path, label, width=16, height=16):
     path = os.path.join(ASSETS, rel_path)
     exists = os.path.exists(path)
     check(exists, f"falta la textura {rel_path}")
     if not exists:
         return False
-    with open(path, "rb") as handle:
-        head = handle.read(24)
-    ok = (head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24
-          and head[12:16] == b"IHDR"
-          and int.from_bytes(head[16:20], "big") == width
-          and int.from_bytes(head[20:24], "big") == height)
-    check(ok, f"textura {rel_path} invalida o no es {width}x{height}")
+    try:
+        real_width, real_height, pixels = decode_png(path)
+        ok = (real_width == width and real_height == height
+              and len(pixels) == width * height * 4)
+        detail = f"{real_width}x{real_height}"
+    except (OSError, ValueError) as error:
+        ok = False
+        detail = str(error)
+    check(ok, f"textura {rel_path} invalida o no es {width}x{height} ({detail})")
     return ok
 
 
@@ -348,6 +448,27 @@ def main():
         checks += 1
         if not condition:
             errors.append(message)
+
+    # --- Todos los PNG bajo textures/: decodificacion completa de pixeles y filtros
+    textures_root = os.path.join(ASSETS, "textures")
+    png_files = []
+    for folder, _, files in os.walk(textures_root):
+        for name in files:
+            if name.lower().endswith(".png"):
+                png_files.append(os.path.join(folder, name))
+    png_files.sort()
+    check(bool(png_files), "texturas: no se encontro ningun PNG bajo textures/")
+    for path in png_files:
+        rel = os.path.relpath(path, ASSETS).replace(os.sep, "/")
+        try:
+            real_width, real_height, pixels = decode_png(path)
+            ok = (real_width == 16 and real_height == 16
+                  and len(pixels) == real_width * real_height * 4)
+            detail = f"{real_width}x{real_height}"
+        except (OSError, ValueError) as error:
+            ok = False
+            detail = str(error)
+        check(ok, f"PNG {rel} no decodifica limpiamente ({detail})")
 
     # --- Tiers de tuberia y puerto (modelos, blockstates, texturas, loot, recetas)
     for tier in TIERS:

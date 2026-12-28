@@ -2,6 +2,13 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.7.1 (27 de diciembre de 2026)
+
+- `python tools/check_models.py`: **1670 comprobaciones OK**, incluida la decodificación completa de los 30 PNG bajo `textures/` (CRC, zlib, filtros y píxeles RGBA).
+- `tools/gen_tiers.py`: píxel transparente corregido a 4 bytes RGBA; regenerados `iron_port.png`, `gold_port.png` y `diamond_port.png` (16×16 RGBA válidos).
+- `PortScreen`/`PortMenu`: 3 px más de aire bajo el título (`TIER_Y=19`, `CONTEXT_Y=29`, `MODE_Y=39`, panel 319 px) sin solapes en `Prioridad`, `Orden` ni los 15 slots de Diamante.
+- Suites de servidor: **136/136 pruebas OK**; `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.7.1.jar`.
+
 ## Pruebas 0.7.0 (27 de diciembre de 2026)
 
 - `python tools/check_models.py`: **1639 comprobaciones OK** sobre los 4 tiers de tuberías y puertos (modelos, blockstates, texturas, recetas, loot tables, idiomas y las 6 direcciones por `Direction` de `PipePortRenderer`).

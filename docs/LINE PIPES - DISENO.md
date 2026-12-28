@@ -4,7 +4,7 @@ Mod de tuberías para **Forge 1.20.1** donde la tubería no solo transporta: **r
 La idea es la de una línea de ensamblaje tipo Create, pero con el reparto en el tubo:
 un mismo ramal alimenta varias estaciones y cada item va a la que le toca.
 
-La versión actual es la **0.7.0** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
+La versión actual es la **0.7.1** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
 tuberías en `CONTEXTO.md` y `REFERENCIAS.md`.
 
 ## Qué resuelve
@@ -252,12 +252,12 @@ Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hier
 - `auto` mantiene la cara activa y sigue la flecha: con `in` el puerto extrae y con `out` inserta; no nivela entre cofres.
 - El marcador no se dibuja pegado al bloque: se consulta con `/linepipes info` y el mensaje al marcarlo (sin holograma ni integración con Jade).
 - Las flechas no se mueven solas: fijan el camino y se giran a mano con la llave o con `/linepipes arrow`; si una unión no las tiene continuas, el flujo se corta ahí.
-- El render del puerto se comprobó en cliente real con `runClient` en la 0.5.1 (donde apareció el bug de caras por `ordinal()`); la 0.6.0 corrigió el mapeo por `Direction` y la GUI única. La 0.7.0 añade texturas, modelos y collares por tier, subtítulo de tier/velocidad y cuadrículas 1×3/2×3/3×3/3×5; las pruebas de servidor, layout y bot están en verde, pero la verificación visual en vivo con `runClient` de la 0.7.0 queda pendiente para QA.
+- El render del puerto se comprobó en cliente real con `runClient` en la 0.5.1 (donde apareció el bug de caras por `ordinal()`); la 0.6.0 corrigió el mapeo por `Direction` y la GUI única. La 0.7.0 añade texturas, modelos y collares por tier, subtítulo de tier/velocidad y cuadrículas 1×3/2×3/3×3/3×5; las pruebas de servidor, layout y bot están en verde. La 0.7.1 corrige los 3 iconos de puerto corrompidos detectados en la QA visual, valida la decodificación PNG completa en `check_models.py` y da 3 px más de aire vertical bajo el título de `PortScreen`.
 - Los tiers no cambian el transporte instantáneo entre puertos ni añaden animación: solo escalan presupuesto por ciclo, límite por puerto y slots de filtro. Las tuberías de distinto tier colocadas juntas no se conectan ni comparten red.
 
 ## Siguientes pasos
 
-1. Verificación visual en cliente real con `runClient` de los 4 tiers (texturas, collares por tier, subtítulo y cuadrículas 1×3/2×3/3×3/3×5) en la 0.7.0.
+1. Verificación visual en cliente real con `runClient` de la 0.7.1 (iconos de puerto corregidos y aire vertical de la GUI) sobre los 4 tiers.
 2. Copiar/pegar filtros entre puertos o guardar plantillas.
 3. Reglas por etiqueta/mod también en la pantalla del puerto.
 4. Sensor de estación: señal de redstone cuando falta un item concreto.

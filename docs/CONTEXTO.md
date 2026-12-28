@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.7.0** (ver `CHANGELOG.md`).
+**0.7.1** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -73,6 +73,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.5.1` | 2026-12-27 | Traducción `es_mx`, limpieza de marcas huérfanas al romper o reemplazar inventarios, `mods.toml` actualizado y documentación sin contraseña RCON en texto plano. |
 | `0.6.0` | 2026-12-27 | Corrección crítica del render del puerto por `Direction` (sin `ordinal()`); modo por flecha (`in`=Extracción ámbar, `out`=Inserción azul, pausado gris con aspa); GUI única según el modo activo con layout de ancho completo, elipsis en el encabezado, filtros separados conservados y drops sin pérdida; pruebas `test_v060.py` y `check_models.py` con validación de caras. |
 | `0.7.0` | 2026-12-27 | Cuatro tiers de tuberías y puertos (cobre/hierro/oro/diamante) con velocidad 2/8/32/64 ítems/s y filtros de 3/6/9/15 slots; conexión solo entre tuberías del mismo tier, presupuesto compartido por red y límite por el tier más bajo; `PortTiers` en NBT con migración 0.6.0→cobre; drops exactos por tier; renderer con collar por tier; GUI única con cuadrícula por tier y velocidad efectiva; recetas, loot tables, idiomas y `test_v070.py`. |
+| `0.7.1` | 2026-12-27 | Hotfix visual tras QA en `runClient`: iconos `iron_port.png`, `gold_port.png` y `diamond_port.png` regenerados como PNG RGBA válidos (píxel transparente de 4 bytes en `gen_tiers.py`); `check_models.py` decodifica todos los PNG bajo `textures/` (CRC, zlib, filtros y píxeles); 3 px más de aire vertical bajo el título en `PortScreen`. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 
