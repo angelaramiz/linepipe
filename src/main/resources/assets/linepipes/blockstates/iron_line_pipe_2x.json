@@ -1,0 +1,117 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_core"
+      }
+    },
+    {
+      "when": {
+        "north": true,
+        "north_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_north"
+      }
+    },
+    {
+      "when": {
+        "north": true,
+        "north_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_north_in"
+      }
+    },
+    {
+      "when": {
+        "south": true,
+        "south_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_south"
+      }
+    },
+    {
+      "when": {
+        "south": true,
+        "south_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_south_in"
+      }
+    },
+    {
+      "when": {
+        "west": true,
+        "west_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_west"
+      }
+    },
+    {
+      "when": {
+        "west": true,
+        "west_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_west_in"
+      }
+    },
+    {
+      "when": {
+        "east": true,
+        "east_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_east"
+      }
+    },
+    {
+      "when": {
+        "east": true,
+        "east_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_east_in"
+      }
+    },
+    {
+      "when": {
+        "down": true,
+        "down_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_down"
+      }
+    },
+    {
+      "when": {
+        "down": true,
+        "down_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_down_in"
+      }
+    },
+    {
+      "when": {
+        "up": true,
+        "up_arrow": "out"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_up"
+      }
+    },
+    {
+      "when": {
+        "up": true,
+        "up_arrow": "in"
+      },
+      "apply": {
+        "model": "linepipes:block/iron_2x_line_pipe_arm_up_in"
+      }
+    }
+  ]
+}

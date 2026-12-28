@@ -77,17 +77,62 @@ public class PipeBlock extends BaseEntityBlock {
     private static final VoxelShape ARM_EAST = Block.box(10.55, 5.45, 5.45, 16, 10.55, 10.55);
     private static final VoxelShape ARM_DOWN = Block.box(5.45, 0, 5.45, 10.55, 5.45, 10.55);
     private static final VoxelShape ARM_UP = Block.box(5.45, 10.55, 5.45, 10.55, 16, 10.55);
+    /**
+     * Formas precalculadas por grosor y mascara de 6 conexiones (64 por grosor).
+     * Evita recombinar cajas en cada consulta de soporte/colision: el estado
+     * tiene muchas combinaciones de flechas/oxidacion que no afectan la forma.
+     */
+    private static final VoxelShape[][] SHAPES =
+        new VoxelShape[PipeThickness.values().length][64];
+
+    static {
+        for (PipeThickness value : PipeThickness.values()) {
+            float low = value.low();
+            float high = value.high();
+            VoxelShape[] parts = new VoxelShape[7];
+            parts[0] = value == PipeThickness.NORMAL
+                ? CORE : Block.box(low, low, low, high, high, high);
+            parts[1] = value == PipeThickness.NORMAL
+                ? ARM_NORTH : Block.box(low, low, 0, high, high, low);
+            parts[2] = value == PipeThickness.NORMAL
+                ? ARM_SOUTH : Block.box(low, low, high, high, high, 16);
+            parts[3] = value == PipeThickness.NORMAL
+                ? ARM_WEST : Block.box(0, low, low, low, high, high);
+            parts[4] = value == PipeThickness.NORMAL
+                ? ARM_EAST : Block.box(high, low, low, 16, high, high);
+            parts[5] = value == PipeThickness.NORMAL
+                ? ARM_DOWN : Block.box(low, 0, low, high, low, high);
+            parts[6] = value == PipeThickness.NORMAL
+                ? ARM_UP : Block.box(low, high, low, high, 16, high);
+            for (int mask = 0; mask < 64; mask++) {
+                VoxelShape shape = parts[0];
+                for (int bit = 0; bit < 6; bit++) {
+                    if ((mask & (1 << bit)) != 0) {
+                        shape = Shapes.or(shape, parts[bit + 1]);
+                    }
+                }
+                SHAPES[value.ordinal()][mask] = shape;
+            }
+        }
+    }
 
     /** Material tier of this pipe; only pipes of the same tier connect. */
     private final PipeTier tier;
+    /** Grosor exponencial de esta tubería (1x, 2x, 4x u 8x). */
+    private final PipeThickness thickness;
 
     public PipeBlock(Properties properties) {
-        this(properties, PipeTier.COPPER);
+        this(properties, PipeTier.COPPER, PipeThickness.NORMAL);
     }
 
     public PipeBlock(Properties properties, PipeTier tier) {
+        this(properties, tier, PipeThickness.NORMAL);
+    }
+
+    public PipeBlock(Properties properties, PipeTier tier, PipeThickness thickness) {
         super(properties);
         this.tier = tier == null ? PipeTier.COPPER : tier;
+        this.thickness = thickness == null ? PipeThickness.NORMAL : thickness;
         BlockState state = this.stateDefinition.any();
         for (BooleanProperty property : CONNECTIONS.values()) {
             state = state.setValue(property, Boolean.FALSE);
@@ -101,6 +146,10 @@ public class PipeBlock extends BaseEntityBlock {
 
     public PipeTier tier() {
         return tier;
+    }
+
+    public PipeThickness thickness() {
+        return thickness;
     }
 
     @Override
@@ -140,26 +189,13 @@ public class PipeBlock extends BaseEntityBlock {
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        VoxelShape shape = CORE;
-        if (state.getValue(BlockStateProperties.NORTH)) {
-            shape = Shapes.or(shape, ARM_NORTH);
+        int mask = 0;
+        for (Direction direction : Direction.values()) {
+            if (state.getValue(CONNECTIONS.get(direction))) {
+                mask |= 1 << direction.ordinal();
+            }
         }
-        if (state.getValue(BlockStateProperties.SOUTH)) {
-            shape = Shapes.or(shape, ARM_SOUTH);
-        }
-        if (state.getValue(BlockStateProperties.WEST)) {
-            shape = Shapes.or(shape, ARM_WEST);
-        }
-        if (state.getValue(BlockStateProperties.EAST)) {
-            shape = Shapes.or(shape, ARM_EAST);
-        }
-        if (state.getValue(BlockStateProperties.DOWN)) {
-            shape = Shapes.or(shape, ARM_DOWN);
-        }
-        if (state.getValue(BlockStateProperties.UP)) {
-            shape = Shapes.or(shape, ARM_UP);
-        }
-        return shape;
+        return SHAPES[thickness.ordinal()][mask];
     }
 
     @Nullable
@@ -241,6 +277,8 @@ public class PipeBlock extends BaseEntityBlock {
         PipeTier ownTier = state.getBlock() instanceof PipeBlock pipe ? pipe.tier() : PipeTier.COPPER;
         PipeBlockEntity pipeEntity = isLoaded(level, pos)
             && level.getBlockEntity(pos) instanceof PipeBlockEntity entity ? entity : null;
+        PipeThickness ownThickness = state.getBlock() instanceof PipeBlock ownPipe
+            ? ownPipe.thickness() : PipeThickness.NORMAL;
         for (Direction direction : Direction.values()) {
             boolean connect = false;
             if (pipeEntity == null || !pipeEntity.isDisconnected(direction)) {
@@ -248,7 +286,9 @@ public class PipeBlock extends BaseEntityBlock {
                 if (isLoaded(level, neighbour)) {
                     Block neighbourBlock = level.getBlockState(neighbour).getBlock();
                     if (neighbourBlock instanceof PipeBlock other) {
-                        connect = other.tier() == ownTier;
+                        // Sin Adaptador, solo se conectan tubos del mismo metal
+                        // y del mismo grosor.
+                        connect = other.tier() == ownTier && other.thickness() == ownThickness;
                     } else if (pipeEntity != null && pipeEntity.hasPort(direction)) {
                         BlockEntity entity = level.getBlockEntity(neighbour);
                         if (entity != null) {
@@ -286,6 +326,7 @@ public class PipeBlock extends BaseEntityBlock {
         if (isLoaded(level, neighbourPos)
             && level.getBlockState(neighbourPos).getBlock() instanceof PipeBlock other
             && other.tier() == pipe.tier()
+            && other.thickness() == pipe.thickness()
             && level.getBlockEntity(neighbourPos) instanceof PipeBlockEntity otherEntity) {
             neighbourEntity = otherEntity;
             neighbourEntity.setDisconnected(direction.getOpposite(), disconnected);
@@ -380,6 +421,7 @@ public class PipeBlock extends BaseEntityBlock {
         }
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
             && !pipe.dropsSuppressed()) {
+            pipe.dropBuffer(level, pos);
             pipe.dropFilters(level, pos);
             for (Direction direction : Direction.values()) {
                 if (pipe.hasPort(direction)) {

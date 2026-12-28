@@ -6,7 +6,7 @@ Verifica que para cada tier (cobre, hierro, oro, netherita):
 - todos los PNG bajo textures/ se decodifican por completo (CRC, zlib, filtros
   y pixeles RGBA) sin errores, no solo se comprueba su cabecera, incluidos los
   *_frame.png de los 4 tiers;
-- los 52 modelos de tuberia declaran "render_type": "minecraft:cutout";
+- los 364 modelos de tuberia declaran "render_type": "minecraft:cutout";
 - *_core.png y *_arm.png de los 4 tiers usan solo alpha 0 o 255, con pixeles
   transparentes y opacos; *_frame.png, *_cap.png y *_socket.png son opacas
   (alpha 255 en todos sus pixeles);
@@ -87,12 +87,34 @@ COPPER_STAGES = (
     ("oxidized", "copper_oxidized_"),
 )
 
+THICKNESSES = (
+    {"id": "1x", "suffix": "", "multiplier": 1, "factor": 1.0, "low": 5.45, "high": 10.55},
+    {"id": "2x", "suffix": "_2x", "multiplier": 2, "factor": 1.4118, "low": 4.40, "high": 11.60},
+    {"id": "4x", "suffix": "_4x", "multiplier": 4, "factor": 1.8824, "low": 3.20, "high": 12.80},
+    {"id": "8x", "suffix": "_8x", "multiplier": 8, "factor": 2.4706, "low": 1.70, "high": 14.30},
+)
+
 
 def oxidation_stages(tier):
-    """Pares (etapa, prefijo de modelos/texturas) que debe tener un tier."""
+    """Pares (etapa, prefijo de texturas) que debe tener un tier."""
     if tier["id"] == "copper":
         return list(COPPER_STAGES)
     return [("none", tier["prefix"])]
+
+
+def thickness_model_prefix(tier, thickness, stage):
+    """Prefijo de los modelos de bloque de un tier, grosor y etapa."""
+    tag = thickness["id"]
+    if tier["id"] == "copper":
+        if stage == "none":
+            return "" if tag == "1x" else f"copper_{tag}_"
+        return f"copper_{stage}_" if tag == "1x" else f"copper_{stage}_{tag}_"
+    base = tier["prefix"]
+    return base if tag == "1x" else f"{tier['id']}_{tag}_"
+
+
+def scaled_coord(value, factor):
+    return round(8.0 + (value - 8.0) * factor, 3)
 
 
 
@@ -388,190 +410,255 @@ def check_png_alpha(check, rel_path, mode):
 def check_pipe_tier(check, tier):
     tid = tier["id"]
     prefix = tier["prefix"]
-    pipe = tier["pipe"]
     stages = oxidation_stages(tier)
-    stage_prefix = {stage: pfx for stage, pfx in stages}
-    state_path = os.path.join(ASSETS, "blockstates", pipe + ".json")
-    check(os.path.exists(state_path), f"blockstate ausente: {pipe}.json")
-    if not os.path.exists(state_path):
-        return
-    entries = load_json(state_path).get("multipart", [])
-    check(len(entries) == 13 * len(stages),
-          f"blockstate {pipe}: se esperaban {13 * len(stages)} entradas y hay {len(entries)}")
-    covered = set()
-    for entry in entries:
-        when = entry.get("when")
-        model = entry.get("apply", {}).get("model", "")
-        check(model.startswith(MOD + ":block/"), f"blockstate {pipe}: modelo raro {model}")
-        model_path = os.path.join(ASSETS, "models", "block", model.split("/", 1)[-1] + ".json")
-        check(os.path.exists(model_path), f"blockstate {pipe}: falta el modelo {model}")
-        if when is None:
-            check(tid != "copper", f"blockstate {pipe}: toda entrada de Cobre debe filtrar por oxidation")
-            check(model == f"{MOD}:block/{prefix}line_pipe_core",
-                  f"blockstate {pipe}: la entrada base no es el nucleo")
-            covered.add(("none", "core", None))
-            continue
-        check(set(when) <= BLOCKSTATE_PROPS, f"blockstate {pipe}: propiedades desconocidas en {when}")
-        stage_value = when.get("oxidation", "none")
-        check(stage_value in stage_prefix, f"blockstate {pipe}: oxidation invalida {stage_value}")
-        sprefix = stage_prefix.get(stage_value, prefix)
-        check(model.startswith(f"{MOD}:block/{sprefix}line_pipe_"),
-              f"blockstate {pipe}: modelo {model} no usa el prefijo de la etapa {stage_value}")
-        arm_conditions = {name: value for name, value in when.items() if name.endswith("_arrow")}
-        if not arm_conditions:
-            check(model == f"{MOD}:block/{sprefix}line_pipe_core",
-                  f"blockstate {pipe}: la entrada base de {stage_value} no es el nucleo")
-            covered.add((stage_value, "core", None))
-            continue
-        for name, value in arm_conditions.items():
-            check(value in ("out", "in"), f"blockstate {pipe}: valor de flecha invalido {name}={value}")
-            arm = name[:-6]
-            check(when.get(arm) is True, f"blockstate {pipe}: {arm}_arrow sin {arm}=true")
-            check(model == f"{MOD}:block/{sprefix}line_pipe_arm_{arm}"
-                          + ("_in" if value == "in" else ""),
-                  f"blockstate {pipe}: modelo {model} no corresponde a {arm}/{value}")
-            covered.add((stage_value, arm, value))
-    for stage_value, _ in stages:
-        check((stage_value, "core", None) in covered,
-              f"blockstate {pipe}: falta el nucleo de oxidation={stage_value}")
-        for arm in SIDES:
-            for value in ("out", "in"):
-                check((stage_value, arm, value) in covered,
-                      f"blockstate {pipe}: falta el estado {arm}_arrow={value} en oxidation={stage_value}")
+    for thickness in THICKNESSES:
+        tag = thickness["id"]
+        factor = thickness["factor"]
+        low, high = thickness["low"], thickness["high"]
+        pipe = tier["pipe"] + thickness["suffix"]
+        state_path = os.path.join(ASSETS, "blockstates", pipe + ".json")
+        check(os.path.exists(state_path), f"blockstate ausente: {pipe}.json")
+        if not os.path.exists(state_path):
+            return
+        entries = load_json(state_path).get("multipart", [])
+        check(len(entries) == 13 * len(stages),
+              f"blockstate {pipe}: se esperaban {13 * len(stages)} entradas y hay {len(entries)}")
+        stage_prefix = {stage: thickness_model_prefix(tier, thickness, stage)
+                        for stage, _ in stages}
+        covered = set()
+        for entry in entries:
+            when = entry.get("when")
+            model = entry.get("apply", {}).get("model", "")
+            check(model.startswith(MOD + ":block/"), f"blockstate {pipe}: modelo raro {model}")
+            model_path = os.path.join(ASSETS, "models", "block", model.split("/", 1)[-1] + ".json")
+            check(os.path.exists(model_path), f"blockstate {pipe}: falta el modelo {model}")
+            if when is None:
+                check(tid != "copper", f"blockstate {pipe}: toda entrada de Cobre debe filtrar por oxidation")
+                check(model == f"{MOD}:block/{prefix}line_pipe_core" if tag == "1x"
+                      else model == f"{MOD}:block/{pref_for_none(tier, thickness)}line_pipe_core",
+                      f"blockstate {pipe}: la entrada base no es el nucleo")
+                covered.add(("none", "core", None))
+                continue
+            check(set(when) <= BLOCKSTATE_PROPS, f"blockstate {pipe}: propiedades desconocidas en {when}")
+            stage_value = when.get("oxidation", "none")
+            check(stage_value in stage_prefix, f"blockstate {pipe}: oxidation invalida {stage_value}")
+            sprefix = stage_prefix.get(stage_value, prefix)
+            check(model.startswith(f"{MOD}:block/{sprefix}line_pipe_"),
+                  f"blockstate {pipe}: modelo {model} no usa el prefijo de la etapa {stage_value}")
+            arm_conditions = {name: value for name, value in when.items() if name.endswith("_arrow")}
+            if not arm_conditions:
+                check(model == f"{MOD}:block/{sprefix}line_pipe_core",
+                      f"blockstate {pipe}: la entrada base de {stage_value} no es el nucleo")
+                covered.add((stage_value, "core", None))
+                continue
+            for name, value in arm_conditions.items():
+                check(value in ("out", "in"), f"blockstate {pipe}: valor de flecha invalido {name}={value}")
+                arm = name[:-6]
+                check(when.get(arm) is True, f"blockstate {pipe}: {arm}_arrow sin {arm}=true")
+                check(model == f"{MOD}:block/{sprefix}line_pipe_arm_{arm}"
+                              + ("_in" if value == "in" else ""),
+                      f"blockstate {pipe}: modelo {model} no corresponde a {arm}/{value}")
+                covered.add((stage_value, arm, value))
+        for stage_value, _ in stages:
+            check((stage_value, "core", None) in covered,
+                  f"blockstate {pipe}: falta el nucleo de oxidation={stage_value}")
+            for arm in SIDES:
+                for value in ("out", "in"):
+                    check((stage_value, arm, value) in covered,
+                          f"blockstate {pipe}: falta el estado {arm}_arrow={value} en oxidation={stage_value}")
 
-    all_arm_elements = {}
-    for stage_value, sprefix in stages:
-        side_tex = f"{MOD}:block/{sprefix}pipe_arm"
-        cap_tex = f"{MOD}:block/{sprefix}pipe_cap"
-        frame_tex = f"{MOD}:block/{sprefix}pipe_frame"
-        arm_elements = []
-        for arm, outward in NORMALS.items():
-            for suffix, expected in (("", outward), ("_in", tuple(-v for v in outward))):
-                name = f"{sprefix}line_pipe_arm_{arm}{suffix}"
-                path = os.path.join(ASSETS, "models", "block", name + ".json")
-                check(os.path.exists(path), f"modelo ausente: {name}.json")
-                if not os.path.exists(path):
-                    continue
-                model = load_json(path)
-                check(model.get("render_type") == "minecraft:cutout",
-                      f"{name}: render_type inesperado {model.get('render_type')}")
-                textures = model.get("textures", {})
-                for ref, want in (("side", side_tex), ("cap", cap_tex),
-                                  ("frame", frame_tex), ("particle", frame_tex)):
-                    check(textures.get(ref) == want,
-                          f"{name}: textura {ref} inesperada {textures.get(ref)}")
-                    loc = textures.get(ref, "")
-                    tex_path = os.path.join(ASSETS, "textures", "block",
-                                            loc.split(":")[-1].replace("block/", "") + ".png")
-                    check(os.path.exists(tex_path), f"{name}: falta la textura {loc}")
-                elements = model.get("elements", [])
-                check(len(elements) == 9, f"{name}: se esperaban 9 elementos y hay {len(elements)}")
-                arm_elements.append((name, elements))
-                all_arm_elements[name] = elements
-                check(not coplanar_overlaps(elements),
-                      f"{name}: tiene caras coplanares solapadas entre sus elementos")
-                if not elements:
-                    continue
-                arrow_faces = 0
-                cap_faces = 0
-                glass_elements = 0
-                for element in elements:
-                    lo, hi = element["from"], element["to"]
-                    face_map = element.get("faces", {})
-                    refs = {data.get("texture") for data in face_map.values()}
-                    if "#side" in refs:
-                        glass_elements += 1
-                        check(refs <= {"#side", "#cap"},
-                              f"{name}: el vidrio usa texturas inesperadas {sorted(refs)}")
-                        for face, data in face_map.items():
-                            ref = data.get("texture")
-                            if ref == "#side":
-                                arrow_faces += 1
-                                rotation = data.get("rotation", 0)
-                                check(data.get("uv") == [0, 0, 16, 16],
-                                      f"{name}: UV inesperada en {face}")
-                                up = texture_up(face, lo, hi, rotation)
-                                direction = tuple(sign(v) for v in up)
-                                check(direction == expected,
-                                      f"{name}: flecha en cara {face} apunta {direction}, "
-                                      f"se esperaba {expected}")
-                            elif ref == "#cap":
-                                cap_faces += 1
-                                check(face == arm,
-                                      f"{name}: la tapa debe estar en la cara exterior {arm} y esta en {face}")
-                                axis, side = FACE_AXIS[arm]
-                                outer = lo[axis] if side < 0 else hi[axis]
-                                edge = 0.0 if side < 0 else 16.0
-                                check(abs(outer - edge) < 1e-6,
-                                      f"{name}: la tapa no queda en el borde exterior ({outer})")
-                                check(data.get("uv") == [0, 0, 16, 16],
-                                      f"{name}: UV inesperada en la tapa {face}")
+        glass_lo = scaled_coord(5.45, factor) if False else round(8.0 - 2.0 * factor, 3)
+        glass_hi = round(8.0 + 2.0 * factor, 3)
+        frame_lo = round(8.0 - (8.0 - 5.35) * factor * 1.012, 3)
+        frame_hi = round(8.0 + (10.65 - 8.0) * factor * 1.012, 3)
+        scale_factor = factor if False else None
+        all_arm_elements = {}
+        for stage_value, _ in stages:
+            sprefix = stage_prefix[stage_value]
+            side_tex = f"{MOD}:block/{stage_prefix_for_texture(tier, stage_value)}pipe_arm"
+            cap_tex = f"{MOD}:block/{stage_prefix_for_texture(tier, stage_value)}pipe_cap"
+            frame_tex = f"{MOD}:block/{stage_prefix_for_texture(tier, stage_value)}pipe_frame"
+            arm_elements = []
+            for arm, outward in NORMALS.items():
+                for suffix, expected in (("", outward), ("_in", tuple(-v for v in outward))):
+                    name = f"{sprefix}line_pipe_arm_{arm}{suffix}"
+                    path = os.path.join(ASSETS, "models", "block", name + ".json")
+                    check(os.path.exists(path), f"modelo ausente: {name}.json")
+                    if not os.path.exists(path):
+                        continue
+                    model = load_json(path)
+                    check(model.get("render_type") == "minecraft:cutout",
+                          f"{name}: render_type inesperado {model.get('render_type')}")
+                    textures = model.get("textures", {})
+                    for ref, want in (("side", side_tex), ("cap", cap_tex),
+                                      ("frame", frame_tex), ("particle", frame_tex)):
+                        check(textures.get(ref) == want,
+                              f"{name}: textura {ref} inesperada {textures.get(ref)}")
+                        loc = textures.get(ref, "")
+                        tex_path = os.path.join(ASSETS, "textures", "block",
+                                                loc.split(":")[-1].replace("block/", "") + ".png")
+                        check(os.path.exists(tex_path), f"{name}: falta la textura {loc}")
+                    elements = model.get("elements", [])
+                    check(len(elements) == 9, f"{name}: se esperaban 9 elementos y hay {len(elements)}")
+                    arm_elements.append((name, elements))
+                    all_arm_elements[name] = elements
+                    check(not coplanar_overlaps(elements),
+                          f"{name}: tiene caras coplanares solapadas entre sus elementos")
+                    if not elements:
+                        continue
+                    arrow_faces = 0
+                    cap_faces = 0
+                    glass_elements = 0
+                    for element in elements:
+                        lo, hi = element["from"], element["to"]
+                        face_map = element.get("faces", {})
+                        refs = {data.get("texture") for data in face_map.values()}
+                        if "#side" in refs:
+                            glass_elements += 1
+                            axis, side = FACE_AXIS[arm]
+                            perp = [k for k in range(3) if k != axis]
+                            check(abs(lo[perp[0]] - glass_lo) < 0.01
+                                  and abs(hi[perp[0]] - glass_hi) < 0.01
+                                  and abs(lo[perp[1]] - glass_lo) < 0.01
+                                  and abs(hi[perp[1]] - glass_hi) < 0.01,
+                                  f"{name}: vidrio perpendicular {lo}..{hi}, se esperaba {glass_lo}..{glass_hi}")
+                            axis_negative = outward[axis] < 0
+                            if axis_negative:
+                                axis_ok = (abs(lo[axis] - 0.0) < 0.01
+                                           and abs(hi[axis] - glass_lo) < 0.01)
                             else:
-                                check(False, f"{name}: cara {face} del vidrio con textura {ref}")
-                    else:
-                        check(refs == {"#frame"},
-                              f"{name}: las piezas de marco deben usar #frame ({sorted(refs)})")
-                check(glass_elements == 1,
-                      f"{name}: se esperaba un elemento de vidrio y hay {glass_elements}")
-                check(arrow_faces == 4,
-                      f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
-                check(cap_faces == 1,
-                      f"{name}: se esperaba 1 cara de tapa y hay {cap_faces}")
+                                axis_ok = (abs(lo[axis] - glass_hi) < 0.01
+                                           and abs(hi[axis] - 16.0) < 0.01)
+                            check(axis_ok, f"{name}: vidrio en eje {lo}..{hi}")
+                            check(refs <= {"#side", "#cap"},
+                                  f"{name}: el vidrio usa texturas inesperadas {sorted(refs)}")
+                            for face, data in face_map.items():
+                                ref = data.get("texture")
+                                if ref == "#side":
+                                    arrow_faces += 1
+                                    rotation = data.get("rotation", 0)
+                                    check(data.get("uv") == [0, 0, 16, 16],
+                                          f"{name}: UV inesperada en {face}")
+                                    up = texture_up(face, lo, hi, rotation)
+                                    direction = tuple(sign(v) for v in up)
+                                    check(direction == expected,
+                                          f"{name}: flecha en cara {face} apunta {direction}, "
+                                          f"se esperaba {expected}")
+                                elif ref == "#cap":
+                                    cap_faces += 1
+                                    check(face == arm,
+                                          f"{name}: la tapa debe estar en la cara exterior {arm} y esta en {face}")
+                                    axis2, side2 = FACE_AXIS[arm]
+                                    outer = lo[axis2] if side2 < 0 else hi[axis2]
+                                    edge = 0.0 if side2 < 0 else 16.0
+                                    check(abs(outer - edge) < 1e-6,
+                                          f"{name}: la tapa no queda en el borde exterior ({outer})")
+                                    check(data.get("uv") == [0, 0, 16, 16],
+                                          f"{name}: UV inesperada en la tapa {face}")
+                                else:
+                                    check(False, f"{name}: cara {face} del vidrio con textura {ref}")
+                        else:
+                            check(refs == {"#frame"},
+                                  f"{name}: las piezas de marco deben usar #frame ({sorted(refs)})")
+                            axis, side = FACE_AXIS[arm]
+                            for k in range(3):
+                                if k == axis:
+                                    continue
+                                check(lo[k] >= frame_lo - 0.02 and hi[k] <= frame_hi + 0.02,
+                                      f"{name}: marco perpendicular fuera de rango {lo}..{hi}")
+                            near = lo[axis] if side < 0 else 16.0 - hi[axis]
+                            far = hi[axis] if side < 0 else 16.0 - lo[axis]
+                            axis_scale = glass_lo / 6.0
+                            check(near >= 0.30 * axis_scale - 0.01
+                                  and far <= 5.30 * axis_scale + 0.01,
+                                  f"{name}: marco en eje inesperado {lo}..{hi}")
+                    check(glass_elements == 1,
+                          f"{name}: se esperaba un elemento de vidrio y hay {glass_elements}")
+                    check(arrow_faces == 4,
+                          f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
+                    check(cap_faces == 1,
+                          f"{name}: se esperaba 1 cara de tapa y hay {cap_faces}")
 
-        core = load_json(ASSETS, "models", "block", f"{sprefix}line_pipe_core.json")
-        check(core.get("render_type") == "minecraft:cutout",
-              f"nucleo {pipe}/{stage_value}: render_type inesperado {core.get('render_type')}")
-        core_tex = f"{MOD}:block/{sprefix}pipe_core"
-        core_textures = core.get("textures", {})
-        check(core_textures.get("glass") == core_tex,
-              f"{pipe}/{stage_value}: el vidrio del nucleo debe usar {core_tex}")
-        check(core_textures.get("frame") == frame_tex,
-              f"{pipe}/{stage_value}: el marco del nucleo debe usar {frame_tex}")
-        check(core_textures.get("particle") == frame_tex,
-              f"{pipe}/{stage_value}: la particula del nucleo debe usar {frame_tex}")
-        core_elements = core.get("elements", [])
-        check(len(core_elements) == 13,
-              f"nucleo {pipe}/{stage_value}: se esperaban 13 elementos y hay {len(core_elements)}")
-        check(not coplanar_overlaps(core_elements),
-              f"nucleo {pipe}/{stage_value}: tiene caras coplanares solapadas entre sus elementos")
-        glass_elements = 0
-        frame_elements = 0
-        for element in core_elements:
-            lo, hi = element["from"], element["to"]
-            face_map = element.get("faces", {})
-            refs = {data.get("texture") for data in face_map.values()}
-            if "#glass" in refs:
-                glass_elements += 1
-                check(refs == {"#glass"},
-                      f"nucleo {pipe}/{stage_value}: el vidrio mezcla texturas {sorted(refs)}")
-                check(lo == [6.0, 6.0, 6.0] and hi == [10.0, 10.0, 10.0],
-                      f"nucleo {pipe}/{stage_value}: caja de vidrio inesperada {lo}..{hi}")
-                for face, data in face_map.items():
-                    check(data.get("uv") == [0, 0, 16, 16],
-                          f"nucleo {pipe}/{stage_value}: cara {face} sin UV completa")
-            else:
-                frame_elements += 1
-                check(refs == {"#frame"},
-                      f"nucleo {pipe}/{stage_value}: el marco debe usar #frame ({sorted(refs)})")
-        check(glass_elements == 1,
-              f"nucleo {pipe}/{stage_value}: se esperaba un elemento de vidrio y hay {glass_elements}")
-        check(frame_elements == 12,
-              f"nucleo {pipe}/{stage_value}: se esperaban 12 elementos de marco y hay {frame_elements}")
-        for name, elements in arm_elements:
-            check(not coplanar_overlaps(core_elements, elements),
-                  f"{name}: caras coplanares solapadas entre el nucleo y el brazo")
+            core_name = f"{sprefix}line_pipe_core"
+            core = load_json(ASSETS, "models", "block", core_name + ".json")
+            check(core.get("render_type") == "minecraft:cutout",
+                  f"nucleo {pipe}/{stage_value}: render_type inesperado {core.get('render_type')}")
+            core_tex = f"{MOD}:block/{stage_prefix_for_texture(tier, stage_value)}pipe_core"
+            core_textures = core.get("textures", {})
+            check(core_textures.get("glass") == core_tex,
+                  f"{pipe}/{stage_value}: el vidrio del nucleo debe usar {core_tex}")
+            check(core_textures.get("frame") == frame_tex,
+                  f"{pipe}/{stage_value}: el marco del nucleo debe usar {frame_tex}")
+            check(core_textures.get("particle") == frame_tex,
+                  f"{pipe}/{stage_value}: la particula del nucleo debe usar {frame_tex}")
+            core_elements = core.get("elements", [])
+            check(len(core_elements) == 13,
+                  f"nucleo {pipe}/{stage_value}: se esperaban 13 elementos y hay {len(core_elements)}")
+            check(not coplanar_overlaps(core_elements),
+                  f"nucleo {pipe}/{stage_value}: tiene caras coplanares solapadas entre sus elementos")
+            glass_elements = 0
+            frame_elements = 0
+            for element in core_elements:
+                lo, hi = element["from"], element["to"]
+                face_map = element.get("faces", {})
+                refs = {data.get("texture") for data in face_map.values()}
+                if "#glass" in refs:
+                    glass_elements += 1
+                    check(refs == {"#glass"},
+                          f"nucleo {pipe}/{stage_value}: el vidrio mezcla texturas {sorted(refs)}")
+                    check(all(abs(lo[k] - glass_lo) < 0.01 and abs(hi[k] - glass_hi) < 0.01
+                              for k in range(3)),
+                          f"nucleo {pipe}/{stage_value}: caja de vidrio inesperada {lo}..{hi}")
+                    for face, data in face_map.items():
+                        check(data.get("uv") == [0, 0, 16, 16],
+                              f"nucleo {pipe}/{stage_value}: cara {face} sin UV completa")
+                else:
+                    frame_elements += 1
+                    check(refs == {"#frame"},
+                          f"nucleo {pipe}/{stage_value}: el marco debe usar #frame ({sorted(refs)})")
+                    check(all(lo[k] >= low - 0.01 and hi[k] <= high + 0.01 for k in range(3)),
+                          f"nucleo {pipe}/{stage_value}: marco fuera de {low}..{high} {lo}..{hi}")
+            check(glass_elements == 1,
+                  f"nucleo {pipe}/{stage_value}: se esperaba un elemento de vidrio y hay {glass_elements}")
+            check(frame_elements == 12,
+                  f"nucleo {pipe}/{stage_value}: se esperaban 12 elementos de marco y hay {frame_elements}")
+            for name, elements in arm_elements:
+                check(not coplanar_overlaps(core_elements, elements),
+                      f"{name}: caras coplanares solapadas entre el nucleo y el brazo")
 
-    item_model_path = os.path.join(ASSETS, "models", "item", pipe + ".json")
-    check(os.path.exists(item_model_path), f"falta el modelo de item {pipe}")
-    if os.path.exists(item_model_path):
-        item_model = load_json(item_model_path)
-        check(item_model.get("parent") == "minecraft:item/generated",
-              f"modelo de item {pipe}: parent inesperado {item_model.get('parent')}")
-        layer = item_model.get("textures", {}).get("layer0", "")
-        check(layer == f"{MOD}:item/{pipe}",
-              f"modelo de item {pipe}: layer0 inesperado {layer}")
-    check_png(check, f"textures/item/{pipe}.png", f"icono {pipe}")
+        item_model_path = os.path.join(ASSETS, "models", "item", pipe + ".json")
+        check(os.path.exists(item_model_path), f"falta el modelo de item {pipe}")
+        if os.path.exists(item_model_path):
+            item_model = load_json(item_model_path)
+            check(item_model.get("parent") == "minecraft:item/generated",
+                  f"modelo de item {pipe}: parent inesperado {item_model.get('parent')}")
+            layer = item_model.get("textures", {}).get("layer0", "")
+            check(layer == f"{MOD}:item/{pipe}",
+                  f"modelo de item {pipe}: layer0 inesperado {layer}")
+        check_png(check, f"textures/item/{pipe}.png", f"icono {pipe}")
 
+        loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", pipe + ".json")
+        check(os.path.exists(loot_path), f"falta la loot table {pipe}.json")
+        if os.path.exists(loot_path):
+            loot = load_json(loot_path)
+            entries = [entry.get("name")
+                       for pool in loot.get("pools", [])
+                       for entry in pool.get("entries", [])]
+            check(f"{MOD}:{pipe}" in entries,
+                  f"loot table {pipe}: no suelta {MOD}:{pipe} ({entries})")
+
+        recipe_path = os.path.join(RES, "data", MOD, "recipes", pipe + ".json")
+        check(os.path.exists(recipe_path), f"falta la receta {pipe}.json")
+        if os.path.exists(recipe_path):
+            recipe = load_json(recipe_path)
+            check(recipe.get("result", {}).get("item") == f"{MOD}:{pipe}",
+                  f"receta {pipe}: resultado inesperado")
+            check(int(recipe.get("result", {}).get("count", 0)) >= 1,
+                  f"receta {pipe}: cantidad invalida")
+            check(bool(recipe.get("key", recipe.get("ingredients"))),
+                  f"receta {pipe}: sin ingredientes")
+
+    # Texturas compartidas por todos los grosores de cada etapa del tier.
     for stage_value, sprefix in stages:
         for suffix, alpha_mode in (("pipe_core", "glass"), ("pipe_arm", "glass"),
                                    ("pipe_cap", "opaque"), ("pipe_frame", "opaque")):
@@ -582,26 +669,15 @@ def check_pipe_tier(check, tier):
     check_png_alpha(check, f"textures/block/{prefix}pipe_socket.png", "opaque")
     check_png(check, f"textures/block/{tier['collar']}.png", f"{tid}:collar")
 
-    loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", pipe + ".json")
-    check(os.path.exists(loot_path), f"falta la loot table {pipe}.json")
-    if os.path.exists(loot_path):
-        loot = load_json(loot_path)
-        entries = [entry.get("name")
-                   for pool in loot.get("pools", [])
-                   for entry in pool.get("entries", [])]
-        check(f"{MOD}:{pipe}" in entries,
-              f"loot table {pipe}: no suelta {MOD}:{pipe} ({entries})")
 
-    recipe_path = os.path.join(RES, "data", MOD, "recipes", pipe + ".json")
-    check(os.path.exists(recipe_path), f"falta la receta {pipe}.json")
-    if os.path.exists(recipe_path):
-        recipe = load_json(recipe_path)
-        check(recipe.get("result", {}).get("item") == f"{MOD}:{pipe}",
-              f"receta {pipe}: resultado inesperado")
-        check(int(recipe.get("result", {}).get("count", 0)) >= 1,
-              f"receta {pipe}: cantidad invalida")
-        check(bool(recipe.get("key", recipe.get("ingredients"))),
-              f"receta {pipe}: sin ingredientes")
+def pref_for_none(tier, thickness):
+    return thickness_model_prefix(tier, thickness, "none")
+
+
+def stage_prefix_for_texture(tier, stage):
+    if tier["id"] == "copper" and stage != "none":
+        return f"copper_{stage}_"
+    return tier["prefix"]
 
 
 def check_port_tier(check, tier):
@@ -732,12 +808,16 @@ def main():
         "linepipes.port.tier_line", "linepipes.tooltip.port.stats",
         "linepipes.message.port_already_installed",
     ]
+    for thickness in THICKNESSES:
+        required.append(f"linepipes.thickness.{thickness['id']}")
     for tier in TIERS:
         required.extend([
             f"block.linepipes.{tier['pipe']}",
             f"item.linepipes.{tier['port']}",
             f"linepipes.tier.{tier['id']}",
         ])
+        for thickness in THICKNESSES:
+            required.append(f"block.linepipes.{tier['pipe']}{thickness['suffix']}")
     for key in required:
         check(key in es and key in en and key in mx, f"idiomas: falta la clave {key}")
     for tier in TIERS:
@@ -750,6 +830,17 @@ def main():
         check(key in en and key in es and key in mx
               and es.get(key) != en.get(key) and mx.get(key) != en.get(key),
               f"idiomas: {key} debe estar traducido en es_es y es_mx")
+    for thickness in THICKNESSES:
+        key = f"linepipes.thickness.{thickness['id']}"
+        check(key in en and key in es and key in mx,
+              f"idiomas: falta {key}")
+        for tier in TIERS:
+            block_key = f"block.linepipes.{tier['pipe']}{thickness['suffix']}"
+            check(block_key in en and block_key in es and block_key in mx,
+                  f"idiomas: falta {block_key}")
+        if thickness["id"] != "1x":
+            check(en.get(key) != "Normal" and es.get(key) != "Normal",
+                  f"idiomas: {key} debe distinguirse entre grosores")
 
     # --- mods.toml: descripcion actual y enlaces reales del repositorio
     toml_path = os.path.join(RES, "META-INF", "mods.toml")

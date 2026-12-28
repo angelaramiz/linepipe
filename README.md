@@ -74,6 +74,23 @@ Desde la 0.8.0 la tubería tiene estilo Thermal/Pipez: un marco metálico del ti
 - **Oro (T3):** **impulso de velocidad** estilo BuildCraft: el presupuesto sigue siendo 16 ítems/ciclo (32 ítems/s nominales), pero la red de Oro despacha cada **5 ticks** en vez de 10, así que su caudal natural es el doble: **64 ítems/s** (4 ciclos por segundo). Se mide contando objetos movidos por tiempo natural en `/linepipes info` (que muestra el impulso x2); los ciclos forzados con `/linepipes run` siguen moviendo 16 por ciclo.
 - **Netherite (T4):** **indestructible por explosiones** (resistencia 1200, como obsidiana/netherita; el jugador sí la rompe con pico). Capacidad desde 64 ítems/s en 1x: 1x=64, 2x=128, 4x=256 y 8x=512 ítems/s (32, 64, 128 y 256 ítems/ciclo). No hay tope fijo de 64: `LineNetwork.freeSpaceFor` respeta dinámicamente `IItemHandler.getSlotLimit(slot)` y `ItemStack.getMaxStackSize()`, así que funciona con mods de stacks grandes (Bigger Stacks).
 
+## Grosores exponenciales y buffer interno (H4-F1, 1.0.0)
+
+Cada metal tiene cuatro grosores: **`1x` Normal**, **`2x` Ancha**, **`4x` Enorme** y **`8x` Colosal**, cada uno con su bloque e ítem propios (`<pipe>_2x`, `<pipe>_4x`, `<pipe>_8x`; los ids originales de 1x no cambian y los mundos de v0.9.0 cargan como 1x). El ancho 3D del tubo, su caja de colisión y los collares/bandas/bocas de los puertos crecen con el grosor (5,45..10,55 → 4,40..11,60 → 3,20..12,80 → 1,70..14,30). Sin Adaptador, dos tuberías de distinto grosor **no se conectan** directamente aunque sean del mismo metal.
+
+| Metal | 1x (Normal) | 2x (Ancha) | 4x (Enorme) | 8x (Colosal) |
+|---|---|---|---|---|
+| Cobre | 1/ciclo · 2 ítems/s | 4/ciclo · 8 ítems/s | 16/ciclo · 32 ítems/s | 16/ciclo · 32 ítems/s (tope 32/s) |
+| Hierro | 4/ciclo · 8 ítems/s | 8/ciclo · 16 ítems/s | 16/ciclo · 32 ítems/s | 32/ciclo · 64 ítems/s |
+| Oro (impulso x2, ciclo 5 ticks) | 16/ciclo · 64 ítems/s | 32/ciclo · 128 ítems/s | 64/ciclo · 256 ítems/s | 128/ciclo · 512 ítems/s |
+| Netherita | 32/ciclo · 64 ítems/s | 64/ciclo · 128 ítems/s | 128/ciclo · 256 ítems/s | 256/ciclo · 512 ítems/s |
+
+Los puertos se escalan con el grosor de la red (el mínimo entre red, puerto fuente y puerto destino sigue mandando). Cada propiedad especial se mantiene: Cobre se oxida y se encera con panal, Hierro conserva el Round-Robin, Oro mantiene el impulso x2 y Netherita su resistencia a explosiones y su tabla 64/128/256/512 ítems/s. `LineNetwork.freeSpaceFor` sigue respetando `IItemHandler.getSlotLimit(slot)` e `ItemStack.getMaxStackSize()` sin tope fijo de 64 (Bigger Stacks).
+
+**Buffer interno tipo tolva, sin GUI:** cada bloque/cola de tubería retiene ítems en un buffer interno cuya capacidad crece con el grosor: **4 / 8 / 16 / 32 ítems por bloque** en 1x / 2x / 4x / 8x. El despacho extrae primero del inventario fuente al buffer de la tubería y entrega al destino; si el destino solo tiene hueco para parte del lote, el sobrante queda retenido en el buffer y sale en los siguientes ciclos antes de extraer carga nueva. El buffer se guarda en NBT (`Buffer`), sobrevive a guardar/recargar y a descargar/recargar el chunk, **no abre ninguna GUI** y al romper la tubería en supervivencia suelta exactamente su contenido al suelo sin duplicar ni perder ítems (en creativo, como los puertos y filtros, no suelta nada).
+
+**Recetas por grosor (más material al subir):** 1x usa 4 lingotes (o 4 netheritas) y rinde 2; 2x usa 8 lingotes alrededor de 1 tubería 1x del mismo metal y rinde 2; 4x usa 8 lingotes alrededor de 1 tubería 2x y rinde 1; 8x usa 8 lingotes alrededor de 1 tubería 4x y rinde 1. El coste equivalente por tubería crece 2 → 5 → 13 → 21 lingotes. Nombres distinguibles por grosor en `en_us`, `es_es` y `es_mx`; iconos de ítem propios y 364 modelos de bloque (91 base × 4 grosores).
+
 ## Recetas para creativo y JEI
 
 - **Tubería de línea de cobre (x2):** 4 lingotes de cobre alrededor de una tolva.

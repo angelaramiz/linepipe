@@ -49,9 +49,17 @@ public enum PipeTier {
         return id;
     }
 
-    /** Registry path of the pipe block and its block item. */
+    /** Registry path of the pipe block and its block item in 1x. */
     public String pipeId() {
         return pipeId;
+    }
+
+    /** Registry path of the pipe block/item for one thickness (1x keeps legacy id). */
+    public String pipeIdFor(PipeThickness thickness) {
+        if (thickness == null || thickness == PipeThickness.NORMAL) {
+            return pipeId;
+        }
+        return pipeId + "_" + thickness.id();
     }
 
     /** Registry path of the port item. */
@@ -105,8 +113,9 @@ public enum PipeTier {
     /**
      * Capacidad de un ciclo (10 ticks) según el grosor. Netherite escala
      * 32/64/128/256 por ciclo (64/128/256/512 ítems/s en 1x/2x/4x/8x); Cobre
-     * tiene tope duro de 32 ítems/s (16/ciclo) y conserva 2 ítems/s en 1x.
-     * Hierro y Oro escalan linealmente con el grosor.
+     * escala 1/4/16/16 por ciclo (2/8/32/32 ítems/s) con tope duro de 32
+     * ítems/s; Hierro 4/8/16/32 y Oro 16/32/64/128 por ciclo (el Oro despacha
+     * cada 5 ticks, x2, así que ambos rinden 64/128/256/512 ítems/s efectivos).
      */
     public int itemsPerCycleAtThickness(int thickness) {
         int factor = normalizeThickness(thickness);

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "linepipes:item/gold_line_pipe_8x"
+  }
+}

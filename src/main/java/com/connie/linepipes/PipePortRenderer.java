@@ -74,14 +74,26 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
         }
         BlockPos pos = pipe.getBlockPos();
         BlockState state = pipe.getBlockState();
-        PoseStack.Pose last = pose.last();
-        Matrix4f matrix = last.pose();
+        PipeThickness thickness = state.getBlock() instanceof PipeBlock pipeBlock
+            ? pipeBlock.thickness() : PipeThickness.NORMAL;
+        float scale = thickness.widthFactor();
         int light = LevelRenderer.getLightColor(level, pos);
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
 
         for (Direction direction : Direction.values()) {
             PortVisual visual = pipe.portVisual(direction);
             boolean connected = state.getValue(PipeBlock.CONNECTIONS.get(direction));
+            boolean socket = connected
+                && !(level.getBlockState(pos.relative(direction)).getBlock() instanceof PipeBlock);
+            if (!visual.hasPort() && !socket) {
+                continue;
+            }
+            // El collar, la banda y la boca escalan en los ejes perpendiculares
+            // a la cara para acompanar el ancho 3D del tubo (1x/2x/4x/8x).
+            pose.pushPose();
+            scalePerpendicular(pose, direction, scale);
+            PoseStack.Pose last = pose.last();
+            Matrix4f matrix = last.pose();
             if (visual.hasPort()) {
                 // Collar texture and colour follow the installed port tier
                 // (copper, iron, gold or netherite), while the mode band keeps
@@ -91,14 +103,28 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
                 TextureAtlasSprite bandSprite = sprite("block/port_indicator_" + visual.getSerializedName());
                 drawBandBox(consumer, matrix, last, BANDS.get(direction), bandSprite, light, packedOverlay,
                     direction);
-            } else if (connected && !(level.getBlockState(pos.relative(direction)).getBlock() instanceof PipeBlock)) {
+            } else if (socket) {
                 // Face touching an inventory without a port: dark open socket.
                 String socketPath = state.getBlock() instanceof PipeBlock pipeBlock
                     ? pipeBlock.tier().socketTexture() : "block/pipe_socket";
                 TextureAtlasSprite socketSprite = sprite(socketPath);
                 drawBox(consumer, matrix, last, SOCKETS.get(direction), socketSprite, light, packedOverlay);
             }
+            pose.popPose();
         }
+    }
+
+    /** Escala alrededor del centro (0.5,0.5,0.5) solo los ejes perpendiculares a la cara. */
+    private static void scalePerpendicular(PoseStack pose, Direction direction, float scale) {
+        if (Math.abs(scale - 1.0F) < 1e-5F) {
+            return;
+        }
+        float sx = direction.getAxis() == Direction.Axis.X ? 1.0F : scale;
+        float sy = direction.getAxis() == Direction.Axis.Y ? 1.0F : scale;
+        float sz = direction.getAxis() == Direction.Axis.Z ? 1.0F : scale;
+        pose.translate(0.5D, 0.5D, 0.5D);
+        pose.scale(sx, sy, sz);
+        pose.translate(-0.5D, -0.5D, -0.5D);
     }
 
     private static TextureAtlasSprite sprite(String path) {

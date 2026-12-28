@@ -233,7 +233,9 @@ def test_static_texts_layout_docs(check):
               and "menu.effectiveSpeed()" in screen_src
               and "ellipsize(tierLine" in screen_src
               and "DATA_EFFECTIVE_SPEED" in menu_src
-              and "Math.min(installed.itemsPerCycle(), pipeTier.itemsPerCycle())" in menu_src)
+              and "Math.min(" in menu_src
+              and "installed.itemsPerCycleAtThickness(thickness.multiplier())" in menu_src
+              and "pipeTier.itemsPerCycleAtThickness(thickness.multiplier())" in menu_src)
 
     props = read(os.path.join(ROOT, "gradle.properties"))
     version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)

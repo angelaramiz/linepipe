@@ -209,9 +209,13 @@ public class PortMenu extends AbstractContainerMenu {
         data.set(DATA_PRIORITY, pipe.priority(face));
         data.set(DATA_ORDER, pipe.order(face));
         PipeTier installed = pipe.portTier(face);
-        PipeTier pipeTier = pipe.getBlockState().getBlock() instanceof PipeBlock block
-            ? block.tier() : PipeTier.COPPER;
-        int effectivePerCycle = Math.min(installed.itemsPerCycle(), pipeTier.itemsPerCycle());
+        PipeBlock pipeBlock = pipe.getBlockState().getBlock() instanceof PipeBlock block
+            ? block : null;
+        PipeTier pipeTier = pipeBlock == null ? PipeTier.COPPER : pipeBlock.tier();
+        PipeThickness thickness = pipeBlock == null ? PipeThickness.NORMAL : pipeBlock.thickness();
+        int effectivePerCycle = Math.min(
+            installed.itemsPerCycleAtThickness(thickness.multiplier()),
+            pipeTier.itemsPerCycleAtThickness(thickness.multiplier()));
         data.set(DATA_PORT_TIER, installed.ordinal());
         data.set(DATA_EFFECTIVE_SPEED, effectivePerCycle * (20 / LinePipes.TRANSFER_INTERVAL));
     }

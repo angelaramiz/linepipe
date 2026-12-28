@@ -41,6 +41,8 @@ public class PipeBlockEntity extends BlockEntity {
     private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> extractFilters = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
+    /** Buffer interno tipo tolva, sin GUI; su capacidad depende del grosor. */
+    private final PipeBuffer buffer = new PipeBuffer();
 
     private int cursor;
     /** Turno Round-Robin de destinos de una red de Hierro; se guarda en NBT. */
@@ -538,6 +540,63 @@ public class PipeBlockEntity extends BlockEntity {
         setRoundRobinTurn(next);
     }
 
+    /** Grosor del bloque de esta tubería (1x si no se puede determinar). */
+    public PipeThickness thickness() {
+        BlockState state = getBlockState();
+        return state.getBlock() instanceof PipeBlock pipe ? pipe.thickness() : PipeThickness.NORMAL;
+    }
+
+    /** Capacidad en ítems del buffer interno: 4, 8, 16 o 32 según el grosor. */
+    public int bufferCapacity() {
+        return thickness().bufferCapacity();
+    }
+
+    /** Ocupación actual del buffer interno, en ítems. */
+    public int bufferCount() {
+        return buffer.count();
+    }
+
+    /** Copia de los stacks retenidos en el buffer (para drops, Jade y pruebas). */
+    public List<ItemStack> bufferStacks() {
+        return buffer.snapshot();
+    }
+
+    /**
+     * Inserta en el buffer interno respetando capacidad y maxStackSize.
+     * Devuelve la cantidad insertada; marca guardado sin invalidar la red.
+     */
+    public int insertBuffer(ItemStack stack, boolean simulate) {
+        int inserted = buffer.insert(stack, bufferCapacity(), simulate);
+        if (inserted > 0 && !simulate) {
+            super.setChanged();
+        }
+        return inserted;
+    }
+
+    /** Extrae hasta {@code max} ítems del buffer (empezando por el primer stack). */
+    public ItemStack extractBuffer(int max, boolean simulate) {
+        ItemStack extracted = buffer.extractFirst(max, simulate);
+        if (!extracted.isEmpty() && !simulate) {
+            super.setChanged();
+        }
+        return extracted;
+    }
+
+    /** Vacía el buffer y suelta su contenido al suelo sin duplicar ni perder. */
+    public void dropBuffer(Level level, BlockPos pos) {
+        if (buffer.isEmpty()) {
+            return;
+        }
+        for (ItemStack stack : buffer.snapshot()) {
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                    pos.getZ() + 0.5, stack.copy());
+            }
+        }
+        buffer.clear();
+        super.setChanged();
+    }
+
     public int lastMoved() {
         return lastMoved;
     }
@@ -573,6 +632,7 @@ public class PipeBlockEntity extends BlockEntity {
             }
         }
         tag.put("Rules", list);
+        tag.put("Buffer", buffer.save());
         tag.putInt("Cursor", cursor);
         tag.putInt("RoundRobinTurn", roundRobinTurn);
         tag.putInt("OxidationTicks", oxidationTicks);
@@ -706,6 +766,10 @@ public class PipeBlockEntity extends BlockEntity {
                     insertFilters.get(direction).load(faceTag.getCompound("Insert"));
                 }
             }
+        }
+        buffer.clear();
+        if (tag.contains("Buffer", Tag.TAG_LIST)) {
+            buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
         }
         cursor = tag.getInt("Cursor");
         roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));

@@ -137,7 +137,7 @@ def test_static_assets(check):
         problems.append("PipeTier conserva DIAMOND")
     if 'case "netherita" -> NETHERITE;' not in tier_src or 'tier.id.equals(value)' not in tier_src:
         problems.append("PipeTier.byName no acepta netherita/netherite")
-    if 'register("netherite_line_pipe"' not in pipe_src or 'register("netherite_port"' not in pipe_src:
+    if 'pipeBlock("netherite_line_pipe"' not in pipe_src or 'ITEMS.register("netherite_port"' not in pipe_src:
         problems.append("LinePipes no registra netherite")
     if 'MapColor.COLOR_BLACK' not in pipe_src or '1200.0F' not in pipe_src:
         problems.append("Netherite sin alta resistencia a explosión")

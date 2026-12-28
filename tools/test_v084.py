@@ -184,7 +184,7 @@ def test_static_version_and_docs(check):
     changelog = read(CHANGELOG_PATH)
     readme = read(README_PATH)
     problems = []
-    if version not in ("0.8.4", "0.9.0"):
+    if version not in ("0.8.4", "0.9.0", "1.0.0"):
         problems.append(f"mod_version={version}")
     if "## [0.8.4]" not in changelog or "## [0.8.3]" not in changelog or "## [0.8.2]" not in changelog:
         problems.append("CHANGELOG sin [0.8.4]/[0.8.3]/[0.8.2]")
@@ -201,7 +201,7 @@ def test_static_version_and_docs(check):
         problems.append("COMPILAR.md no lista test_v084.py")
     if 'version="${version}"' not in read(MODS_TOML):
         problems.append("mods.toml no usa version=${version}")
-    if "LinePipes 0.9.0 listo" not in read(LINEPIPES):
+    if version is None or f"LinePipes {version} listo" not in read(LINEPIPES):
         problems.append("log de carga no dice 0.8.4")
     check("Version y documentacion 0.8.4: mod_version, mods.toml, CHANGELOG [0.8.4], README y docs con la regla de puertos, log de carga y test_v084.py listado",
           not problems, "; ".join(problems))
