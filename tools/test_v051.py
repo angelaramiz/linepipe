@@ -3,8 +3,8 @@
 Cubre:
   1. Archivos estaticos (sin servidor): es_mx.json con las mismas claves que
      en_us/es_es y texto en espanol de Mexico (sin caer a ingles), mods.toml
-     con descripcion actual y enlaces del repositorio, version 0.5.1 en
-     gradle.properties y CHANGELOG, docs/COMPILAR.md sin contrasena RCON en
+     con descripcion actual y enlaces del repositorio, version vigente en
+     gradle.properties y su seccion en CHANGELOG, docs/COMPILAR.md sin contrasena RCON en
      texto plano y check_models.py en verde.
   2. En servidor Forge con RCON: una marca valida sigue funcionando; al romper
      un inventario marcado (con /setblock, reemplazo directo de bloque o
@@ -205,13 +205,17 @@ def test_docs_and_version(check):
         problems.append(f"contrasena RCON en texto plano en {leaks}")
     with open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8") as handle:
         props = handle.read()
-    if "mod_version=0.5.1" not in props:
-        problems.append("gradle.properties no tiene mod_version=0.5.1")
+    match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
+    version = match.group(1) if match else None
+    if version is None:
+        problems.append("gradle.properties no tiene un mod_version SemVer valido")
     with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as handle:
         changelog = handle.read()
+    if version and f"## [{version}]" not in changelog:
+        problems.append(f"CHANGELOG.md no tiene la seccion [{version}]")
     if "## [0.5.1]" not in changelog:
-        problems.append("CHANGELOG.md no tiene la seccion [0.5.1]")
-    check("Documentacion y version: <RCON_PASSWORD> en docs (sin contrasena en texto plano), mod_version=0.5.1 y CHANGELOG [0.5.1]",
+        problems.append("CHANGELOG.md no conserva la seccion [0.5.1]")
+    check("Documentacion y version: <RCON_PASSWORD> en docs (sin contrasena en texto plano), mod_version vigente y CHANGELOG con su seccion e historial [0.5.1]",
           not problems, "; ".join(problems))
 
 

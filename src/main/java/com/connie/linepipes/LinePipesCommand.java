@@ -198,11 +198,22 @@ public final class LinePipesCommand {
         if (mode == null) {
             throw BAD_MODE.create();
         }
+        ServerLevel level = context.getSource().getLevel();
         Direction direction = face(context);
         PipeBlockEntity be = pipe(context);
+        BlockPos pos = be.getBlockPos();
+        // pull/push turn the arm arrow too: the arrow is the face mode now.
+        if (mode == PortMode.PULL) {
+            PipeBlock.setArrow(level, pos, direction, FlowArrow.IN);
+        } else if (mode == PortMode.PUSH) {
+            PipeBlock.setArrow(level, pos, direction, FlowArrow.OUT);
+        }
         be.setMode(direction, mode);
+        String detail = mode == PortMode.AUTO
+            ? mode.id() + (be.extracting(direction) ? " (extraccion)" : " (insercion)")
+            : mode.id();
         context.getSource().sendSuccess(() -> Component.literal(
-            "Cara " + direction.getName() + " ahora en modo " + mode.id() + "."), false);
+            "Cara " + direction.getName() + " ahora en modo " + detail + "."), false);
         return 1;
     }
 
@@ -254,8 +265,7 @@ public final class LinePipesCommand {
                 throw BAD_ARROW.create();
             }
         }
-        level.setBlock(pos, state.setValue(property, next), Block.UPDATE_ALL);
-        LineNetwork.invalidate(level);
+        PipeBlock.setArrow(level, pos, direction, next);
         String message = "Flecha " + direction.getName() + ": " + next.getSerializedName()
             + (next == FlowArrow.IN ? " (entra al tubo)" : " (sale del tubo)") + ".";
         context.getSource().sendSuccess(() -> Component.literal(message), false);

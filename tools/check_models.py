@@ -7,13 +7,16 @@ Verifica que:
   hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
 - las recetas y los idiomas (en_us, es_es y es_mx) son JSON validos y con las
   mismas claves;
-- mods.toml tiene la descripcion actual y los enlaces del repositorio.
+- mods.toml tiene la descripcion actual y los enlaces del repositorio;
+- PipePortRenderer.java asocia cada una de las 6 direcciones a su cara
+  geometrica correcta mediante claves Direction explicitas (sin ordinal()).
 
 Uso: python tools\\check_models.py
 """
 
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,6 +68,83 @@ def texture_up(face, lo, hi, rotation):
 
 def sign(value):
     return (value > 0) - (value < 0)
+
+
+# Eje y lado de cada Direction de Minecraft 1.20.1: (eje, signo, plano de la cara).
+# x=0, y=1, z=2; signo -1 = cara negativa (0), +1 = cara positiva (16).
+RENDERER_FACES = {
+    "DOWN": (1, -1, 0.0),
+    "UP": (1, 1, 16.0),
+    "NORTH": (2, -1, 0.0),
+    "SOUTH": (2, 1, 16.0),
+    "WEST": (0, -1, 0.0),
+    "EAST": (0, 1, 16.0),
+}
+RENDERER_TABLES = ("COLLARS", "BANDS", "SOCKETS")
+RENDERER_PUT = re.compile(
+    r"(COLLARS|BANDS|SOCKETS)\.put\(\s*Direction\.(DOWN|UP|NORTH|SOUTH|EAST|WEST)\s*,"
+    r"\s*new float\[\]\[\]\s*\{\s*\{([^}]*)\}\s*,\s*\{([^}]*)\}\s*\}\s*\)")
+
+
+def numbers(raw):
+    return [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", raw)]
+
+
+def check_renderer_directions(check):
+    """Valida que PipePortRenderer asigne cada Direction a su cara geometrica."""
+    path = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes",
+                        "PipePortRenderer.java")
+    check(os.path.isfile(path), "renderer: falta PipePortRenderer.java")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    check(not re.search(r"\.ordinal\s*\(\s*\)", source),
+          "renderer: PipePortRenderer no debe usar ordinal() para indexar caras")
+    for table in RENDERER_TABLES:
+        check(f"{table}.get(direction)" in source,
+              f"renderer: {table} debe leerse con .get(direction)")
+    boxes = {table: {} for table in RENDERER_TABLES}
+    duplicates = []
+    for match in RENDERER_PUT.finditer(source):
+        table, direction, raw_a, raw_b = match.groups()
+        if direction in boxes[table]:
+            duplicates.append(f"{table}.{direction}")
+        a, b = numbers(raw_a), numbers(raw_b)
+        if len(a) == 3 and len(b) == 3:
+            boxes[table][direction] = (a, b)
+    check(not duplicates, f"renderer: direcciones repetidas {duplicates}")
+    for table in RENDERER_TABLES:
+        present = set(boxes[table])
+        check(present == set(RENDERER_FACES),
+              f"renderer: {table} debe cubrir las 6 direcciones exactamente; faltan "
+              f"{sorted(set(RENDERER_FACES) - present)}")
+        for direction, (axis, side, plane) in RENDERER_FACES.items():
+            if direction not in boxes[table]:
+                continue
+            a, b = boxes[table][direction]
+            lo = [min(a[k], b[k]) for k in range(3)]
+            hi = [max(a[k], b[k]) for k in range(3)]
+            if side < 0:
+                perp = [k for k in range(3) if k != axis]
+                centered = all(3.0 <= lo[k] and hi[k] <= 13.0 for k in perp)
+                if table == "COLLARS":
+                    ok = centered and abs(lo[axis] - plane) < 1e-6 and hi[axis] <= 3.5
+                elif table == "BANDS":
+                    ok = centered and 0.5 <= lo[axis] and hi[axis] <= 3.5
+                else:
+                    ok = centered and -0.5 <= lo[axis] <= 0.0 and 0.2 <= hi[axis] <= 1.5
+            else:
+                perp = [k for k in range(3) if k != axis]
+                centered = all(3.0 <= lo[k] and hi[k] <= 13.0 for k in perp)
+                if table == "COLLARS":
+                    ok = centered and abs(hi[axis] - plane) < 1e-6 and lo[axis] >= 12.5
+                elif table == "BANDS":
+                    ok = centered and 12.5 <= lo[axis] and hi[axis] <= 15.5
+                else:
+                    ok = centered and 15.0 <= lo[axis] <= 16.0 and 16.0 <= hi[axis] <= 16.5
+            check(ok, f"renderer: {table}[Direction.{direction}] no corresponde a su cara "
+                      f"geometrica (caja {a}..{b})")
 
 
 def main():
@@ -160,6 +240,9 @@ def main():
                   and int.from_bytes(head[20:24], "big") == 16,
                   f"textura {tex}.png invalida o no es 16x16")
 
+    # --- Renderizador del puerto: cada Direction en su cara geometrica
+    check_renderer_directions(check)
+
     # --- Recetas e idiomas
     recipes = os.path.join(RES, "data", MOD, "recipes")
     for name in ("line_pipe", "port", "port_marker", "pipe_wrench"):
@@ -187,12 +270,16 @@ def main():
                 "linepipes.message.port_no_inventory", "linepipes.message.port_installed",
                 "linepipes.message.port_removed",
                 "item.linepipes.pipe_wrench", "linepipes.tooltip.pipe_wrench",
-                "linepipes.message.arrow", "linepipes.message.wrench_no_arm",
+                "linepipes.message.arrow", "linepipes.message.arrow_mode",
+                "linepipes.message.wrench_no_arm",
                 "linepipes.arrow.out", "linepipes.arrow.in",
                 "container.linepipes.port", "linepipes.port.extract", "linepipes.port.insert",
+                "linepipes.port.mode.extract", "linepipes.port.mode.insert",
                 "linepipes.port.extract.on", "linepipes.port.insert.on",
                 "linepipes.port.whitelist", "linepipes.port.blacklist",
                 "linepipes.port.meta.on", "linepipes.port.meta.off",
+                "linepipes.port.filter", "linepipes.port.filter.extract",
+                "linepipes.port.filter.insert",
                 "linepipes.port.header", "linepipes.port.no_inventory",
                 "linepipes.port.priority", "linepipes.port.order",
                 "linepipes.port.minus", "linepipes.port.plus"):
@@ -224,7 +311,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de modelos, flechas, recetas e idiomas.")
+    print(f"OK: {checks} comprobaciones de modelos, flechas, renderizador, recetas e idiomas.")
     return 0
 
 

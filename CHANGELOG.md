@@ -10,6 +10,34 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.6.0] - 2026-12-27
+
+Corrección crítica del render de caras del puerto, modo por flecha controlado con la llave y pantalla del puerto de una sola vista adaptada al modo activo.
+
+### Corregido
+
+- **Render de puertos en la cara equivocada (`PipePortRenderer`):** las tablas `COLLARS`, `BANDS` y `SOCKETS` estaban en orden `SOUTH, NORTH, EAST, WEST, UP, DOWN`, pero se indexaban con `direction.ordinal()` (`DOWN=0, UP=1, NORTH=2, SOUTH=3, WEST=4, EAST=5`), así que cada puerto se dibujaba en otra cara (un puerto `NORTH` pintaba la banda en `EAST`). Ahora son `EnumMap<Direction, float[][]>` con claves explícitas por `Direction`: `DOWN` en `y=0`, `UP` en `y=16`, `NORTH` en `z=0`, `SOUTH` en `z=16`, `WEST` en `x=0` y `EAST` en `x=16`. `tools/check_models.py` valida las 6 direcciones × 3 tablas contra su cara geométrica y prohíbe `ordinal()` en el renderizador.
+
+### Cambiado
+
+- **Modo por flecha en caras con puerto:** `in` = **Extracción** (saca del inventario al tubo; banda ámbar activa) y `out` = **Inserción** (mete del tubo al inventario; banda azul activa). Pausado (`off`) se ve gris con aspa en ambos casos. `PipeBlockEntity.effectiveMode` deriva el modo de la flecha y `LineNetwork` despacha con él.
+- **Llave `linepipes:pipe_wrench`:** al girar la flecha en una cara con puerto activo actualiza al instante `Visuals` y llama a `sendBlockUpdated` (ámbar ↔ azul) mediante `PipeBlock.setArrow` → `PipeBlockEntity.onArrowChanged`, además de invalidar la caché de red. Si el puerto está pausado, la flecha gira pero el visual sigue gris con aspa; al reactivarlo manda la flecha nueva.
+- **Comandos coherentes:** `/linepipes arrow` también refresca `Visuals`; `/linepipes mode pull` activa con flecha `in`, `push` activa con flecha `out`, `auto` mantiene activa siguiendo la flecha actual y `off` pausa sin tocar la flecha. Los comandos `port ... extract|insert` siguen disponibles para ambos filtros y `PortMarks` conserva la marca sobre el modo lógico, con la flecha decidiendo el sentido físico.
+- **GUI de una sola vista (`PortMenu` / `PortScreen`):** en Extracción se muestra el indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca/negra`, `Metadatos` y 9 casillas del filtro de extracción. En Inserción se muestra «Modo: Inserción», `Insertar: Sí/No`, lista, metadatos, controles `-`/`+` de **Prioridad** y **Orden** y 9 casillas del filtro de inserción. Nunca se mezclan columnas; los controles de la otra vista no se dibujan y el servidor rechaza sus identificadores.
+- **Shift-clic (`quickMoveStack`):** desde el inventario del jugador mueve 1 objeto real a la primera casilla libre de las 9 visibles del modo activo, sin duplicar ni perder; si están llenas no usa el filtro oculto del otro modo. Desde una casilla de filtro devuelve el objeto al inventario.
+- **Filtros conservados y drops:** `PortFilters.Extract` e `Insert` siguen separados en NBT; alternar la flecha conserva objetos, lista blanca/negra y metadatos de ambos. Al quitar el puerto o romper el tubo caen los objetos de ambos filtros (y el puerto) sin pérdida ni duplicación.
+- **Layout y elipsis:** la vista única aprovecha el ancho completo del panel (200 px): botones de 176 px, rejilla 3x3 centrada, prioridad/orden solo en Inserción y márgenes de 8 px o más en `en_us`, `es_es` y `es_mx`. El encabezado cara + inventario se trunca con `...` mediante `PortScreen.ellipsize` cuando supera el ancho útil (184 px).
+- **Traducciones:** nuevas claves `linepipes.port.mode.extract`, `linepipes.port.mode.insert`, `linepipes.port.filter.extract`, `linepipes.port.filter.insert` y `linepipes.message.arrow_mode`, con tooltips actualizados y exactamente las mismas claves en `en_us.json`, `es_es.json` y `es_mx.json`.
+- **Versión y documentación:** `mod_version=0.6.0` en `gradle.properties`; `mods.toml`, `README.md`, `docs/COMPILAR.md`, `docs/CONTEXTO.md`, `docs/LINE PIPES - DISENO.md` y `docs/LINE PIPES - PRUEBA.md` actualizados.
+
+### Pruebas
+
+- `tools/test_v060.py` (**13 pruebas**): renderizador por `Direction` + `check_models.py`; layout de vista única y elipsis en los 3 idiomas; traducciones; versión/documentación; modo por flecha y `Visuals`; conservación de filtros y despacho por modo; llave real con bot mineflayer cambiando `Visuals` al instante; GUI de Extracción; GUI de Inserción; filtro visible lleno; despacho con giro de flechas por llave; puerto pausado entre giros; drops de ambos filtros tras alternar modo.
+- `tools/test_v040.py` (**7 pruebas**) y `tools/test_v050.py` (**14 pruebas**) actualizados al modelo de flecha y GUI única; `tools/test_v051.py` (**9 pruebas**) con comprobación de versión vigente.
+- `python tools/check_models.py`: **504 comprobaciones OK** (incluye renderizador por `Direction` y claves nuevas de idioma).
+- Suite completa de servidor: **120 pruebas OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14, `test_v051` 9 y `test_v060` 13), con el bot mineflayer disponible.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.6.0.jar` (SHA-256 `936f6536ae515f1a86389e22eefa880e830804b4a114a8a1f6cb8d270b93c463`).
+
 ## [0.5.1] - 2026-12-27
 
 Cierre del backlog: traducción al español de México, limpieza de marcas huérfanas, manifiesto actualizado y documentación sin contraseñas en texto plano.

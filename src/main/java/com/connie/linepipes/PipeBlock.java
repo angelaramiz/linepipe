@@ -326,15 +326,36 @@ public class PipeBlock extends BaseEntityBlock {
         return InteractionResult.CONSUME;
     }
 
+    /**
+     * Sets the arrow of one arm, refreshes the port visual state of the pipe
+     * (so the collar changes colour at once) and invalidates the network cache.
+     */
+    public static void setArrow(Level level, BlockPos pos, Direction direction, FlowArrow arrow) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock)) {
+            return;
+        }
+        if (state.getValue(ARROWS.get(direction)) != arrow) {
+            level.setBlock(pos, state.setValue(ARROWS.get(direction), arrow), Block.UPDATE_ALL);
+        }
+        if (level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            pipe.onArrowChanged(direction);
+        }
+        LineNetwork.invalidate(level);
+    }
+
     /** Opens the configuration screen of one installed connection port. */
     public static void openPortScreen(ServerPlayer player, BlockPos pos, Direction port) {
+        Component name = PortMenu.connectedInventoryName(player.level(), pos, port);
+        boolean extracting = PortMenu.arrowExtracts(player.level(), pos, port);
         NetworkHooks.openScreen(player,
-            new SimpleMenuProvider((id, inventory, p) -> new PortMenu(id, inventory, pos, port),
+            new SimpleMenuProvider((id, inventory, p) -> new PortMenu(id, inventory, pos, port, name, extracting),
                 Component.translatable("container.linepipes.port")),
             buffer -> {
                 buffer.writeBlockPos(pos);
                 buffer.writeEnum(port);
-                buffer.writeComponent(PortMenu.connectedInventoryName(player.level(), pos, port));
+                buffer.writeComponent(name);
+                buffer.writeBoolean(extracting);
             });
     }
 

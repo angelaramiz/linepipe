@@ -1,5 +1,6 @@
 package com.connie.linepipes;
 
+import java.util.function.ToIntFunction;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -7,16 +8,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 
-/** Screen of the connection port: extraction on the left, insertion on the right. */
+/**
+ * Screen of the connection port. It shows a single view for the active mode of
+ * the face: extraction (arrow in) or insertion (arrow out), never both.
+ */
 public class PortScreen extends AbstractContainerScreen<PortMenu> {
     private static final int TEXT_COLOR = 0x404040;
+    private static final int MODE_EXTRACT_COLOR = 0x7A4A00;
+    private static final int MODE_INSERT_COLOR = 0x1F4E8C;
+    /** Free margin kept at both sides of the header line. */
+    public static final int HEADER_MARGIN = 8;
+    private static final String ELLIPSIS = "...";
 
-    private Button extractToggle;
-    private Button extractList;
-    private Button extractMeta;
-    private Button insertToggle;
-    private Button insertList;
-    private Button insertMeta;
+    private Button toggleButton;
+    private Button listButton;
+    private Button metaButton;
 
     public PortScreen(PortMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -29,37 +35,36 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
     @Override
     protected void init() {
         super.init();
-        int left = leftPos + PortMenu.LEFT_BUTTON_X;
-        int right = leftPos + PortMenu.RIGHT_BUTTON_X;
+        int x = leftPos + PortMenu.BUTTON_X;
         int width = PortMenu.BUTTON_WIDTH;
-        extractToggle = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_EXTRACT_ON))
-            .bounds(left, topPos + PortMenu.ROW1_Y, width, 18).build());
-        insertToggle = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_INSERT_ON))
-            .bounds(right, topPos + PortMenu.ROW1_Y, width, 18).build());
-        extractList = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_EXTRACT_WHITELIST))
-            .bounds(left, topPos + PortMenu.ROW2_Y, width, 18).build());
-        insertList = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_INSERT_WHITELIST))
-            .bounds(right, topPos + PortMenu.ROW2_Y, width, 18).build());
-        extractMeta = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_EXTRACT_META))
-            .bounds(left, topPos + PortMenu.ROW3_Y, width, 18).build());
-        insertMeta = addRenderableWidget(Button.builder(Component.empty(), b -> press(PortMenu.DATA_INSERT_META))
-            .bounds(right, topPos + PortMenu.ROW3_Y, width, 18).build());
+        boolean extracting = menu.isExtracting();
+        int toggleId = extracting ? PortMenu.DATA_EXTRACT_ON : PortMenu.DATA_INSERT_ON;
+        int listId = extracting ? PortMenu.DATA_EXTRACT_WHITELIST : PortMenu.DATA_INSERT_WHITELIST;
+        int metaId = extracting ? PortMenu.DATA_EXTRACT_META : PortMenu.DATA_INSERT_META;
+        toggleButton = addRenderableWidget(Button.builder(Component.empty(), b -> press(toggleId))
+            .bounds(x, topPos + PortMenu.ROW1_Y, width, PortMenu.BUTTON_HEIGHT).build());
+        listButton = addRenderableWidget(Button.builder(Component.empty(), b -> press(listId))
+            .bounds(x, topPos + PortMenu.ROW2_Y, width, PortMenu.BUTTON_HEIGHT).build());
+        metaButton = addRenderableWidget(Button.builder(Component.empty(), b -> press(metaId))
+            .bounds(x, topPos + PortMenu.ROW3_Y, width, PortMenu.BUTTON_HEIGHT).build());
 
-        int size = PortMenu.CONTROL_BUTTON_SIZE;
-        Component minus = Component.translatable("linepipes.port.minus");
-        Component plus = Component.translatable("linepipes.port.plus");
-        addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_PRIORITY_MINUS))
-            .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
-                size, size).build());
-        addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_PRIORITY_PLUS))
-            .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
-                size, size).build());
-        addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_ORDER_MINUS))
-            .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_ORDER_Y,
-                size, size).build());
-        addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_ORDER_PLUS))
-            .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_ORDER_Y,
-                size, size).build());
+        if (!extracting) {
+            int size = PortMenu.CONTROL_BUTTON_SIZE;
+            Component minus = Component.translatable("linepipes.port.minus");
+            Component plus = Component.translatable("linepipes.port.plus");
+            addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_PRIORITY_MINUS))
+                .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
+                    size, size).build());
+            addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_PRIORITY_PLUS))
+                .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
+                    size, size).build());
+            addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_ORDER_MINUS))
+                .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_ORDER_Y,
+                    size, size).build());
+            addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_ORDER_PLUS))
+                .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_ORDER_Y,
+                    size, size).build());
+        }
     }
 
     private void press(int id) {
@@ -69,21 +74,25 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
     }
 
     private void updateButtons() {
-        if (extractToggle == null) {
+        if (toggleButton == null) {
             return;
         }
-        extractToggle.setMessage(Component.translatable(menu.flag(PortMenu.DATA_EXTRACT_ON)
-            ? "linepipes.port.extract.on" : "linepipes.port.extract.off"));
-        insertToggle.setMessage(Component.translatable(menu.flag(PortMenu.DATA_INSERT_ON)
-            ? "linepipes.port.insert.on" : "linepipes.port.insert.off"));
-        extractList.setMessage(Component.translatable(menu.flag(PortMenu.DATA_EXTRACT_WHITELIST)
+        boolean extracting = menu.isExtracting();
+        toggleButton.setMessage(Component.translatable(extracting
+            ? line(menu.flag(PortMenu.DATA_EXTRACT_ON), "linepipes.port.extract.on", "linepipes.port.extract.off")
+            : line(menu.flag(PortMenu.DATA_INSERT_ON), "linepipes.port.insert.on", "linepipes.port.insert.off")));
+        boolean whitelist = extracting
+            ? menu.flag(PortMenu.DATA_EXTRACT_WHITELIST) : menu.flag(PortMenu.DATA_INSERT_WHITELIST);
+        listButton.setMessage(Component.translatable(whitelist
             ? "linepipes.port.whitelist" : "linepipes.port.blacklist"));
-        insertList.setMessage(Component.translatable(menu.flag(PortMenu.DATA_INSERT_WHITELIST)
-            ? "linepipes.port.whitelist" : "linepipes.port.blacklist"));
-        extractMeta.setMessage(Component.translatable(menu.flag(PortMenu.DATA_EXTRACT_META)
+        boolean meta = extracting
+            ? menu.flag(PortMenu.DATA_EXTRACT_META) : menu.flag(PortMenu.DATA_INSERT_META);
+        metaButton.setMessage(Component.translatable(meta
             ? "linepipes.port.meta.on" : "linepipes.port.meta.off"));
-        insertMeta.setMessage(Component.translatable(menu.flag(PortMenu.DATA_INSERT_META)
-            ? "linepipes.port.meta.on" : "linepipes.port.meta.off"));
+    }
+
+    private static String line(boolean condition, String whenTrue, String whenFalse) {
+        return condition ? whenTrue : whenFalse;
     }
 
     @Override
@@ -104,10 +113,46 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
             boxX + width / 2, boxY + 5, TEXT_COLOR);
     }
 
+    /**
+     * Fits text into maxWidth pixels. When it does not fit, trims whole
+     * characters from the end and appends "..." so the cut is explicit instead
+     * of breaking mid-word silently.
+     */
+    public static String ellipsize(String text, int maxWidth, ToIntFunction<String> width) {
+        if (text == null) {
+            return "";
+        }
+        if (width.applyAsInt(text) <= maxWidth) {
+            return text;
+        }
+        if (width.applyAsInt(ELLIPSIS) >= maxWidth) {
+            return ELLIPSIS;
+        }
+        int end = text.length();
+        while (end > 0) {
+            String prefix = trimRight(text.substring(0, end));
+            String candidate = prefix + ELLIPSIS;
+            if (width.applyAsInt(candidate) <= maxWidth) {
+                return candidate;
+            }
+            end--;
+        }
+        return ELLIPSIS;
+    }
+
+    private static String trimRight(String value) {
+        int end = value.length();
+        while (end > 0 && value.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return value.substring(0, end);
+    }
+
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int x = leftPos;
         int y = topPos;
+        boolean extracting = menu.isExtracting();
 
         graphics.fill(x - 1, y - 1, x + imageWidth + 1, y + imageHeight + 1, 0xFF373737);
         graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFFC6C6C6);
@@ -116,31 +161,31 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
         graphics.fill(x + 1, y + imageHeight - 1, x + imageWidth, y + imageHeight, 0xFF555555);
         graphics.fill(x + imageWidth - 1, y + 1, x + imageWidth, y + imageHeight - 1, 0xFF555555);
 
-        Component context = Component.translatable("linepipes.port.header",
+        String context = Component.translatable("linepipes.port.header",
             Component.translatable("linepipes.face." + menu.face().getName()),
-            menu.inventoryName());
-        if (font.width(context) > imageWidth - 12) {
-            context = Component.literal(font.plainSubstrByWidth(context.getString(), imageWidth - 18));
+            menu.inventoryName()).getString();
+        String fitted = ellipsize(context, imageWidth - 2 * HEADER_MARGIN, font::width);
+        graphics.drawCenteredString(font, Component.literal(fitted), x + imageWidth / 2,
+            y + PortMenu.CONTEXT_Y, TEXT_COLOR);
+
+        Component modeLabel = Component.translatable(extracting
+            ? "linepipes.port.mode.extract" : "linepipes.port.mode.insert");
+        graphics.drawCenteredString(font, modeLabel, x + imageWidth / 2, y + PortMenu.MODE_Y,
+            extracting ? MODE_EXTRACT_COLOR : MODE_INSERT_COLOR);
+
+        Component filterLabel = Component.translatable(extracting
+            ? "linepipes.port.filter.extract" : "linepipes.port.filter.insert");
+        graphics.drawCenteredString(font, filterLabel, x + imageWidth / 2, y + PortMenu.FILTER_LABEL_Y,
+            TEXT_COLOR);
+
+        if (!extracting) {
+            graphics.drawString(this.font, Component.translatable("linepipes.port.priority"),
+                x + PortMenu.BUTTON_X, y + PortMenu.CONTROL_PRIORITY_Y + 5, TEXT_COLOR, false);
+            graphics.drawString(this.font, Component.translatable("linepipes.port.order"),
+                x + PortMenu.BUTTON_X, y + PortMenu.CONTROL_ORDER_Y + 5, TEXT_COLOR, false);
+            drawValue(graphics, x, y, PortMenu.CONTROL_PRIORITY_Y, menu.priority());
+            drawValue(graphics, x, y, PortMenu.CONTROL_ORDER_Y, menu.order());
         }
-        graphics.drawCenteredString(font, context, x + imageWidth / 2, y + PortMenu.CONTEXT_Y, TEXT_COLOR);
-
-        graphics.drawString(this.font, Component.translatable("linepipes.port.extract"),
-            x + PortMenu.LEFT_BUTTON_X, y + 28, TEXT_COLOR, false);
-        graphics.drawString(this.font, Component.translatable("linepipes.port.insert"),
-            x + PortMenu.RIGHT_BUTTON_X, y + 28, TEXT_COLOR, false);
-        graphics.fill(x + 100, y + 24, x + 101, y + 164, 0xFF8B8B8B);
-
-        graphics.drawString(this.font, Component.translatable("linepipes.port.filter"),
-            x + PortMenu.LEFT_BUTTON_X, y + 98, TEXT_COLOR, false);
-        graphics.drawString(this.font, Component.translatable("linepipes.port.filter"),
-            x + PortMenu.RIGHT_BUTTON_X, y + 98, TEXT_COLOR, false);
-
-        graphics.drawString(this.font, Component.translatable("linepipes.port.priority"),
-            x + PortMenu.LEFT_BUTTON_X, y + PortMenu.CONTROL_PRIORITY_Y + 5, TEXT_COLOR, false);
-        graphics.drawString(this.font, Component.translatable("linepipes.port.order"),
-            x + PortMenu.LEFT_BUTTON_X, y + PortMenu.CONTROL_ORDER_Y + 5, TEXT_COLOR, false);
-        drawValue(graphics, x, y, PortMenu.CONTROL_PRIORITY_Y, menu.priority());
-        drawValue(graphics, x, y, PortMenu.CONTROL_ORDER_Y, menu.order());
 
         for (Slot slot : this.menu.slots) {
             int slotX = x + slot.x;

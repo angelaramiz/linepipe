@@ -109,6 +109,53 @@ public class PipeBlockEntity extends BlockEntity {
             return;
         }
         ports[direction.ordinal()] = installed;
+        if (installed && modes[direction.ordinal()] != PortMode.OFF) {
+            modes[direction.ordinal()] = arrowMode(direction);
+        }
+        refreshVisualState();
+    }
+
+    /** Arrow painted on the arm of this face. */
+    public FlowArrow arrow(Direction direction) {
+        BlockState state = getBlockState();
+        if (state.getBlock() instanceof PipeBlock) {
+            return state.getValue(PipeBlock.ARROWS.get(direction));
+        }
+        return FlowArrow.OUT;
+    }
+
+    /** Mode the arm arrow means while the port is active: in extracts, out inserts. */
+    public PortMode arrowMode(Direction direction) {
+        return arrow(direction) == FlowArrow.IN ? PortMode.PULL : PortMode.PUSH;
+    }
+
+    /** True when the arrow points into the junction: extraction mode. */
+    public boolean extracting(Direction direction) {
+        return arrow(direction) == FlowArrow.IN;
+    }
+
+    /** True while the face port is paused (mode off), whatever the arrow says. */
+    public boolean isPaused(Direction direction) {
+        return modes[direction.ordinal()] == PortMode.OFF;
+    }
+
+    /**
+     * Activates or pauses the face. An active port takes its direction from
+     * the arrow of the arm (in = extract, out = insert).
+     */
+    public void setPortActive(Direction direction, boolean active) {
+        modes[direction.ordinal()] = active ? arrowMode(direction) : PortMode.OFF;
+        refreshVisualState();
+    }
+
+    /**
+     * Called after the arm arrow changes: an active port switches between
+     * extraction and insertion, visuals are recomputed and sent to clients.
+     */
+    public void onArrowChanged(Direction direction) {
+        if (ports[direction.ordinal()] && modes[direction.ordinal()] != PortMode.OFF) {
+            modes[direction.ordinal()] = arrowMode(direction);
+        }
         refreshVisualState();
     }
 
@@ -166,14 +213,17 @@ public class PipeBlockEntity extends BlockEntity {
         return ClientboundBlockEntityDataPacket.create(this);
     }
 
-    /** Mode that really applies: off wins, then the port marker, then the face. */
+    /**
+     * Mode that really applies: paused (off) wins, then the port marker, then
+     * the arm arrow decides between extraction (in) and insertion (out).
+     */
     public PortMode effectiveMode(ServerLevel level, Direction direction) {
         PortMode mode = mode(direction);
         if (mode == PortMode.OFF) {
-            return mode;
+            return PortMode.OFF;
         }
         PortRole mark = PortMarks.get(level).roleAt(worldPosition.relative(direction));
-        return mark == null ? mode : mark.asMode();
+        return mark == null ? arrowMode(direction) : mark.asMode();
     }
 
     /**

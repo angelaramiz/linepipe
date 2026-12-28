@@ -2,6 +2,8 @@ package com.connie.linepipes;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.EnumMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -24,33 +26,39 @@ import org.joml.Matrix4f;
  * a copper collar with a mode band (extract/insert/both/off). A face touching an
  * inventory without a port shows a dark open socket instead, so both states are
  * clearly different in the world.
+ *
+ * <p>Tables are keyed explicitly by {@link Direction}, so every port is drawn
+ * on its own geometric face (down y=0, up y=16, north z=0, south z=16, west x=0,
+ * east x=16) without relying on enum ordinal order.
  */
 public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
-    // from/to boxes in model pixels (0..16) for each face.
-    private static final float[][][] COLLARS = {
-        {{4.25F, 4.25F, 13.4F}, {11.75F, 11.75F, 16F}},   // south
-        {{4.25F, 4.25F, 0F}, {11.75F, 11.75F, 2.6F}},      // north
-        {{13.4F, 4.25F, 4.25F}, {16F, 11.75F, 11.75F}},    // east
-        {{0F, 4.25F, 4.25F}, {2.6F, 11.75F, 11.75F}},      // west
-        {{4.25F, 13.4F, 4.25F}, {11.75F, 16F, 11.75F}},    // up
-        {{4.25F, 0F, 4.25F}, {11.75F, 2.6F, 11.75F}}       // down
-    };
-    private static final float[][][] BANDS = {
-        {{3.9F, 3.9F, 13.0F}, {12.1F, 12.1F, 14.8F}},
-        {{3.9F, 3.9F, 1.2F}, {12.1F, 12.1F, 3.0F}},
-        {{13.0F, 3.9F, 3.9F}, {14.8F, 12.1F, 12.1F}},
-        {{1.2F, 3.9F, 3.9F}, {3.0F, 12.1F, 12.1F}},
-        {{3.9F, 13.0F, 3.9F}, {12.1F, 14.8F, 12.1F}},
-        {{3.9F, 1.2F, 3.9F}, {12.1F, 3.0F, 12.1F}}
-    };
-    private static final float[][][] SOCKETS = {
-        {{4.2F, 4.2F, 16.02F}, {11.8F, 11.8F, 15.2F}},
-        {{4.2F, 4.2F, -0.02F}, {11.8F, 11.8F, 0.8F}},
-        {{16.02F, 4.2F, 4.2F}, {15.2F, 11.8F, 11.8F}},
-        {{-0.02F, 4.2F, 4.2F}, {0.8F, 11.8F, 11.8F}},
-        {{4.2F, 16.02F, 4.2F}, {11.8F, 15.2F, 11.8F}},
-        {{4.2F, -0.02F, 4.2F}, {11.8F, 0.8F, 11.8F}}
-    };
+    // from/to boxes in model pixels (0..16) for each face, keyed by Direction.
+    private static final Map<Direction, float[][]> COLLARS = new EnumMap<>(Direction.class);
+    private static final Map<Direction, float[][]> BANDS = new EnumMap<>(Direction.class);
+    private static final Map<Direction, float[][]> SOCKETS = new EnumMap<>(Direction.class);
+
+    static {
+        COLLARS.put(Direction.DOWN, new float[][] {{4.25F, 0F, 4.25F}, {11.75F, 2.6F, 11.75F}});
+        COLLARS.put(Direction.UP, new float[][] {{4.25F, 13.4F, 4.25F}, {11.75F, 16F, 11.75F}});
+        COLLARS.put(Direction.NORTH, new float[][] {{4.25F, 4.25F, 0F}, {11.75F, 11.75F, 2.6F}});
+        COLLARS.put(Direction.SOUTH, new float[][] {{4.25F, 4.25F, 13.4F}, {11.75F, 11.75F, 16F}});
+        COLLARS.put(Direction.WEST, new float[][] {{0F, 4.25F, 4.25F}, {2.6F, 11.75F, 11.75F}});
+        COLLARS.put(Direction.EAST, new float[][] {{13.4F, 4.25F, 4.25F}, {16F, 11.75F, 11.75F}});
+
+        BANDS.put(Direction.DOWN, new float[][] {{3.9F, 1.2F, 3.9F}, {12.1F, 3.0F, 12.1F}});
+        BANDS.put(Direction.UP, new float[][] {{3.9F, 13.0F, 3.9F}, {12.1F, 14.8F, 12.1F}});
+        BANDS.put(Direction.NORTH, new float[][] {{3.9F, 3.9F, 1.2F}, {12.1F, 12.1F, 3.0F}});
+        BANDS.put(Direction.SOUTH, new float[][] {{3.9F, 3.9F, 13.0F}, {12.1F, 12.1F, 14.8F}});
+        BANDS.put(Direction.WEST, new float[][] {{1.2F, 3.9F, 3.9F}, {3.0F, 12.1F, 12.1F}});
+        BANDS.put(Direction.EAST, new float[][] {{13.0F, 3.9F, 3.9F}, {14.8F, 12.1F, 12.1F}});
+
+        SOCKETS.put(Direction.DOWN, new float[][] {{4.2F, -0.02F, 4.2F}, {11.8F, 0.8F, 11.8F}});
+        SOCKETS.put(Direction.UP, new float[][] {{4.2F, 16.02F, 4.2F}, {11.8F, 15.2F, 11.8F}});
+        SOCKETS.put(Direction.NORTH, new float[][] {{4.2F, 4.2F, -0.02F}, {11.8F, 11.8F, 0.8F}});
+        SOCKETS.put(Direction.SOUTH, new float[][] {{4.2F, 4.2F, 16.02F}, {11.8F, 11.8F, 15.2F}});
+        SOCKETS.put(Direction.WEST, new float[][] {{-0.02F, 4.2F, 4.2F}, {0.8F, 11.8F, 11.8F}});
+        SOCKETS.put(Direction.EAST, new float[][] {{16.02F, 4.2F, 4.2F}, {15.2F, 11.8F, 11.8F}});
+    }
 
     /** One texture per face; reused through the block atlas. */
     public PipePortRenderer(BlockEntityRendererProvider.Context context) {
@@ -71,18 +79,17 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
 
         for (Direction direction : Direction.values()) {
-            int index = direction.ordinal();
             PortVisual visual = pipe.portVisual(direction);
             boolean connected = state.getValue(PipeBlock.CONNECTIONS.get(direction));
             if (visual.hasPort()) {
                 TextureAtlasSprite collarSprite = sprite("block/port_collar");
-                drawBox(consumer, matrix, last, COLLARS[index], collarSprite, light, packedOverlay);
+                drawBox(consumer, matrix, last, COLLARS.get(direction), collarSprite, light, packedOverlay);
                 TextureAtlasSprite bandSprite = sprite("block/port_indicator_" + visual.getSerializedName());
-                drawBox(consumer, matrix, last, BANDS[index], bandSprite, light, packedOverlay);
+                drawBox(consumer, matrix, last, BANDS.get(direction), bandSprite, light, packedOverlay);
             } else if (connected && !(level.getBlockState(pos.relative(direction)).getBlock() instanceof PipeBlock)) {
                 // Face touching an inventory without a port: dark open socket.
                 TextureAtlasSprite socketSprite = sprite("block/pipe_socket");
-                drawBox(consumer, matrix, last, SOCKETS[index], socketSprite, light, packedOverlay);
+                drawBox(consumer, matrix, last, SOCKETS.get(direction), socketSprite, light, packedOverlay);
             }
         }
     }

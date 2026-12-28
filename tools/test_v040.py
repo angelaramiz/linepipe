@@ -3,10 +3,11 @@
 Comprueba el estado visual sincronizado del puerto (NBT `Visuals`, indices en
 orden DOWN, UP, NORTH, SOUTH, WEST, EAST; 0=none, 1=extract, 2=insert,
 3=both, 4=off):
-- sin puertos todo es 0; instalar puerto lo pone en both (auto) y quitarlo en none;
-- cambiar modo por comando: pull->extract(1), push->insert(2), off->off(4), auto->both(3);
+- sin puertos todo es 0; instalar puerto con flecha out lo pone en insert (2) y quitarlo en none;
+- cambiar modo por comando: pull->extract(1) con flecha in, push->insert(2) con
+  flecha out, off->off(4), auto->activo segun la flecha;
 - marcador Entrada/Salida/limpiar en el inventario actualiza el visual;
-- cambiar la flecha no pierde el puerto ni el visual;
+- cambiar la flecha actualiza el visual (in=extract, out=insert) sin perder el puerto;
 - cara entre tuberias no admite puerto;
 - `Ports` y `Visuals` persisten en NBT tras save-all (y se comprueba tras reinicio).
 
@@ -63,24 +64,29 @@ def main():
     check("Sin puertos: Visuals y Ports empiezan en cero",
           v == [0] * 6 and ports == [0] * 6, f"Visuals={v} Ports={ports}")
 
-    # --- 2: instalar puerto west -> both(3); quitar -> none(0)
+    # --- 2: instalar puerto west (flecha out por defecto) -> insert(2); quitar -> none(0)
     rc.cmd(f"linepipes port {pos(P)} west install")
     installed = byte_array(rc, P, "Visuals")
     rc.cmd(f"linepipes port {pos(P)} west remove")
     removed = byte_array(rc, P, "Visuals")
-    check("Instalar puerto west lo marca both(3); quitarlo vuelve a none(0)",
-          installed[WEST] == BOTH and installed == [0, 0, 0, 0, BOTH, 0]
+    check("Instalar puerto west con flecha out lo marca insert(2); quitarlo vuelve a none(0)",
+          installed[WEST] == INSERT and installed == [0, 0, 0, 0, INSERT, 0]
           and removed[WEST] == NONE and removed == [0] * 6,
           f"install={installed} remove={removed}")
 
-    # --- 3: modos por comando: pull=extract(1), push=insert(2), off=off(4), auto=both(3)
+    # --- 3: modos por comando: pull->flecha in=extract(1), push->flecha out=insert(2),
+    #        off=off(4), auto=activo segun la flecha (tras push queda out -> insert)
     rc.cmd(f"linepipes port {pos(P)} west install")
     modes = {}
-    for mode, expected in (("pull", EXTRACT), ("push", INSERT), ("off", OFF), ("auto", BOTH)):
+    arrows = {}
+    for mode, expected in (("pull", EXTRACT), ("push", INSERT), ("off", OFF), ("auto", INSERT)):
         rc.cmd(f"linepipes mode {pos(P)} west {mode}")
         modes[mode] = byte_array(rc, P, "Visuals")[WEST]
-    ok = (modes == {"pull": EXTRACT, "push": INSERT, "off": OFF, "auto": BOTH})
-    check("Modo de cara actualiza Visuals: pull=extract, push=insert, off=off, auto=both", ok, str(modes))
+        arrows[mode] = "in" if block_has(rc, "west_arrow=in") else "out"
+    ok = (modes == {"pull": EXTRACT, "push": INSERT, "off": OFF, "auto": INSERT}
+          and arrows == {"pull": "in", "push": "out", "off": "out", "auto": "out"})
+    check("Modo de cara actualiza Visuals y flecha: pull=in/extract, push=out/insert, off=off, auto=segun flecha",
+          ok, f"modos={modes} flechas={arrows}")
 
     # --- 4: marcador de puerto en el inventario manda en el estado visual
     rc.cmd(f"linepipes port {pos(P)} south install")
@@ -96,21 +102,21 @@ def main():
     mark_west_clear = byte_array(rc, P, "Visuals")[WEST]
     check("Marcador Entrada/Salida/limpiar actualiza el estado visual del puerto",
           (mark_in, mark_out, mark_clear, mark_west, mark_west_clear)
-          == (EXTRACT, INSERT, BOTH, EXTRACT, BOTH),
+          == (EXTRACT, INSERT, INSERT, EXTRACT, INSERT),
           f"in={mark_in} out={mark_out} clear={mark_clear} west={mark_west}/{mark_west_clear}")
 
-    # --- 5: cambiar la flecha no pierde el puerto ni el visual
+    # --- 5: cambiar la flecha actualiza el visual al instante y no pierde el puerto
     rc.cmd(f"linepipes arrow {pos(P)} south in")
     arrow_in = block_has(rc, "south_arrow=in")
-    still_both = byte_array(rc, P, "Visuals")[SOUTH] == BOTH
+    now_extract = byte_array(rc, P, "Visuals")[SOUTH] == EXTRACT
     rc.cmd(f"linepipes port {pos(P)} south remove")
     still_in = block_has(rc, "south_arrow=in")
     gone = byte_array(rc, P, "Visuals")[SOUTH] == NONE
     rc.cmd(f"linepipes arrow {pos(P)} south out")
     arrow_out = block_has(rc, "south_arrow=out")
-    check("La flecha y el puerto se conservan entre si; quitar el puerto no toca la flecha",
-          arrow_in and still_both and still_in and gone and arrow_out,
-          f"in={arrow_in} both={still_both} still_in={still_in} gone={gone} out={arrow_out}")
+    check("Girar la flecha cambia el visual (in=extract, out=insert); quitar el puerto no toca la flecha",
+          arrow_in and now_extract and still_in and gone and arrow_out,
+          f"in={arrow_in} extract={now_extract} still_in={still_in} gone={gone} out={arrow_out}")
 
     # --- 6: una cara entre tuberias no admite puerto ni cambia Visuals
     refused = rc.cmd(f"linepipes port {pos(P)} east install")
@@ -124,7 +130,7 @@ def main():
     visuals = byte_array(rc, P, "Visuals")
     rc.cmd("save-all flush")
     time.sleep(0.4)
-    ok = (ports == [0, 0, 0, 1, 1, 0] and visuals == [0, 0, 0, BOTH, BOTH, 0])
+    ok = (ports == [0, 0, 0, 1, 1, 0] and visuals == [0, 0, 0, INSERT, INSERT, 0])
     check("Puertos y Visuals coherentes en NBT y guardados con save-all", ok,
           f"Ports={ports} Visuals={visuals}")
 

@@ -42,8 +42,9 @@ import net.minecraftforge.items.IItemHandler;
  * an arrow pointing into the junction (in) is an inlet and an arrow pointing
  * away from it (out) is an outlet. Items only cross between two pipes when
  * both facing arrows continue the same direction, so turning arms with the
- * wrench steers the line. The face mode and the port marker still decide
- * whether a port may pull, push or is off.
+ * wrench steers the line. On an active port face the arrow also sets its
+ * mode: in extracts from the inventory (pull), out inserts into it (push);
+ * a paused face (off) or a port marker can still block that direction.
  *
  * <p>Each item is sent to the best reachable outlet by: priority, existing
  * stock (fills one station before moving to the next), free space, line order
@@ -504,10 +505,12 @@ public final class LineNetwork {
                 if (!seenHandlers.add(handler)) {
                     continue;
                 }
-                // The marker is an add-on on the inventory itself: it stamps the
-                // whole block as source or destination, whatever the face says.
+                // Active ports take their mode from the arm arrow: in extracts
+                // (pull), out inserts (push). A legacy marker on the inventory
+                // still overrides the mode, and the arrow continues to decide
+                // whether the item physically enters or leaves.
                 PortRole mark = marks.roleAt(neighbourPos);
-                PortMode effective = mark == null ? mode : mark.asMode();
+                PortMode effective = mark == null ? owner.arrowMode(direction) : mark.asMode();
                 FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(direction));
                 ports.add(new Port(pipePos, direction, neighbourPos, inventoryKey, handler,
                     effective, mark, owner.priority(direction), owner.order(direction),

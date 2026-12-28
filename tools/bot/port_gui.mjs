@@ -10,6 +10,7 @@
 //   SHIFT <itemName>
 //   SHIFT_AT <slotIndex>
 //   REMOVE <x> <y> <z> <dir>
+//   USE <x> <y> <z> <dir>
 //   HAND <0-8>
 //   STATE
 //   CLOSE
@@ -44,6 +45,8 @@ const state = {
   openInfo: null,
   openSeq: 0,
   updatedAt: 0,
+  beUpdates: 0,
+  lastBePos: null,
 };
 
 function readVarInt(buf, pos) {
@@ -150,6 +153,13 @@ bot._client.on("craft_progress_bar", (packet) => {
   }
 });
 
+bot._client.on("block_entity_data", (packet) => {
+  if (packet && packet.location) {
+    state.beUpdates += 1;
+    state.lastBePos = [packet.location.x, packet.location.y, packet.location.z];
+  }
+});
+
 function slotCount(slot) {
   if (!slot || slot.present === false || !slot.itemCount) {
     return 0;
@@ -241,6 +251,7 @@ async function handle(line) {
       faceOrdinal: state.openInfo && state.openInfo.faceOrdinal,
       inventory: state.openInfo && state.openInfo.inventory,
       data: state.data,
+      slotCount: state.slots.length,
       slots: summarizeSlots(),
     };
   }
@@ -262,7 +273,8 @@ async function handle(line) {
       index = Number(parts[1]);
     } else {
       const wanted = normalizeName(parts[1]);
-      for (let i = 18; i < state.slots.length; i++) {
+      // First 9 slots are the single visible filter grid; player inventory starts at 9.
+      for (let i = 9; i < state.slots.length; i++) {
         if (normalizeName(slotName(state.slots[i])) === wanted) {
           index = i;
           break;
@@ -308,6 +320,22 @@ async function handle(line) {
     await sleep(150);
     return { event: "removed", ok: true };
   }
+  if (command === "USE") {
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    const dir = Number(parts[4] || 0);
+    const hand = Number(parts[5] || 0);
+    const before = state.beUpdates;
+    useBlock(x, y, z, dir, hand);
+    await sleep(500);
+    return {
+      event: "use",
+      ok: true,
+      beUpdates: state.beUpdates - before,
+      lastBePos: state.lastBePos,
+    };
+  }
   if (command === "HAND") {
     const slot = Number(parts[1]);
     bot.setQuickBarSlot(slot);
@@ -320,6 +348,7 @@ async function handle(line) {
       windowId: state.windowId,
       stateId: state.stateId,
       data: state.data,
+      slotCount: state.slots.length,
       slots: summarizeSlots(),
     };
   }

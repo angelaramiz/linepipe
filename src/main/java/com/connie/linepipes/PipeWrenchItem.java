@@ -54,14 +54,21 @@ public class PipeWrenchItem extends Item {
             }
             EnumProperty<FlowArrow> property = PipeBlock.ARROWS.get(arm);
             FlowArrow next = state.getValue(property).next();
-            level.setBlock(pos, state.setValue(property, next), Block.UPDATE_ALL);
-            LineNetwork.invalidate(level);
+            PipeBlock.setArrow(level, pos, arm, next);
             level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
                 SoundSource.BLOCKS, 0.6F, 1.35F);
             if (player != null) {
-                player.displayClientMessage(Component.translatable("linepipes.message.arrow",
+                Component message = Component.translatable("linepipes.message.arrow",
                     Component.translatable("linepipes.face." + arm.getName()),
-                    next.label()), true);
+                    next.label());
+                if (level.getBlockEntity(pos) instanceof PipeBlockEntity pipe && pipe.hasPort(arm)) {
+                    Component mode = Component.translatable(next == FlowArrow.IN
+                        ? "linepipes.mode.pull" : "linepipes.mode.push");
+                    message = Component.translatable("linepipes.message.arrow_mode",
+                        Component.translatable("linepipes.face." + arm.getName()),
+                        next.label(), mode);
+                }
+                player.displayClientMessage(message, true);
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);

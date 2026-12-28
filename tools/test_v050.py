@@ -8,9 +8,9 @@ Cubre:
      encabezado con cara e inventario conectado, botones -/+ de prioridad y
      orden sincronizados por ContainerData y persistidos en el BlockEntity,
      clamp 0..99, y efecto en el despacho de los cambios hechos desde la GUI.
-  3. Shift-clic del inventario del jugador hacia las casillas de filtro
-     (prioriza el lado activo, un solo objeto real, sin duplicar ni perder,
-     usa el otro lado si el primero esta lleno) y de vuelta al inventario.
+  3. Shift-clic del inventario del jugador hacia las 9 casillas visibles del
+     modo activo (un solo objeto real, sin duplicar ni perder; si estan llenas
+     no usa el filtro oculto) y de vuelta al inventario.
   4. Quitar un puerto agachado con la mano vacia: el item linepipes:port va
      primero al inventario del jugador; con el inventario lleno cae al suelo.
 
@@ -485,14 +485,14 @@ def test_gui_shift_extract(rc, bot, check):
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("0") == "iron_ingot x1" and slots.get("18") == "iron_ingot x4"
+          and slots.get("0") == "iron_ingot x1" and slots.get("9") == "iron_ingot x4"
           and extract_after == [("minecraft:iron_ingot", 1)] and insert_after == []
           and inv_after.get("minecraft:iron_ingot") == 4
           and not again.get("changed") and extract_again == extract_after
           and inv_again.get("minecraft:iron_ingot") == 4
           and back.get("ok") and extract_back == []
           and inv_back.get("minecraft:iron_ingot") == 5)
-    check("Shift-clic inventario -> filtro de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
+    check("Shift-clic inventario -> filtro visible de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
           ok, f"slots={slots} extracto={extract_after}/{extract_again}/{extract_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
@@ -510,20 +510,20 @@ def test_gui_shift_insert_priority(rc, bot, check):
     again = bot.cmd("SHIFT minecraft:gold_ingot")
     insert_again = filter_items(rc, PIPE, "west", "Insert")
     inv_again = player_items(rc)
-    back = bot.cmd("SHIFT_AT 9")
+    back = bot.cmd("SHIFT_AT 0")
     insert_back = filter_items(rc, PIPE, "west", "Insert")
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("9") == "gold_ingot x1" and slots.get("18") == "gold_ingot x2"
+          and slots.get("0") == "gold_ingot x1" and slots.get("9") == "gold_ingot x2"
           and extract_after == [] and insert_after == [("minecraft:gold_ingot", 1)]
           and inv_after.get("minecraft:gold_ingot") == 2
           and not again.get("changed") and insert_again == insert_after
           and inv_again.get("minecraft:gold_ingot") == 2
           and back.get("ok") and insert_back == []
           and inv_back.get("minecraft:gold_ingot") == 3)
-    check("Shift-clic con solo insercion activa prioriza el filtro de insercion y no duplica",
+    check("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
           ok, f"slots={slots} extraer={extract_after} insertar={insert_after}/{insert_again}/{insert_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
@@ -546,19 +546,20 @@ def test_gui_shift_full_fallback(rc, bot, check):
     insert_after = filter_items(rc, PIPE, "west", "Insert")
     inv_after = player_items(rc)
     back = bot.cmd("SHIFT_AT 9")
-    insert_back = filter_items(rc, PIPE, "west", "Insert")
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("9") == "netherite_ingot x1" and slots.get("18") == "netherite_ingot x1"
+    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
+          and slots.get("9") == "netherite_ingot x2"
+          and not any(value.startswith("netherite_ingot") for key, value in slots.items()
+                      if key != "9")
+          and slots.get("0") == "iron_ingot x1"
           and len(extract_after) == 9
-          and insert_after == [("minecraft:netherite_ingot", 1)]
-          and inv_after.get("minecraft:netherite_ingot") == 1
-          and back.get("ok") and insert_back == []
+          and insert_after == []
+          and inv_after.get("minecraft:netherite_ingot") == 2
           and inv_back.get("minecraft:netherite_ingot") == 2)
-    check("Shift-clic con el filtro preferido lleno (9/9) usa el primer hueco del otro filtro",
-          ok, f"slots={slots} extraer={len(extract_after)} insertar={insert_after}/{insert_back} "
+    check("Shift-clic con el filtro visible lleno (9/9) no usa el filtro oculto ni mueve nada",
+          ok, f"slots={slots} extraer={len(extract_after)} insertar={insert_after} "
               f"inventario={inv_after}/{inv_back}")
 
 
@@ -624,11 +625,11 @@ GUI_TESTS = [
      test_gui_priority_dispatch),
     ("GUI: bajar el orden con el boton - en la cara sur hace que gane a la cara norte",
      test_gui_order_dispatch),
-    ("Shift-clic inventario -> filtro de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
+    ("Shift-clic inventario -> filtro visible de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
      test_gui_shift_extract),
-    ("Shift-clic con solo insercion activa prioriza el filtro de insercion y no duplica",
+    ("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
      test_gui_shift_insert_priority),
-    ("Shift-clic con el filtro preferido lleno (9/9) usa el primer hueco del otro filtro",
+    ("Shift-clic con el filtro visible lleno (9/9) no usa el filtro oculto ni mueve nada",
      test_gui_shift_full_fallback),
     ("Quitar puerto agachado con la mano vacia devuelve linepipes:port al inventario del jugador",
      test_remove_port_to_inventory),

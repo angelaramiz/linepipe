@@ -4,7 +4,7 @@ Mod de tuberías para **Forge 1.20.1** donde la tubería no solo transporta: **r
 La idea es la de una línea de ensamblaje tipo Create, pero con el reparto en el tubo:
 un mismo ramal alimenta varias estaciones y cada item va a la que le toca.
 
-La versión actual es la **0.3.0** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
+La versión actual es la **0.6.0** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
 tuberías en `CONTEXTO.md` y `REFERENCIAS.md`.
 
 ## Qué resuelve
@@ -20,11 +20,11 @@ tuberías en `CONTEXTO.md` y `REFERENCIAS.md`.
 
 - **Bloque:** `linepipes:line_pipe` (Tubería de línea). Por sí sola no intercambia objetos con cofres ni máquinas.
 - **Red:** todos los tubos conectados entre sí.
-- **Puerto de conexión:** item `linepipes:port` que se instala en una cara del tubo junto a un inventario (cofre, barril, máquina). Sin puerto instalado en esa cara, el inventario no es fuente ni destino. Tiene interfaz propia y dos lados: extracción (objetos que salen del inventario) e inserción (objetos que entran en él).
-- **Flechas:** cada brazo conectado lleva una flecha que fija el sentido del flujo (entra o sale de la unión).
-- **Llave de tubería:** item `linepipes:pipe_wrench` que gira a mano la flecha de cada brazo.
+- **Puerto de conexión:** item `linepipes:port` que se instala en una cara del tubo junto a un inventario (cofre, barril, máquina). Sin puerto instalado en esa cara, el inventario no es fuente ni destino. Tiene interfaz propia de una sola vista según el modo de la flecha: extracción (objetos que salen del inventario) o inserción (objetos que entran en él).
+- **Flechas:** cada brazo conectado lleva una flecha que fija el sentido del flujo (entra o sale de la unión) y, en caras con puerto, el modo del puerto.
+- **Llave de tubería:** item `linepipes:pipe_wrench` que gira a mano la flecha de cada brazo y cambia el puerto entre extracción e inserción.
 - **Marcador de puerto:** atajo opcional `linepipes:port_marker` sobre un inventario para dejarlo solo en extraer (Entrada) o solo en insertar (Salida).
-- **Configuración de la cara:** Extraer sí/no, Insertar sí/no (es el antiguo modo), filtros de extracción e inserción con lista blanca/negra y metadatos, prioridad, orden y reglas de etiqueta/mod. Todo ello solo actúa si la cara tiene un puerto instalado.
+- **Configuración de la cara:** activo/pausado, filtros de extracción e inserción con lista blanca/negra y metadatos, prioridad, orden y reglas de etiqueta/mod. Todo ello solo actúa si la cara tiene un puerto instalado.
 
 ### Flechas: el sentido del flujo
 
@@ -37,9 +37,9 @@ Las flechas ya no son decorativas: marcan por dónde van los objetos.
 
 - Una tubería nueva nace con las seis flechas en `out`: no tiene entradas, así que no mueve nada hasta alinear el camino.
 - Entre dos tubos, el objeto pasa solo si la flecha del primero sale hacia el segundo (`out`) y la del segundo entra desde el primero (`in`). Las otras tres parejas (`in`/`out`, `out`/`out`, `in`/`in`) cortan el paso en esa unión.
-- En un brazo que toca un inventario y tiene puerto instalado: `in` permite sacar de ese inventario (fuente) y `out` permite meter en él (destino). El puerto además tiene que tener activado Extraer o Insertar y su filtro debe aceptar el objeto.
-- Con la `Llave de tubería` se gira la flecha del brazo pulsado. Si se pulsa la unión central, se gira el brazo conectado más cercano al punto pulsado. También vale `/linepipes arrow <pos> <cara> out|in|toggle`.
-- **Ejemplo:** línea recta de oeste a este. Todos los brazos oeste en `in` y todos los brazos este en `out`. El brazo oeste del primer tubo (junto a la fuente) es una entrada desde la fuente; los brazos oeste de los siguientes tubos reciben del tubo anterior; los brazos este llevan el flujo al siguiente tubo; el brazo que toca la estación es una salida hacia ella.
+- En un brazo que toca un inventario y tiene puerto instalado, la flecha fija el modo del puerto: `in` es **Extracción** (saca del inventario hacia el tubo, fuente) y `out` es **Inserción** (mete del tubo al inventario, destino). Si el puerto está activo, su filtro del modo correspondiente debe aceptar el objeto; si está pausado (`off`), no mueve nada aunque la flecha apunte a la cara.
+- Con la `Llave de tubería` se gira la flecha del brazo pulsado; en una cara con puerto activo eso cambia al instante entre Extracción (banda ámbar) e Inserción (banda azul) y avisa al cliente. Si se pulsa la unión central, se gira el brazo conectado más cercano al punto pulsado. Pausado, el puerto sigue gris con aspa al girar la flecha; al reactivarlo manda la flecha actual. También vale `/linepipes arrow <pos> <cara> out|in|toggle`.
+- **Ejemplo:** línea recta de oeste a este. Todos los brazos oeste en `in` y todos los brazos este en `out`. El brazo oeste del primer tubo (junto a la fuente) es un puerto de Extracción; los brazos oeste de los siguientes tubos reciben del tubo anterior; los brazos este llevan el flujo al siguiente tubo; el brazo que toca la estación es un puerto de Inserción.
 
 ### Puerto de conexión: instalar y configurar
 
@@ -53,32 +53,42 @@ Se fabrican 4 con 4 lingotes de cobre alrededor de 1 vidrio.
 - **Guardado:** los puertos instalados se guardan en el NBT `Ports` del bloque (un byte por las seis caras); los filtros, en `PortFilters`. Ambos sobreviven a reiniciar el mundo.
 - **Si desaparece el inventario** de una cara con puerto, el puerto queda instalado pero inerte: no mueve nada y, al intentar abrirlo, avisa de que ya no toca ningún inventario. Si se coloca otro inventario al lado, vuelve a funcionar.
 
-La pantalla `Puerto de conexión` tiene dos columnas: **Extracción** (izquierda) e **Inserción** (derecha).
+La pantalla `Puerto de conexión` muestra **una sola vista**, la del modo activo de la cara según su flecha: nunca mezcla columnas de Extracción e Inserción.
+
+| Vista | Controles |
+|---|---|
+| **Extracción** (flecha `in`) | Indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No` y 9 casillas del filtro de extracción |
+| **Inserción** (flecha `out`) | Indicador «Modo: Inserción», botón `Insertar: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No`, controles `-`/`+` de **Prioridad** y **Orden** y 9 casillas del filtro de inserción |
 
 | Control | Qué hace |
 |---|---|
-| `Extraer: Sí/No` | Permite o corta sacar objetos del inventario por ese puerto |
-| `Insertar: Sí/No` | Permite o corta meter objetos en el inventario por ese puerto |
+| `Extraer: Sí/No` / `Insertar: Sí/No` | Activa o pausa el puerto en el modo actual (`off` lo deja gris con aspa). Al pausar se ve «No»; al activar toma la dirección de la flecha de la cara |
 | `Lista blanca` / `Lista negra` | Con lista blanca solo pasan los objetos de la lista; con lista negra se bloquean los de la lista |
 | `Metadatos: No/Sí` | En No se compara solo el tipo de objeto; en Sí se exige también el mismo NBT (nombre, encantamientos, daño...) |
-| 9 casillas de filtro | El objeto que pones en una casilla es una entrada del filtro; clic en la casilla lo devuelve |
+| `-` / `+` de Prioridad y Orden | Solo en la vista de Inserción; ajustan el valor de esa cara entre 0 y 99, igual que `/linepipes priority` y `/linepipes order` |
+| 9 casillas de filtro | El objeto que pones en una casilla es una entrada del filtro del modo visible; clic en la casilla lo devuelve |
 
 - Lista vacía = sin filtro: pasa cualquier objeto.
-- El filtro de **extracción** decide qué puede salir del inventario; el de **inserción**, qué puede entrar en él.
-- Las casillas son reales: el objeto que metes queda guardado en el puerto como plantilla de filtro y te lo devuelve al sacarlo. Si rompes el tubo, quitas el puerto (a mano o con `/linepipes port ... remove`) o vacías el filtro con `/linepipes port ... clear`, los objetos de los filtros caen al suelo en vez de perderse.
-- El par Extraer/Insertar equivale al modo de la cara: ambos sí = `auto`, solo extraer = `pull`, solo insertar = `push`, ninguno = `off`. Cambiar `Extraer` o `Insertar` desde la pantalla quita la marca antigua del marcador de puerto en ese inventario, porque la interfaz manda.
-- Los botones y los objetos de las casillas se guardan en el bloque del tubo (NBT `PortFilters`) y se sincronizan con el cliente.
+- El filtro de **extracción** decide qué puede salir del inventario; el de **inserción**, qué puede entrar en él. Ambos se guardan por separado en el NBT `PortFilters` (`Extract` e `Insert`) del bloque: al alternar el modo con la llave y volver atrás no se pierde ninguno.
+- Las casillas son reales: el objeto que metes queda guardado en el puerto como plantilla de filtro y te lo devuelve al sacarlo. Si rompes el tubo, quitas el puerto (a mano o con `/linepipes port ... remove`) o vacías un filtro con `/linepipes port ... clear`, los objetos de ambos filtros caen al suelo en vez de perderse o duplicarse.
+- **Shift-clic:** desde el inventario del jugador mueve **1 objeto real** a la primera casilla libre de las 9 visibles del modo activo (sin duplicar ni perder nada; si esas 9 están llenas no usa el filtro oculto del otro modo). Shift-clic desde una casilla de filtro devuelve el objeto al inventario.
+- **Encabezado con contexto y elipsis:** la línea superior muestra la cara del tubo y el inventario conectado; si supera el ancho útil del panel (184 px), se recorta con `...` en vez de cortar a mitad de palabra.
+- **Layout:** con una sola vista se aprovecha el ancho completo del panel (200 px): botones de 176 px, rejilla de filtro 3x3 centrada y controles de prioridad/orden solo en Inserción, con márgenes libres en `en_us`, `es_es` y `es_mx`.
+- Cambiar el modo (activar/pausar con la interfaz) quita la marca antigua del marcador de puerto en ese inventario, porque la interfaz manda.
+- Los botones y los objetos de las casillas se guardan en el bloque del tubo (NBT `PortFilters`) y se sincronizan con el cliente. Los controles de la otra vista no existen en la pantalla y el servidor rechaza sus identificadores si llegan.
 
 ### Modos de cara (compatibilidad con comandos)
 
-| Modo | Extraer | Insertar |
-|---|---|---|
-| `auto` | Sí | Sí |
-| `pull` | Sí | No |
-| `push` | No | Sí |
-| `off` | No | No |
+El modo efectivo de una cara con puerto activo sale de la flecha del brazo: `in` = `pull` (Extracción) y `out` = `push` (Inserción). `off` pausa el puerto y `auto` lo deja activo según la flecha actual.
 
-`/linepipes mode <pos> <cara> ...` sigue cambiando ese par. La interfaz del puerto muestra y cambia los mismos valores. El modo solo se aplica en caras con puerto instalado.
+| Modo del comando | Efecto |
+|---|---|
+| `pull` | Activa la cara y deja la flecha en `in` (Extracción, ámbar) |
+| `push` | Activa la cara y deja la flecha en `out` (Inserción, azul) |
+| `auto` | Activa la cara sin tocar la flecha: el modo activo es el que marque la flecha |
+| `off` | Pausa el puerto (gris con aspa) sin tocar la flecha |
+
+`/linepipes mode <pos> <cara> ...` y la interfaz del puerto son coherentes con ese modelo. El modo solo se aplica en caras con puerto instalado; los estados antiguos guardados como `auto` siguen funcionando y pasan a seguir la flecha.
 
 ### Marcador de puerto (atajo opcional)
 
@@ -91,18 +101,18 @@ El marcador es un adicional sobre el bloque de inventario (cofre, barril o máqu
 | **Salida** | Fuerza solo insertar en ese inventario (como `push`) |
 | `/linepipes mark <pos> input\|output\|clear` | la misma marca desde consola (`entrada`/`salida` también valen) |
 
-- La marca manda sobre el modo de la cara (`auto`, `pull`, `push`); una cara en `off` sigue apagada. La flecha sigue siendo la que decide si el objeto entra o sale: una marca de Entrada con la flecha en `out` no saca nada.
+- La marca manda sobre el modo lógico de la cara (`pull`/`push`), pero una cara pausada (`off`) sigue apagada. La flecha sigue siendo la que decide si el objeto entra o sale: una marca de Entrada con la flecha en `out` no saca nada y una marca de Salida con la flecha en `in` no mete nada.
 - La marca es del bloque completo: afecta a todas las caras con puerto que toquen ese inventario.
-- Al quitarla (o al usar los botones Extraer/Insertar de la interfaz), vuelve a mandar el modo de la cara.
+- Al quitarla (o al activar/pausar el puerto desde la interfaz), vuelve a mandar la flecha del brazo.
 
 ### Aspecto y flechas manuales
 
 - **Cobre mate:** placas de cobre con tonos apagados, juntas oscuras y bisel claro arriba-izquierda; sin brillos.
 - **Tuercas:** puntos de 2x2 píxeles en las cuatro esquinas de la caja de unión, en las placas laterales de cada brazo y en la brida del extremo.
 - **Flechas por brazo:** cada brazo lleva una flecha en sus cuatro caras laterales. Por defecto apunta hacia fuera (se aleja de la unión); con la llave se gira 180° para que apunte hacia dentro (hacia la unión). El modelo tiene las dos versiones (`line_pipe_arm_<cara>.json` y `line_pipe_arm_<cara>_in.json`) y el blockstate elige según la propiedad `<cara>_arrow` (`out` o `in`).
-- **Llave de tubería (`linepipes:pipe_wrench`):** clic derecho sobre un brazo de la tubería gira su flecha y con ella el sentido del flujo en ese brazo; el siguiente ciclo ya lo usa. Si pulsas en la unión central, se gira el brazo conectado más cercano al punto pulsado. El estado se guarda en el propio bloque (persiste al recargar).
-- **Puerto de conexión (`linepipes:port`):** icono de brida de cobre con cuatro tornillos y boca oscura. El puerto instalado se dibuja sobre la cara del tubo que toca el inventario como un collar de cobre con brida y banda indicadora: ámbar = extracción (`extract`), azul = inserción (`insert`), verde = ambos (`both`) y gris con aspa = apagado (`off`). Una cara junto a inventario sin puerto muestra un brazo de cobre con boca oscura (`pipe_socket`) sin collar ni banda. Lo dibuja `PipePortRenderer` (renderizador de la entidad del bloque) leyendo el estado visual sincronizado; el BlockEntity expone `getUpdateTag`/`getUpdatePacket` y llama a `sendBlockUpdated` al cambiar para que el cliente y el servidor coincidan.
-- **Piezas:** `pipe_core.png` es la caja de unión con casquillo central; `pipe_arm.png` son las placas con la flecha; `pipe_cap.png` es la brida redonda del extremo del brazo; `pipe_socket.png` es la boca oscura del brazo junto a un inventario sin puerto; `port_collar.png` es el collar de cobre con tornillos del puerto instalado; `port_indicator_extract/insert/both/off.png` son las bandas indicadoras; `pipe_wrench.png` es la llave de cobre; `port.png` es el puerto.
+- **Llave de tubería (`linepipes:pipe_wrench`):** clic derecho sobre un brazo de la tubería gira su flecha y con ella el sentido del flujo en ese brazo; en una cara con puerto activo también cambia el modo entre Extracción (`in`) e Inserción (`out`) y refresca el estado visual al instante (`Visuals` + `sendBlockUpdated`). El siguiente ciclo ya usa el nuevo sentido. Si pulsas en la unión central, se gira el brazo conectado más cercano al punto pulsado. El estado se guarda en el propio bloque (persiste al recargar).
+- **Puerto de conexión (`linepipes:port`):** icono de brida de cobre con cuatro tornillos y boca oscura. El puerto instalado se dibuja sobre la cara del tubo que toca el inventario como un collar de cobre con brida y banda indicadora: ámbar = extracción activa (`extract`), azul = inserción activa (`insert`), gris con aspa = pausado (`off`). Una cara junto a inventario sin puerto muestra un brazo de cobre con boca oscura (`pipe_socket`) sin collar ni banda. Lo dibuja `PipePortRenderer` (renderizador de la entidad del bloque) leyendo el estado visual sincronizado; las tablas de collar, banda y boca están indexadas por `Direction` en un `EnumMap` explícito (sin `ordinal()`), de modo que `DOWN` se dibuja en `y=0`, `UP` en `y=16`, `NORTH` en `z=0`, `SOUTH` en `z=16`, `WEST` en `x=0` y `EAST` en `x=16`. El BlockEntity expone `getUpdateTag`/`getUpdatePacket` y llama a `sendBlockUpdated` al cambiar (instalar/quitar, girar flecha con llave o comando, activar/pausar, marcar) para que el cliente y el servidor coincidan.
+- **Piezas:** `pipe_core.png` es la caja de unión con casquillo central; `pipe_arm.png` son las placas con la flecha; `pipe_cap.png` es la brida redonda del extremo del brazo; `pipe_socket.png` es la boca oscura del brazo junto a un inventario sin puerto; `port_collar.png` es el collar de cobre con tornillos del puerto instalado; `port_indicator_extract/insert/both/off.png` son las bandas indicadoras (la textura `both` se conserva por compatibilidad con mundos antiguos); `pipe_wrench.png` es la llave de cobre; `port.png` es el puerto.
 - **El flujo sigue la flecha:** un objeto entra a la unión por un brazo en `in` y sale por uno en `out`; si las flechas de una unión no continúan el mismo sentido, el flujo se corta ahí. Las flechas no se giran solas.
 
 ### Recetas, creativo y JEI
@@ -179,7 +189,7 @@ Requieren permiso de operador.
 /linepipes arrow <pos> <cara> out|in|toggle  gira la flecha de ese brazo (fuera, dentro o girar)
 /linepipes port <pos> <cara> install         instala un puerto en esa cara (debe tocar un inventario)
 /linepipes port <pos> <cara> remove          quita el puerto y devuelve al suelo el item linepipes:port y los objetos de sus filtros
-/linepipes mode <pos> <cara> auto|pull|push|off
+/linepipes mode <pos> <cara> auto|pull|push|off   (pull/push giran la flecha; auto sigue la flecha; off pausa)
 /linepipes priority <pos> <cara> <0-99>
 /linepipes order <pos> <cara> <0-99>
 /linepipes filter <pos> <cara> add <patrón> [true]
@@ -221,23 +231,23 @@ La fuente entrega, por ejemplo, hierro y cobre mezclados:
 
 Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hierro.
 
-## Límites de la versión 0.5.0
+## Límites de la versión 0.6.0
 
 - No hay animación del item viajando por el tubo: el movimiento es instantáneo entre puertos.
 - Solo items. Sin fluidos ni energía.
-- El puerto instalado se dibuja con un renderizador de entidad de bloque: collar e indicador de modo por cara; el inventario sin puerto muestra la boca oscura. Se complementa con `/linepipes info` y los mensajes.
-- La interfaz del puerto configura Extraer/Insertar, los filtros y la prioridad y el orden de cada cara (botones `-`/`+`, mismo valor que `/linepipes priority` y `/linepipes order`). Las reglas por etiqueta/mod siguen por comando.
+- El puerto instalado se dibuja con un renderizador de entidad de bloque: collar e indicador de modo por cara sobre su cara geométrica exacta (tabla por `Direction`); el inventario sin puerto muestra la boca oscura. Se complementa con `/linepipes info` y los mensajes.
+- La interfaz del puerto muestra una sola vista según la flecha: activo/pausado, filtro del modo activo, lista blanca/negra, metadatos y, en Inserción, prioridad y orden de la cara (botones `-`/`+`, mismo valor que `/linepipes priority` y `/linepipes order`). Los filtros del otro modo se conservan en NBT y se gestionan por comando o al girar la flecha. Las reglas por etiqueta/mod siguen por comando.
 - Los filtros del puerto comparan por tipo de objeto o por NBT completo; no usan etiquetas (`#forge:ingots`) ni mods (`@create`): para eso están las reglas de `/linepipes filter`.
 - Una red se procesa por el tubo de menor coordenada de su componente cargada; sin hilos. El BFS se hace una vez por componente y ciclo gracias a la caché de red, y nunca se leen chunks descargados ni se fuerzan cargas.
 - Una componente de más de 4096 tubos cargados no se despacha (límite de seguridad `MAX_NETWORK_PIPES`).
-- `auto` ya no nivela entre puertos: con la flecha en `in` el puerto es fuente y con la flecha en `out` es destino, así que no hay rebotes entre cofres.
+- `auto` mantiene la cara activa y sigue la flecha: con `in` el puerto extrae y con `out` inserta; no nivela entre cofres.
 - El marcador no se dibuja pegado al bloque: se consulta con `/linepipes info` y el mensaje al marcarlo (sin holograma ni integración con Jade).
 - Las flechas no se mueven solas: fijan el camino y se giran a mano con la llave o con `/linepipes arrow`; si una unión no las tiene continuas, el flujo se corta ahí.
-- La interfaz del puerto y el clic derecho con el item en el cliente están pendientes de prueba visual en el cliente del usuario; el lado servidor (registro, datos, flujo, comandos y persistencia) está probado.
+- El render del puerto se comprobó en cliente real con `runClient` en la 0.5.1 (donde apareció el bug de caras por `ordinal()`); la 0.6.0 corrige el mapeo por `Direction` y la GUI única está cubierta por pruebas de servidor y layout, pendiente de la verificación visual en vivo con `runClient`.
 
 ## Siguientes pasos
 
-1. Dibujar el puerto instalado sobre el tubo (modelo o renderizador) y abrir la interfaz desde el cliente con clic real.
+1. Verificación visual en cliente real con `runClient` de la GUI única y del render por `Direction` en la 0.6.0.
 2. Copiar/pegar filtros entre puertos o guardar plantillas.
 3. Reglas por etiqueta/mod también en la pantalla del puerto.
 4. Sensor de estación: señal de redstone cuando falta un item concreto.

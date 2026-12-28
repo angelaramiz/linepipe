@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.5.1`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.6.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -59,6 +59,7 @@ python tools\test_v041.py
 python tools\test_v042.py
 python tools\test_v050.py
 python tools\test_v051.py
+python tools\test_v060.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -67,13 +68,13 @@ python tools\test_v051.py
 - `test_wrench.py` (5): flechas por comando, blockstate, item/receta de la llave y giro de flechas.
 - `test_port_filters.py` (10): filtros de extraccion e insercion, listas blanca/negra, metadatos y NBT `PortFilters`.
 - `test_port_item.py` (7): item `linepipes:port`, sin puerto no hay flujo, `port ... install/remove`, filtros que exigen puerto y NBT `Ports`.
-- `test_v040.py` (7): estado visual sincronizado (`Visuals`/`Ports`) al instalar, quitar, cambiar modo y marcar puertos.
+- `test_v040.py` (7): estado visual sincronizado (`Visuals`/`Ports`) al instalar, quitar, cambiar modo (pull/push/off/auto por flecha), marcar puertos y girar la flecha.
 - `test_v041.py` (10): distancia desde la fuente, invalidación inmediata de la caché de red, red con bucle y ramas y resiliencia con un chunk descargado.
 - `test_v042.py` (13): cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos con bot mineflayer en supervivencia y creativo.
-- `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a filtros, quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
-- `test_v051.py`: traducción `es_mx` y `mods.toml` (`check_models.py` y comprobaciones estáticas), contraseña RCON fuera de la documentación y limpieza de marcas huérfanas al romper o reemplazar un inventario marcado y colocar uno nuevo en la misma posición.
+- `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a las 9 casillas visibles del modo activo, quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
+- `test_v051.py` (9): traducción `es_mx` y `mods.toml` (`check_models.py` y comprobaciones estáticas), contraseña RCON fuera de la documentación, versión vigente en `gradle.properties`/`CHANGELOG.md` y limpieza de marcas huérfanas al romper o reemplazar un inventario marcado y colocar uno nuevo en la misma posición.
+- `test_v060.py` (13): validación del renderizador por `Direction` y `check_models.py`, layout de la GUI única y elipsis en `en_us`/`es_es`/`es_mx`, traducciones y versión/documentación, modo por flecha, giro con la llave actualizando `Visuals`, GUI de Extracción y GUI de Inserción con rechazo de controles de la otra vista, shift-clic al filtro visible lleno, despacho al girar flechas, puerto pausado y drops de ambos filtros tras alternar modos.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
-- `test_v040.py` (7): estado visual `Visuals` por cara al instalar, quitar, cambiar modo, marcar y persistir.
 
 Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.
 
