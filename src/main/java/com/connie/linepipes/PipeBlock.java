@@ -62,13 +62,13 @@ public class PipeBlock extends BaseEntityBlock {
         Direction.DOWN, EnumProperty.create("down_arrow", FlowArrow.class)
     );
 
-    private static final VoxelShape CORE = Block.box(5, 5, 5, 11, 11, 11);
-    private static final VoxelShape ARM_NORTH = Block.box(5, 5, 0, 11, 11, 5);
-    private static final VoxelShape ARM_SOUTH = Block.box(5, 5, 11, 11, 11, 16);
-    private static final VoxelShape ARM_WEST = Block.box(0, 5, 5, 5, 11, 11);
-    private static final VoxelShape ARM_EAST = Block.box(11, 5, 5, 16, 11, 11);
-    private static final VoxelShape ARM_DOWN = Block.box(5, 0, 5, 11, 5, 11);
-    private static final VoxelShape ARM_UP = Block.box(5, 11, 5, 11, 16, 11);
+    private static final VoxelShape CORE = Block.box(5.45, 5.45, 5.45, 10.55, 10.55, 10.55);
+    private static final VoxelShape ARM_NORTH = Block.box(5.45, 5.45, 0, 10.55, 10.55, 5.45);
+    private static final VoxelShape ARM_SOUTH = Block.box(5.45, 5.45, 10.55, 10.55, 10.55, 16);
+    private static final VoxelShape ARM_WEST = Block.box(0, 5.45, 5.45, 5.45, 10.55, 10.55);
+    private static final VoxelShape ARM_EAST = Block.box(10.55, 5.45, 5.45, 16, 10.55, 10.55);
+    private static final VoxelShape ARM_DOWN = Block.box(5.45, 0, 5.45, 10.55, 5.45, 10.55);
+    private static final VoxelShape ARM_UP = Block.box(5.45, 10.55, 5.45, 10.55, 16, 10.55);
 
     /** Material tier of this pipe; only pipes of the same tier connect. */
     private final PipeTier tier;

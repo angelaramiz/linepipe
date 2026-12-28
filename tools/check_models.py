@@ -508,7 +508,7 @@ def check_pipe_tier(check, tier):
             glass_elements += 1
             check(refs == {"#glass"},
                   f"nucleo {pipe}: el vidrio mezcla texturas {sorted(refs)}")
-            check(lo == [5.25, 5.25, 5.25] and hi == [10.75, 10.75, 10.75],
+            check(lo == [6.0, 6.0, 6.0] and hi == [10.0, 10.0, 10.0],
                   f"nucleo {pipe}: caja de vidrio inesperada {lo}..{hi}")
             for face, data in face_map.items():
                 check(data.get("uv") == [0, 0, 16, 16],

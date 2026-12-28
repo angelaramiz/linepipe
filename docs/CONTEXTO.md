@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.8.1** (ver `CHANGELOG.md`).
+**0.8.2** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -77,6 +77,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.7.2` | 2026-12-28 | Iconos 16×16 aprobados por Angel para las 4 tuberías y los 4 puertos en `textures/item/`; los modelos de ítem de tubería pasan a `minecraft:item/generated` con `layer0` propio y `check_models.py` valida modelos e iconos con decodificación PNG completa; el bloque 3D no cambia. |
 | `0.8.0` | 2026-12-28 | Rediseño 3D de las tuberías de los 4 tiers estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro (núcleo de 13 elementos, brazos de 9), 20 PNG 16×16 opacos con `*_frame.png` y 52 modelos de referencia copiados tal cual; `check_models.py` valida la nueva geometría, decodifica los `*_frame.png` y comprueba que no haya caras coplanares solapadas; render sólido, colisión, blockstates, iconos de ítem y `PipePortRenderer` sin cambios. |
 | `0.8.1` | 2026-12-28 | Ventanas de vidrio transparente estilo cristal vanilla (`minecraft:cutout`): 8 PNG nuevos `*_core.png` y `*_arm.png` (alpha 0/255, destellos y flecha legible) y 52 modelos con `render_type`; sin cambios de geometría, blockstates, colisión, iconos ni renderizador. `check_models.py` exige `render_type`, alpha 0/255 con ambos tipos de píxel en las ventanas y alpha 255 en marco, tapa y boca. |
+| `0.8.2` | 2026-12-28 | Tuberías más delgadas (~5 px con marco, postes 5.45..10.55) con `VoxelShape` y puertos proporcionados (collar 5.15..10.85, banda 4.85..11.15, boca 5.10..10.90); 52 modelos nuevos copiados tal cual (solo cambian `from`/`to`). `PipePortRenderer` dibuja `BANDS` con `drawBandBox(..., Direction port)` y rotación cíclica `k` explícita por `Direction` (sin `ordinal()`) para que la flecha siga el eje del tubo: 24/24 caras laterales correctas y tapas intactas. `check_models.py` OK 2726 con vidrio `[6,6,6]`..`[10,10,10]`; nuevo `test_v082.py` (23 comprobaciones). |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

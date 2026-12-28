@@ -2,6 +2,14 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.8.2 (28 de diciembre de 2026)
+
+- `python tools/check_models.py`: **2726 comprobaciones OK**, con el vidrio del núcleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`, los 52 modelos delgados con `render_type: minecraft:cutout`, y 0 caras coplanares solapadas.
+- Paquete `linepipes-v082-slim-models.zip` (37176 bytes, SHA-256 `db006966645e5182ab69c24776c815249fec99f229591fb798462520fe16f3da`): los 52 modelos JSON quedaron instalados tal cual; frente a 0.8.1 solo cambian `from`/`to` y las 20 texturas no cambian.
+- `VoxelShape` 5.45..10.55 en `PipeBlock.java` y cajas nuevas de `COLLARS`/`BANDS`/`SOCKETS` en `PipePortRenderer.java`; `drawBandBox(..., Direction port)` con rotación cíclica `k` explícita por `Direction` (sin `ordinal()`) deja **24/24** caras laterales correctas para extracción e inserción y **12/12** tapas con el mapeo original (`python tools/test_v082.py`: **23/23 comprobaciones OK**).
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas; `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.8.2.jar` (SHA-256 `8bc4af3ee8dd57788b97a485783c77c69dc6ffdea197742e2481e97a48e7a352`).
+- Verificación visual en cliente real (`runClient`) pendiente para el QA de Angel.
+
 ## Pruebas 0.8.1 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **2726 comprobaciones OK**, con `"render_type": "minecraft:cutout"` en los 52 modelos de tubería, alpha 0/255 con píxeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, alpha 255 completo en `*_frame.png`, `*_cap.png` y `*_socket.png`, y los 38 PNG del mod decodificados completos.

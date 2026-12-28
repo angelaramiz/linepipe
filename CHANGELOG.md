@@ -10,6 +10,27 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.8.2] - 2026-12-28
+
+Tuberías más delgadas y flechas de la banda del puerto alineadas con el eje del tubo, tras la QA visual de 0.8.1. Los blockstates, texturas, iconos, recetas, loot tables e idiomas no cambian.
+
+### Cambiado
+
+- **Paquete de modelos `linepipes-v082-slim-models.zip`:** SHA-256 `db006966645e5182ab69c24776c815249fec99f229591fb798462520fe16f3da` verificado (37176 bytes, 52 JSON en `reference/models/block/`). Se copiaron tal cual a `src/main/resources/assets/linepipes/models/block/`; frente a 0.8.1 solo cambian `from`/`to` y se conservan `"render_type": "minecraft:cutout"`, texturas, caras, UV, rotaciones de flecha y las 20 texturas.
+- **Geometría más delgada (~5 px totales con marco):** el núcleo pasa a postes exteriores 5.45..10.55 (5.1 px, relieve 0.55), vidrio `[6, 6, 6]`..`[10, 10, 10]`, rieles en X exteriores 5.55..10.45 e interiores 6.30/9.70, y rieles en Z exteriores 5.63..10.37 (offset 0.08) e interiores 6.24/9.76. Los brazos llevan vidrio `[6, 6, 0]`..`[10, 10, 6]` en el norte, rieles de esquina exteriores 5.55..10.45, brida de ancho 5.35..10.65 (alto 5.35..6.42 / 9.58..10.65) y lados exteriores 5.43..10.57. 0 caras coplanares solapadas.
+- **Colisión y selección proporcionadas (`PipeBlock.java`):** `Block.box` con 5.45..10.55 en el núcleo y en el eje transversal de los 6 brazos; cada brazo llega de 0 a 5.45 (norte, oeste, abajo) o de 10.55 a 16 (sur, este, arriba).
+- **Puertos proporcionados (`PipePortRenderer.java`):** nuevas cajas `COLLARS` 5.15..10.85 (fondo 0..2.5 / 13.5..16), `BANDS` 4.85..11.15 (1.1..2.9 / 13.1..14.9) y `SOCKETS` 5.10..10.90 (-0.02..0.8 / 16.02..15.2); el collar envuelve la brida 5.35..10.65, la banda al collar y la boca a la brida, sin planos laterales compartidos.
+- **Flechas de la banda:** `drawBandBox(..., Direction port)` se usa solo para `BANDS`. En las 4 caras laterales rota cíclicamente los vértices `k` posiciones (`q[k]`, `q[k+1]`, `q[k+2]`, `q[k+3]`, sin espejar la textura ni cambiar el giro) con `k` elegido por `switch` explícito de `Direction`, sin `ordinal()`, para que v1→v0 = `portDirection.getOpposite()` (extracción del cofre a la tubería; inserción al revés). Las 2 tapas conservan el mapeo de `drawBox`: 24/24 caras laterales correctas en extracción e inserción y 12/12 tapas intactas.
+- **Validación:** `tools/check_models.py` exige el vidrio del núcleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; nuevo `tools/test_v082.py` (23 comprobaciones estáticas) valida las formas `VoxelShape` 5.45..10.55, las cajas de `COLLARS`/`BANDS`/`SOCKETS`, los modelos delgados y el mapeo UV de `BANDS` simulando `quad`/`drawBandBox`.
+- **Versión y documentación:** `mod_version=0.8.2` en `gradle.properties`; log de carga, README, CHANGELOG y documentos actualizados.
+
+### Pruebas
+
+- `tools/check_models.py`: **2726 comprobaciones OK**.
+- `tools/test_v082.py`: **23/23 comprobaciones OK** (24/24 caras laterales y 12/12 tapas).
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas.
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.8.2.jar` (SHA-256 `8bc4af3ee8dd57788b97a485783c77c69dc6ffdea197742e2481e97a48e7a352`).
+
 ## [0.8.1] - 2026-12-28
 
 Ventanas de vidrio transparente estilo cristal vanilla (`minecraft:cutout`) en las tuberías 3D de los 4 tiers, tras la QA visual de 0.8.0. La geometría, la colisión, los blockstates, los iconos de ítem, los collares y los indicadores no cambian.

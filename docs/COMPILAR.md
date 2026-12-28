@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.1`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.2`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -30,7 +30,7 @@ Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean
 python tools\check_models.py
 ```
 
-No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 52 modelos de tuberia, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`.
+No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 52 modelos de tuberia, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`. Desde la 0.8.2 exige el vidrio del nucleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor ni Java) valida ademas la `VoxelShape` 5.45..10.55, las cajas de `COLLARS`/`BANDS`/`SOCKETS`, los modelos delgados y el mapeo UV de la banda en las 24 caras laterales (extraccion e insercion) y las 12 tapas.
 
 ## Probar con el servidor de prueba
 
@@ -61,6 +61,7 @@ python tools\test_v050.py
 python tools\test_v051.py
 python tools\test_v060.py
 python tools\test_v070.py
+python tools\test_v082.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -76,6 +77,7 @@ python tools\test_v070.py
 - `test_v051.py` (9): traducción `es_mx` y `mods.toml` (`check_models.py` y comprobaciones estáticas), contraseña RCON fuera de la documentación, versión vigente en `gradle.properties`/`CHANGELOG.md` y limpieza de marcas huérfanas al romper o reemplazar un inventario marcado y colocar uno nuevo en la misma posición.
 - `test_v060.py` (13): validación del renderizador por `Direction` y `check_models.py`, layout de la GUI única y elipsis en `en_us`/`es_es`/`es_mx`, traducciones y versión/documentación, modo por flecha, giro con la llave actualizando `Visuals`, GUI de Extracción y GUI de Inserción con rechazo de controles de la otra vista, shift-clic al filtro visible lleno, despacho al girar flechas, puerto pausado y drops de ambos filtros tras alternar modos.
 - `test_v070.py` (16): los 4 tiers de tuberías y puertos, interfaz y documentación de la 0.7.0; conexión solo entre el mismo tier, velocidad 1/4/16/32 por ciclo, lotes multi-stack, combinaciones mixtas, filtros de 3/6/9/15 slots, GUI por tier con velocidad efectiva, drops exactos, retiro con llave agachado, rotura en supervivencia/creativo y migración NBT 0.6.0.
+- `test_v082.py` (23, sin servidor): modelos delgados de 0.8.2, `VoxelShape` 5.45..10.55 en `PipeBlock.java`, cajas nuevas de `PipePortRenderer.java` y flechas de la banda (`drawBandBox`) con v1->v0 = `opposite(port)` en 24/24 caras laterales y 12/12 tapas con el mapeo original.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
 
 Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.
