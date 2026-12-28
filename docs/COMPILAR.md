@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.8.1`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -30,7 +30,7 @@ Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean
 python tools\check_models.py
 ```
 
-No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos.
+No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`). Desde la 0.8.0 exige y decodifica por completo los `*_frame.png` de los 4 tiers, valida el nucleo de 13 elementos y cada brazo de 9 con 4 caras `#side` y tapa `#cap` exterior, y comprueba que no haya caras coplanares solapadas dentro de un modelo ni entre nucleo y brazos. Desde la 0.8.1 exige `"render_type": "minecraft:cutout"` en los 52 modelos de tuberia, alpha 0/255 con pixeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, y alpha 255 en todos los pixeles de `*_frame.png`, `*_cap.png` y `*_socket.png`.
 
 ## Probar con el servidor de prueba
 

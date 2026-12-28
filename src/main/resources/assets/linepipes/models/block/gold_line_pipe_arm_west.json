@@ -1,5 +1,6 @@
 {
   "parent": "block/block",
+  "render_type": "minecraft:cutout",
   "textures": {
     "particle": "linepipes:block/gold_pipe_frame",
     "side": "linepipes:block/gold_pipe_arm",

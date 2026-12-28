@@ -10,6 +10,24 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.8.1] - 2026-12-28
+
+Ventanas de vidrio transparente estilo cristal vanilla (`minecraft:cutout`) en las tuberías 3D de los 4 tiers, tras la QA visual de 0.8.0. La geometría, la colisión, los blockstates, los iconos de ítem, los collares y los indicadores no cambian.
+
+### Cambiado
+
+- **Paquete de arte `linepipes-v081-cutout-glass.zip`:** SHA-256 `eed5a16e6e7ddfe2bf40a4de4049b01ed0f2c4fc8d9c555d1f0b27d6d1b269f4` verificado. Se instalaron byte a byte los 8 PNG nuevos `*_core.png` y `*_arm.png` de los 4 tiers: ventana transparente con alpha 0/255, borde fino azul claro, destellos diagonales y flecha legible en blanco/gris con contorno oscuro. `*_cap.png`, `*_frame.png` y `*_socket.png` siguen idénticas a 0.8.0 (100 % opacas).
+- **Modelos 3D:** los 52 JSON de `reference/models/block/` se copiaron tal cual a `src/main/resources/assets/linepipes/models/block/`; solo añaden `"render_type": "minecraft:cutout"` justo después de `"parent"`, sin cambios de geometría, UV, rotación ni texturas.
+- **Render:** los 4 bloques conservan `.noOcclusion()` en `LinePipes.java`; no se registran capas por código (sin `ItemBlockRenderTypes.setRenderLayer` ni `translucent`). El tipo de render sale de los 52 modelos y los blockstates multipart conservan sus 13 entradas.
+- **Validación (`tools/check_models.py`):** exige `"render_type": "minecraft:cutout"` en los 52 modelos de tubería; en `*_core.png` y `*_arm.png` de los 4 tiers acepta solo alpha 0 o 255 y exige píxeles transparentes y opacos; en `*_frame.png`, `*_cap.png` y `*_socket.png` exige alpha 255 en todos los píxeles.
+- **Versión y documentación:** `mod_version=0.8.1` en `gradle.properties`; README y documentos actualizados.
+
+### Pruebas
+
+- `tools/check_models.py`: **2726 comprobaciones OK**.
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas.
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.8.1.jar` (SHA-256 `f92ee4451606e049175f52469e715f5d1e7f4d987f6094a6aded43e5ea1656a9`).
+
 ## [0.8.0] - 2026-12-28
 
 Rediseño 3D de las tuberías de los 4 tiers con estilo Thermal/Pipez: marco metálico del tier con ventana de vidrio al centro, brazos de vidrio con flecha y brida metálica en el extremo. La colisión, la selección y los blockstates no cambian.

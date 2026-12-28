@@ -2,6 +2,13 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.8.1 (28 de diciembre de 2026)
+
+- `python tools/check_models.py`: **2726 comprobaciones OK**, con `"render_type": "minecraft:cutout"` en los 52 modelos de tubería, alpha 0/255 con píxeles transparentes y opacos en `*_core.png` y `*_arm.png` de los 4 tiers, alpha 255 completo en `*_frame.png`, `*_cap.png` y `*_socket.png`, y los 38 PNG del mod decodificados completos.
+- Paquete `linepipes-v081-cutout-glass.zip` (263941 bytes, SHA-256 `eed5a16e6e7ddfe2bf40a4de4049b01ed0f2c4fc8d9c555d1f0b27d6d1b269f4`): los 8 PNG nuevos `*_core.png` y `*_arm.png` y los 52 modelos JSON quedaron instalados byte a byte; `*_cap.png`, `*_frame.png`, `*_socket.png`, iconos de ítem, collares e indicadores sin cambios.
+- Suites de servidor: **136/136 pruebas OK**, con el bot mineflayer disponible y 0 omitidas; `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL con `linepipes-0.8.1.jar` (SHA-256 `f92ee4451606e049175f52469e715f5d1e7f4d987f6094a6aded43e5ea1656a9`).
+- Verificación visual en cliente real (`runClient`) pendiente para el QA de Angel.
+
 ## Pruebas 0.8.0 (28 de diciembre de 2026)
 
 - `python tools/check_models.py`: **2638 comprobaciones OK**, con los 4 tiers, los 38 PNG del mod decodificados completos (CRC, zlib, filtros y píxeles RGBA), los 4 `*_frame.png` nuevos incluidos, núcleo de 13 elementos, brazos de 9 con 4 caras `#side` y tapa `#cap` exterior, y 0 caras coplanares solapadas dentro de cada modelo o entre núcleo y brazos.

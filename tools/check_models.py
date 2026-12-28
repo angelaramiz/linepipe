@@ -6,6 +6,10 @@ Verifica que para cada tier (cobre, hierro, oro, diamante):
 - todos los PNG bajo textures/ se decodifican por completo (CRC, zlib, filtros
   y pixeles RGBA) sin errores, no solo se comprueba su cabecera, incluidos los
   *_frame.png de los 4 tiers;
+- los 52 modelos de tuberia declaran "render_type": "minecraft:cutout";
+- *_core.png y *_arm.png de los 4 tiers usan solo alpha 0 o 255, con pixeles
+  transparentes y opacos; *_frame.png, *_cap.png y *_socket.png son opacas
+  (alpha 255 en todos sus pixeles);
 - el nucleo tiene 13 elementos: vidrio #glass con *_core y marco #frame con
   *_frame (particula = *_frame);
 - cada brazo tiene 9 elementos: vidrio con exactamente 4 caras #side y una
@@ -338,6 +342,34 @@ def check_png(check, rel_path, label, width=16, height=16):
     return ok
 
 
+def check_png_alpha(check, rel_path, mode):
+    """Valida el canal alpha de una textura ya comprobada por check_png.
+
+    mode="glass" exige solo alpha 0 o 255 y que existan pixeles de ambos tipos.
+    mode="opaque" exige alpha 255 en todos los pixeles.
+    """
+    path = os.path.join(ASSETS, rel_path)
+    if not os.path.exists(path):
+        return
+    try:
+        width, height, pixels = decode_png(path)
+    except (OSError, ValueError):
+        return
+    if len(pixels) != width * height * 4:
+        return
+    alphas = pixels[3::4]
+    if mode == "glass":
+        invalid = sum(1 for alpha in alphas if alpha not in (0, 255))
+        check(invalid == 0,
+              f"textura {rel_path}: alpha distinto de 0/255 en {invalid} pixeles")
+        check(0 in alphas, f"textura {rel_path}: sin pixeles transparentes (alpha 0)")
+        check(255 in alphas, f"textura {rel_path}: sin pixeles opacos (alpha 255)")
+    else:
+        invalid = sum(1 for alpha in alphas if alpha != 255)
+        check(invalid == 0,
+              f"textura {rel_path}: alpha distinto de 255 en {invalid} pixeles")
+
+
 def check_pipe_tier(check, tier):
     tid = tier["id"]
     prefix = tier["prefix"]
@@ -386,6 +418,8 @@ def check_pipe_tier(check, tier):
             if not os.path.exists(path):
                 continue
             model = load_json(path)
+            check(model.get("render_type") == "minecraft:cutout",
+                  f"{name}: render_type inesperado {model.get('render_type')}")
             textures = model.get("textures", {})
             for ref, want in (("side", side_tex), ("cap", cap_tex),
                               ("frame", frame_tex), ("particle", frame_tex)):
@@ -449,6 +483,8 @@ def check_pipe_tier(check, tier):
                   f"{name}: se esperaba 1 cara de tapa y hay {cap_faces}")
 
     core = load_json(ASSETS, "models", "block", f"{prefix}line_pipe_core.json")
+    check(core.get("render_type") == "minecraft:cutout",
+          f"nucleo {pipe}: render_type inesperado {core.get('render_type')}")
     core_tex = f"{MOD}:block/{prefix}pipe_core"
     core_textures = core.get("textures", {})
     check(core_textures.get("glass") == core_tex,
@@ -500,8 +536,12 @@ def check_pipe_tier(check, tier):
               f"modelo de item {pipe}: layer0 inesperado {layer}")
     check_png(check, f"textures/item/{pipe}.png", f"icono {pipe}")
 
-    for suffix in ("pipe_core", "pipe_arm", "pipe_cap", "pipe_socket", "pipe_frame"):
-        check_png(check, f"textures/block/{prefix}{suffix}.png", f"{tid}:{suffix}")
+    for suffix, alpha_mode in (("pipe_core", "glass"), ("pipe_arm", "glass"),
+                               ("pipe_cap", "opaque"), ("pipe_socket", "opaque"),
+                               ("pipe_frame", "opaque")):
+        rel = f"textures/block/{prefix}{suffix}.png"
+        check_png(check, rel, f"{tid}:{suffix}")
+        check_png_alpha(check, rel, alpha_mode)
     check_png(check, f"textures/block/{tier['collar']}.png", f"{tid}:collar")
 
     loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", pipe + ".json")
