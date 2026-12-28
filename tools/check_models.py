@@ -18,6 +18,12 @@ Verifica que para cada tier (cobre, hierro, oro, netherita):
   dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
 - no hay caras coplanares solapadas dentro de un modelo ni entre el nucleo y
   cada brazo;
+- en las tuberias de liquidos (check_liquids), 1x conserva el tubo legado y
+  2x/4x/8x/16x son haces de 2/4/6/9 tubos en rejilla 2x1/2x2/3x2/3x3: nucleos
+  con una ventana de vidrio por tubo en cada cara mas jaula de marco, brazos
+  de 9 elementos por tubo (vidrio con 4 #side y 1 #cap, 4 postes, 4 barras de
+  collar), separacion visible de 1 px, bisel del vidrio, cero caras coplanares
+  dentro y entre piezas, 16x de 14-15 px e iconos con el haz de N tubos;
 - existen modelo de item, loot table, receta e icono de cada tuberia y puerto,
   con su textura 16x16;
 - las texturas de collar del renderizador y de boca de inventario existen;
@@ -37,6 +43,11 @@ import re
 import struct
 import sys
 import zlib
+
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
+import liquid_geometry as LG  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -163,27 +174,48 @@ def coplanar_overlaps(elements_a, elements_b=None):
     """Pares de caras coplanares con solape positivo.
 
     Sin elements_b compara entre elementos distintos de la misma lista.
-    Con elements_b compara solo caras de A contra caras de B.
+    Con elements_b compara solo caras de A contra caras de B. Usa indices por
+    eje y plano ordenado para no ser cuadratico en modelos con muchos elementos.
     """
     planes_a = face_planes(elements_a)
-    if elements_b is None:
-        candidates = ((planes_a[i], planes_a[j])
-                      for i in range(len(planes_a))
-                      for j in range(i + 1, len(planes_a)))
-    else:
-        planes_b = face_planes(elements_b)
-        candidates = ((fa, fb) for fa in planes_a for fb in planes_b)
     overlaps = []
-    for fa, fb in candidates:
-        if elements_b is None and fa[0] == fb[0]:
-            continue
+
+    def solapan(fa, fb):
         if fa[2] != fb[2] or abs(fa[3] - fb[3]) > 1e-6:
-            continue
+            return False
         if min(fa[4][1], fb[4][1]) - max(fa[4][0], fb[4][0]) <= 1e-6:
-            continue
+            return False
         if min(fa[5][1], fb[5][1]) - max(fa[5][0], fb[5][0]) <= 1e-6:
-            continue
-        overlaps.append((fa, fb))
+            return False
+        return True
+
+    if elements_b is None:
+        for axis in range(3):
+            planes = sorted((p for p in planes_a if p[2] == axis), key=lambda p: p[3])
+            for i in range(len(planes)):
+                fa = planes[i]
+                for j in range(i + 1, len(planes)):
+                    fb = planes[j]
+                    if fb[3] - fa[3] > 1e-6:
+                        break
+                    if fa[0] == fb[0]:
+                        continue
+                    if solapan(fa, fb):
+                        overlaps.append((fa, fb))
+        return overlaps
+
+    planes_b = face_planes(elements_b)
+    for axis in range(3):
+        aa = sorted((p for p in planes_a if p[2] == axis), key=lambda p: p[3])
+        bb = sorted((p for p in planes_b if p[2] == axis), key=lambda p: p[3])
+        for fa in aa:
+            for fb in bb:
+                if fb[3] < fa[3] - 1e-6:
+                    continue
+                if fb[3] > fa[3] + 1e-6:
+                    break
+                if solapan(fa, fb):
+                    overlaps.append((fa, fb))
     return overlaps
 
 
@@ -736,8 +768,15 @@ def check_adapter(check):
                         if side in SIDES:
                             axis, sign = FACE_AXIS[side]
                             edge = lo[axis] if sign < 0 else hi[axis]
-                            check(abs(edge - (0.0 if sign < 0 else 16.0)) < 1e-6,
-                                  f"adaptador: {stem} no llega al borde ({edge})")
+                            check(abs(edge - (0.06 if sign < 0 else 15.94)) < 1e-6,
+                                  f"adaptador: {stem} debe quedar 0.06 px dentro del borde ({edge})")
+                            inner = hi[axis] if sign < 0 else lo[axis]
+                            if sign < 0:
+                                inner_ok = 2.5 + 1e-6 < inner <= 2.6
+                            else:
+                                inner_ok = 13.4 <= inner < 13.5 - 1e-6
+                            check(inner_ok,
+                                  f"adaptador: {stem} debe solapar el cuerpo central ({inner})")
         check(models_seen == {"adapter_core"} | {f"adapter_arm_{s}" for s in SIDES},
               f"adaptador: modelos inesperados {sorted(models_seen)}")
     check_png(check, "textures/block/adapter.png", "adaptador bloque")
@@ -1022,6 +1061,328 @@ LIQUID_TIER = {"1x": 1, "2x": 2, "4x": 3, "8x": 4, "16x": 5}
 LIQUID_CHANNELS = {"1x": 1, "2x": 2, "4x": 4, "8x": 6, "16x": 9}
 
 
+
+def _slime_px(pixels, width, x, y):
+    i = (y * width + x) * 4
+    r, g, b, a = pixels[i:i + 4]
+    return a == 255 and g >= 120 and g - r >= 45 and g - b >= 45
+
+
+def check_liquid_icon(check, rel_path, block_id, tag_name):
+    """Valida el icono: 1x anillo slime legado; 2x..16x haz de N tubos."""
+    path = os.path.join(ASSETS, rel_path)
+    if not os.path.exists(path):
+        return
+    width, height, pixels = decode_png(path)
+    if tag_name == "1x":
+        ring_ok = True
+        for x in range(2, 14):
+            for y in (3, 12):
+                if not _slime_px(pixels, width, x, y):
+                    ring_ok = False
+        for y in range(3, 13):
+            for x in (2, 13):
+                if not _slime_px(pixels, width, x, y):
+                    ring_ok = False
+        check(ring_ok, f"liquidos: icono {block_id} sin sello verde legado completo")
+        return
+    cols, rows, cw, ch, gap, x0, y0 = LG.icon_layout(tag_name)
+    cells = LG.icon_cells(tag_name)
+    covered = set()
+    for (ox, oy, cw_, ch_) in cells:
+        cell_px = []
+        for yy in range(oy, oy + ch_):
+            for xx in range(ox, ox + cw_):
+                if 0 <= xx < width and 0 <= yy < height:
+                    covered.add((xx, yy))
+                    i = (yy * width + xx) * 4
+                    cell_px.append(tuple(pixels[i:i + 4]))
+        slime = sum(1 for r, g, b, a in cell_px
+                    if a == 255 and g >= 120 and g - r >= 45 and g - b >= 45)
+        glass = sum(1 for r, g, b, a in cell_px
+                    if a == 255 and b > r + 30 and b >= g - 20)
+        metal = sum(1 for r, g, b, a in cell_px
+                    if a == 255 and not (g - r >= 45 and g - b >= 45)
+                    and not (b > r + 30 and b >= g - 20))
+        check(slime >= 6 and glass >= 2 and metal >= 2,
+              f"liquidos: icono {block_id} celda ({ox},{oy}) incompleta "
+              f"(slime {slime}, vidrio {glass}, marco {metal})")
+    outside_opaque = 0
+    for yy in range(height):
+        for xx in range(width):
+            if (xx, yy) in covered:
+                continue
+            if pixels[(yy * width + xx) * 4 + 3] != 0:
+                outside_opaque += 1
+    check(outside_opaque == 0,
+          f"liquidos: icono {block_id} con pixeles fuera de las {cols}x{rows} celdas "
+          f"({outside_opaque}); el haz debe separarse con huecos transparentes")
+    check((cols, rows) == LG.layout(tag_name),
+          f"liquidos: icono {block_id} con rejilla {cols}x{rows} inesperada")
+
+
+def _glass_boxes_for_face(elements, face):
+    result = []
+    for el in elements:
+        faces = el.get("faces", {})
+        if list(faces.keys()) == [face] and faces[face].get("texture") == "#glass":
+            result.append(el)
+    return result
+
+
+def _grid_axis(intervals, expected_cols, expected_span, label, problems, axis_name, tag_name):
+    unique = []
+    for lo, hi in sorted(intervals):
+        if unique and abs(lo - unique[-1][0]) < 0.02 and abs(hi - unique[-1][1]) < 0.02:
+            continue
+        unique.append((lo, hi))
+    if len(unique) != expected_cols:
+        problems.append(f"{label} {axis_name}: {len(unique)} intervalos (esperados {expected_cols})")
+        return False
+    ok = True
+    for lo, hi in unique:
+        if not (3.6 <= hi - lo <= 4.25):
+            problems.append(f"{label} {axis_name}: celda de ancho {hi - lo:.3f} (esperado ~{LG.TUBE})")
+            ok = False
+    for a, b in zip(unique, unique[1:]):
+        gap = b[0] - a[1]
+        if not (0.4 <= gap <= 1.6):
+            problems.append(f"{label} {axis_name}: separacion entre tubos {gap:.3f} (esperada ~{LG.GAP})")
+            ok = False
+    span = unique[-1][1] - unique[0][0]
+    if abs(span - expected_span) > 0.08:
+        problems.append(f"{label} {axis_name}: envolvente {span:.3f} (esperada {expected_span:.3f})")
+        ok = False
+    return ok
+
+
+def validate_liquid_bundle_core(check, label, core, cols, rows, tag_name, expected_tex):
+    problems = []
+    if core.get("render_type") != "minecraft:cutout":
+        problems.append(f"{label} sin cutout")
+    textures = core.get("textures", {})
+    if not all(textures.get(k) == v for k, v in expected_tex.items()):
+        problems.append(f"{label} texturas inesperadas {textures}")
+    elements = core.get("elements", [])
+    banded = rows < cols
+    glass_expected = 6 * cols * rows
+    frame_expected = 6 * (cols + rows + 2) + (4 if banded else 0)
+    total_expected = glass_expected + frame_expected
+    if len(elements) != total_expected:
+        problems.append(f"{label}: {len(elements)} elementos (esperados {total_expected})")
+    coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+    if not all(-1e-6 <= c <= 16.0 + 1e-6 for c in coords):
+        problems.append(f"{label}: coordenadas fuera de 0..16 ({min(coords):.3f}..{max(coords):.3f})")
+    m = LG.metrics(cols, rows)
+    if elements:
+        spans_box = [(min(e["from"][k] for e in elements), max(e["to"][k] for e in elements))
+                     for k in range(3)]
+        target = [(m["x0"], m["x1"]), (m["y0"], m["y1"]), (m["z0"], m["z1"])]
+        for k, ((lo, hi), (tlo, thi)) in enumerate(zip(spans_box, target)):
+            if abs(lo - tlo) > 0.03 or abs(hi - thi) > 0.03:
+                problems.append(f"{label}: eje {k} mide {lo:.3f}..{hi:.3f} (esperado {tlo:.2f}..{thi:.2f})")
+        spans = [hi - lo for lo, hi in spans_box]
+        if tag_name == "16x" and not all(14.0 <= span <= 15.0 for span in spans):
+            problems.append(f"{label} 16x debe medir 14-15 px (mide {[round(v, 3) for v in spans]})")
+    if coplanar_overlaps(elements):
+        problems.append(f"{label} con caras coplanares")
+    glass_count = 0
+    frame_count = 0
+    for el in elements:
+        faces = el.get("faces", {})
+        refs = {d.get("texture") for d in faces.values()}
+        if "#glass" in refs:
+            glass_count += 1
+            if len(faces) != 1 or len(refs) != 1:
+                problems.append(f"{label}: ventana de vidrio con caras inesperadas {sorted(faces)}")
+            for d in faces.values():
+                if d.get("uv") != [0, 0, 16, 16]:
+                    problems.append(f"{label}: vidrio sin UV completa")
+        elif refs == {"#frame"}:
+            frame_count += 1
+            if set(faces) != set(SIDES):
+                problems.append(f"{label}: marco sin las 6 caras")
+            for d in faces.values():
+                if d.get("uv") != [0, 0, 16, 16]:
+                    problems.append(f"{label}: marco sin UV completa")
+        else:
+            problems.append(f"{label}: elemento con texturas inesperadas {sorted(refs)}")
+    if glass_count != glass_expected:
+        problems.append(f"{label}: {glass_count} ventanas de vidrio (esperadas {glass_expected})")
+    if frame_count != frame_expected:
+        problems.append(f"{label}: {frame_count} piezas de marco (esperadas {frame_expected})")
+    for face in SIDES:
+        boxes = _glass_boxes_for_face(elements, face)
+        if len(boxes) != cols * rows:
+            problems.append(f"{label}: cara {face} tiene {len(boxes)} ventanas (esperadas {cols * rows})")
+            continue
+        pad = LG.CORE_FACE[face]["pad"]
+        us, vs = [], []
+        for box in boxes:
+            lo, hi = box["from"], box["to"]
+            if face in ("north", "south"):
+                ur, vr = (lo[0], hi[0]), (lo[1], hi[1])
+                plane, target_plane = (lo[2], m["z0"]) if face == "north" else (hi[2], m["z1"])
+            elif face in ("west", "east"):
+                ur, vr = (lo[2], hi[2]), (lo[1], hi[1])
+                plane, target_plane = (lo[0], m["x0"]) if face == "west" else (hi[0], m["x1"])
+            else:
+                ur, vr = (lo[0], hi[0]), (lo[2], hi[2])
+                plane, target_plane = (lo[1], m["y0"]) if face == "down" else (hi[1], m["y1"])
+            depth = abs(plane - target_plane)
+            if not (0.2 <= depth <= 1.2):
+                problems.append(f"{label}: vidrio de {face} sin bisel/relleno (profundidad {depth:.3f})")
+            us.append((ur[0] - pad, ur[1] + pad))
+            vs.append((vr[0] - pad, vr[1] + pad))
+        # Separacion visible: los paneles de vidrio no se tocan entre si.
+        unique_u = []
+        for lo, hi in sorted(us):
+            if unique_u and abs(lo - unique_u[-1][0]) < 0.02 and abs(hi - unique_u[-1][1]) < 0.02:
+                continue
+            unique_u.append((lo, hi))
+        unique_v = []
+        for lo, hi in sorted(vs):
+            if unique_v and abs(lo - unique_v[-1][0]) < 0.02 and abs(hi - unique_v[-1][1]) < 0.02:
+                continue
+            unique_v.append((lo, hi))
+        for a, b in zip(unique_u, unique_u[1:]):
+            if b[0] - a[1] < 0.9:
+                problems.append(f"{label} {face}: tubos sin separacion horizontal ({b[0] - a[1]:.3f})")
+        for a, b in zip(unique_v, unique_v[1:]):
+            if b[0] - a[1] < 0.9:
+                problems.append(f"{label} {face}: tubos sin separacion vertical ({b[0] - a[1]:.3f})")
+        _grid_axis(us, cols, m["wx"], label + f" {face}", problems, "u", tag_name)
+        _grid_axis(vs, rows, m["hy"], label + f" {face}", problems, "v", tag_name)
+    check(not problems, "; ".join(problems[:6]))
+
+
+def validate_liquid_bundle_arm(check, label, data, arm, arrow, cols, rows, tag_name, expected_tex):
+    problems = []
+    if data.get("render_type") != "minecraft:cutout":
+        problems.append(f"{label} sin cutout")
+    textures = data.get("textures", {})
+    if not all(textures.get(k) == v for k, v in expected_tex.items()):
+        problems.append(f"{label} texturas inesperadas {textures}")
+    elements = data.get("elements", [])
+    n = cols * rows
+    if len(elements) != 9 * n:
+        problems.append(f"{label}: {len(elements)} elementos (esperados {9 * n})")
+    coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+    if not all(-1e-6 <= c <= 16.0 + 1e-6 for c in coords):
+        problems.append(f"{label}: coordenadas fuera de 0..16")
+    if coplanar_overlaps(elements):
+        problems.append(f"{label} con caras coplanares")
+    axis, face_sign, (ua, va) = LG.arm_axis(arm)
+    ce = LG.arm_depth(arm, cols, rows)
+    outward = tuple(NORMALS[arm])
+    expected_dir = outward if arrow == "out" else tuple(-v for v in outward)
+    glass = []
+    frame = []
+    for el in elements:
+        refs = {d.get("texture") for d in el.get("faces", {}).values()}
+        if "#side" in refs or "#cap" in refs:
+            glass.append(el)
+        elif refs == {"#frame"}:
+            frame.append(el)
+        else:
+            problems.append(f"{label}: elemento con texturas inesperadas {sorted(refs)}")
+    if len(glass) != n:
+        problems.append(f"{label}: {len(glass)} tubos de vidrio (esperados {n})")
+    if len(frame) != 8 * n:
+        problems.append(f"{label}: {len(frame)} piezas de marco (esperadas {8 * n})")
+    side_faces = 0
+    cap_faces = 0
+    recovered = []
+    for g in glass:
+        lo, hi = g["from"], g["to"]
+        faces = g.get("faces", {})
+        if set(faces) != set(SIDES) - { {"north": "south", "south": "north", "west": "east",
+                                          "east": "west", "up": "down", "down": "up"}[arm] }:
+            problems.append(f"{label}: vidrio de tubo con caras inesperadas {sorted(faces)}")
+        for face, d in faces.items():
+            if d.get("uv") != [0, 0, 16, 16]:
+                problems.append(f"{label}: cara {face} de vidrio sin UV completa")
+            if d.get("texture") == "#side":
+                side_faces += 1
+                up = texture_up(face, lo, hi, d.get("rotation", 0))
+                direction = tuple(sign(v) for v in up)
+                if direction != expected_dir:
+                    problems.append(f"{label}: flecha {face} apunta {direction} (esperada {expected_dir})")
+            elif d.get("texture") == "#cap":
+                cap_faces += 1
+                if face != arm:
+                    problems.append(f"{label}: tapa en {face} (esperada {arm})")
+            else:
+                problems.append(f"{label}: cara {face} de vidrio con textura {d.get('texture')}")
+        # Caja: eje del brazo desde el borde exterior hasta el nucleo.
+        if face_sign < 0:
+            if abs(lo[axis] - 0.0) > 0.01 or abs(hi[axis] - ce) > 0.02:
+                problems.append(f"{label}: vidrio en eje {lo[axis]:.3f}..{hi[axis]:.3f} (esperado 0..{ce:.3f})")
+        else:
+            if abs(hi[axis] - 16.0) > 0.01 or abs(lo[axis] - (16.0 - ce)) > 0.02:
+                problems.append(f"{label}: vidrio en eje {lo[axis]:.3f}..{hi[axis]:.3f} (esperado {16 - ce:.3f}..16)")
+        cu = (lo[ua] - LG.GLASS_INSET, hi[ua] + LG.GLASS_INSET)
+        cv = (lo[va] - LG.GLASS_INSET, hi[va] + LG.GLASS_INSET)
+        recovered.append((cu, cv))
+    if side_faces != 4 * n or cap_faces != n:
+        problems.append(f"{label}: {side_faces} caras #side y {cap_faces} #cap (esperadas {4 * n} y {n})")
+    us = [cu for cu, _ in recovered]
+    vs = [cv for _, cv in recovered]
+    m = LG.metrics(cols, rows)
+    if arm in ("north", "south"):
+        span_u, span_v = m["wx"], m["hy"]
+    elif arm in ("west", "east"):
+        span_u, span_v = m["wz"], m["hy"]
+    else:
+        span_u, span_v = m["wx"], m["hy"]
+    _grid_axis(us, cols, span_u, label, problems, "u", tag_name)
+    _grid_axis(vs, rows, span_v, label, problems, "v", tag_name)
+    for a, b in zip(sorted(set((round(u0, 2), round(u1, 2)) for u0, u1 in us)),
+                    sorted(set((round(u0, 2), round(u1, 2)) for u0, u1 in us))[1:]):
+        if b[0] - a[1] < 0.9:
+            problems.append(f"{label}: tubos sin separacion visible en u")
+    # Marco: 4 postes largos + 4 barras de collar por celda, todas dentro del bloque.
+    unique_cells = sorted(set((round(cu[0], 2), round(cu[1], 2), round(cv[0], 2), round(cv[1], 2))
+                              for cu, cv in recovered))
+    near, far, c0, c1 = LG.arm_frame_fractions(ce)
+    for cu0, cu1, cv0, cv1 in unique_cells:
+        cell_frames = []
+        for f in frame:
+            lo, hi = f["from"], f["to"]
+            if not (cu0 - 0.10 <= lo[ua] and hi[ua] <= cu1 + 0.10
+                    and cv0 - 0.10 <= lo[va] and hi[va] <= cv1 + 0.10):
+                continue
+            cell_frames.append(f)
+        if len(cell_frames) != 8:
+            problems.append(f"{label}: celda ({cu0},{cv0}) con {len(cell_frames)} piezas de marco (esperadas 8)")
+        posts = collars = 0
+        for f in cell_frames:
+            lo, hi = f["from"], f["to"]
+            span = hi[axis] - lo[axis]
+            if span >= 0.5 * ce:
+                posts += 1
+            elif span <= 0.35 * ce:
+                collars += 1
+        if posts != 4 or collars != 4:
+            problems.append(f"{label}: celda ({cu0},{cv0}) con {posts} postes y {collars} collares (esperados 4 y 4)")
+    for f in frame:
+        refs = {d.get("texture") for d in f.get("faces", {}).values()}
+        if set(f.get("faces", {})) != set(SIDES) or refs != {"#frame"}:
+            problems.append(f"{label}: pieza de marco con caras inesperadas")
+        for d in f.get("faces", {}).values():
+            if d.get("uv") != [0, 0, 16, 16]:
+                problems.append(f"{label}: marco sin UV completa")
+    if tag_name == "16x" and elements:
+        spans = [max(e["to"][k] for e in elements) - min(e["from"][k] for e in elements)
+                 for k in range(3)]
+        cross = [spans[k] for k in range(3) if k != axis]
+        if not all(14.0 <= span <= 15.0 for span in cross):
+            problems.append(f"{label} 16x: ancho perpendicular {cross} fuera de 14-15 px")
+        if not (0.5 <= spans[axis] <= 3.0):
+            problems.append(f"{label} 16x: largo de brazo {spans[axis]:.3f} inesperado")
+    check(not problems, "; ".join(problems[:6]))
+
+
 def check_liquids(check):
     """Valida recursos y contrato Java de las 20 tuberias de liquidos H6-F1."""
     langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
@@ -1065,69 +1426,95 @@ def check_liquids(check):
             core_name = f"{prefix}line_pipe_core"
             core_path = os.path.join(ASSETS, "models", "block", core_name + ".json")
             check(os.path.exists(core_path), f"liquidos: falta modelo {core_name}")
+            bundle = LG.layout(tag_name)
+            core_elements = []
             if os.path.exists(core_path):
                 core = load_json(core_path)
-                check(core.get("render_type") == "minecraft:cutout",
-                      f"liquidos: {core_name} sin cutout")
-                textures = core.get("textures", {})
-                expected_tex = {"particle": frame_tex, "frame": frame_tex, "glass": core_tex}
-                check(all(textures.get(k) == v for k, v in expected_tex.items()),
-                      f"liquidos: {core_name} texturas inesperadas {textures}")
-                elements = core.get("elements", [])
-                check(len(elements) == 13,
-                      f"liquidos: {core_name} debe tener 13 elementos y tiene {len(elements)}")
-                check(not coplanar_overlaps(elements),
-                      f"liquidos: {core_name} con caras coplanares")
-                check(any("#glass" in {d.get("texture") for d in e.get("faces", {}).values()}
-                          for e in elements),
-                      f"liquidos: {core_name} sin ventana de vidrio")
-                if tag_name == "16x":
-                    coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+                core_elements = core.get("elements", [])
+                if bundle is None:
+                    # 1x legado: nucleo de 13 elementos, 1 vidrio y 12 marcos.
+                    check(core.get("render_type") == "minecraft:cutout",
+                          f"liquidos: {core_name} sin cutout")
+                    textures = core.get("textures", {})
+                    expected_tex = {"particle": frame_tex, "frame": frame_tex, "glass": core_tex}
+                    check(all(textures.get(k) == v for k, v in expected_tex.items()),
+                          f"liquidos: {core_name} texturas inesperadas {textures}")
+                    check(len(core_elements) == 13,
+                          f"liquidos: {core_name} debe tener 13 elementos y tiene {len(core_elements)}")
+                    check(not coplanar_overlaps(core_elements),
+                          f"liquidos: {core_name} con caras coplanares")
+                    glass_els = [e for e in core_elements
+                                 if "#glass" in {d.get("texture") for d in e.get("faces", {}).values()}]
+                    check(len(glass_els) == 1, f"liquidos: {core_name} debe tener 1 vidrio legado")
+                    check(all(len(e.get("faces", {})) == 6 for e in core_elements),
+                          f"liquidos: {core_name} legado con caras incompletas")
+                    coords = [c for e in core_elements for key in ("from", "to") for c in e[key]]
                     check(all(0.0 <= c <= 16.0 for c in coords),
                           f"liquidos: {core_name} se sale del bloque 0..16")
-                    spans = [max(e[key][axis] for e in elements for key in ("from", "to"))
-                             - min(e[key][axis] for e in elements for key in ("from", "to"))
-                             for axis in range(3)]
-                    check(all(14.0 <= span <= 15.0 for span in spans),
-                          f"liquidos: {core_name} debe medir 14-15 px (mide {spans})")
+                else:
+                    cols, rows = bundle
+                    expected_tex = {"particle": frame_tex, "frame": frame_tex, "glass": core_tex}
+                    validate_liquid_bundle_core(check, core_name, core, cols, rows, tag_name, expected_tex)
                 model_count += 1
+            arm_elements_by_side = {}
             for arm in SIDES:
-                for arm_suffix in ("", "_in"):
+                for arm_suffix, arrow in (("", "out"), ("_in", "in")):
                     arm_name = f"{prefix}line_pipe_arm_{arm}{arm_suffix}"
                     arm_path = os.path.join(ASSETS, "models", "block", arm_name + ".json")
                     check(os.path.exists(arm_path), f"liquidos: falta modelo {arm_name}")
                     if not os.path.exists(arm_path):
                         continue
                     data = load_json(arm_path)
-                    check(data.get("render_type") == "minecraft:cutout",
-                          f"liquidos: {arm_name} sin cutout")
-                    textures = data.get("textures", {})
-                    expected = {"particle": frame_tex, "frame": frame_tex,
-                                "side": arm_tex, "cap": cap_tex}
-                    check(all(textures.get(k) == v for k, v in expected.items()),
-                          f"liquidos: {arm_name} texturas inesperadas {textures}")
                     elements = data.get("elements", [])
-                    check(len(elements) == 9,
-                          f"liquidos: {arm_name} debe tener 9 elementos y tiene {len(elements)}")
-                    check(not coplanar_overlaps(elements),
-                          f"liquidos: {arm_name} con caras coplanares")
-                    side_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
-                                     if f.get("texture") == "#side")
-                    cap_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
-                                    if f.get("texture") == "#cap")
-                    check(side_faces == 4 and cap_faces == 1,
-                          f"liquidos: {arm_name} debe tener 4 caras #side y 1 #cap")
-                    if tag_name == "16x":
+                    arm_elements_by_side.setdefault(arm, []).append(elements)
+                    if bundle is None:
+                        check(data.get("render_type") == "minecraft:cutout",
+                              f"liquidos: {arm_name} sin cutout")
+                        textures = data.get("textures", {})
+                        expected = {"particle": frame_tex, "frame": frame_tex,
+                                    "side": arm_tex, "cap": cap_tex}
+                        check(all(textures.get(k) == v for k, v in expected.items()),
+                              f"liquidos: {arm_name} texturas inesperadas {textures}")
+                        check(len(elements) == 9,
+                              f"liquidos: {arm_name} debe tener 9 elementos y tiene {len(elements)}")
+                        check(not coplanar_overlaps(elements),
+                              f"liquidos: {arm_name} con caras coplanares")
+                        side_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
+                                         if f.get("texture") == "#side")
+                        cap_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
+                                        if f.get("texture") == "#cap")
+                        check(side_faces == 4 and cap_faces == 1,
+                              f"liquidos: {arm_name} debe tener 4 caras #side y 1 #cap")
                         coords = [c for e in elements for key in ("from", "to") for c in e[key]]
                         check(all(0.0 <= c <= 16.0 for c in coords),
                               f"liquidos: {arm_name} se sale del bloque 0..16")
-                        spans = [max(e[key][axis] for e in elements for key in ("from", "to"))
-                                 - min(e[key][axis] for e in elements for key in ("from", "to"))
-                                 for axis in range(3)]
-                        check(max(spans) >= 14.0 and max(spans) <= 15.0
-                              and min(spans) >= 2.0,
-                              f"liquidos: {arm_name} debe medir 14-15 px de ancho (mide {spans})")
+                    else:
+                        cols, rows = bundle
+                        expected_arm_tex = {"particle": frame_tex, "frame": frame_tex,
+                                            "side": arm_tex, "cap": cap_tex}
+                        validate_liquid_bundle_arm(check, arm_name, data, arm, arrow, cols, rows,
+                                                   tag_name, expected_arm_tex)
+                        if core_elements:
+                            check(not coplanar_overlaps(core_elements, elements),
+                                  f"liquidos: {arm_name} tiene caras coplanares con el nucleo")
                     model_count += 1
+            if bundle is not None and len(arm_elements_by_side) == 6:
+                issues_cross = []
+                for i, side_a in enumerate(SIDES):
+                    for side_b in SIDES[i + 1:]:
+                        for ea in arm_elements_by_side[side_a]:
+                            for eb in arm_elements_by_side[side_b]:
+                                if coplanar_overlaps(ea, eb):
+                                    issues_cross.append((side_a, side_b))
+                                    break
+                            if issues_cross:
+                                break
+                        if issues_cross:
+                            break
+                    if issues_cross:
+                        break
+                check(not issues_cross,
+                      f"liquidos: brazos de {prefix} con caras coplanares entre si {issues_cross[:2]}")
             block_id = f"{metal['block']}{suffix}"
             block_ids.append(block_id)
             state_path = os.path.join(ASSETS, "blockstates", block_id + ".json")
@@ -1165,6 +1552,7 @@ def check_liquids(check):
                       and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
                       f"liquidos: modelo de item {block_id} inesperado")
             check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
+            check_liquid_icon(check, f"textures/item/{block_id}.png", block_id, tag_name)
             recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
             check(os.path.exists(recipe_path), f"liquidos: falta receta {block_id}")
             if os.path.exists(recipe_path):

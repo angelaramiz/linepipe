@@ -2,8 +2,11 @@
 
 Cubre:
   1. Estaticas: 20 bloques/items (4 metales x 5 grosores, 16x solo liquidos),
-     260 modelos, texturas de marco+vidrio azulado con sello verde de slime
-     visible, iconos, receta 1x con bola de slime, recetas 2x/4x/8x/16x
+     260 modelos como haces de tubos (1x legado; 2x=2 en 2x1, 4x=4 en 2x2,
+     8x=6 en 3x2, 16x=9 en 3x3 de 14-15 px), texturas de marco+vidrio azulado
+     con sello verde de slime visible, iconos con el haz (1/2/4/6/9 tubos),
+     VoxelShape propia del haz en LiquidPipeBlock, receta 1x con bola de slime,
+     recetas 2x/4x/8x/16x
      encadenadas (solo 2x rinde 2; 16x rinde 1), blockstates reducidos con
      ArmState (3^6 = 729 estados/bloque), loot, tag, tanque de prueba
      (4 x 16 000 mB), nombres Tier 1-5 en en_us/es_es/es_mx, tabla de
@@ -66,7 +69,7 @@ if TOOLS not in sys.path:
 
 from test_linepipes import Rcon
 from test_v050 import PortBot, bot_available, pos
-from check_models import decode_png
+from check_models import decode_png, check_liquid_icon
 
 JAVA_DIR = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes")
 RES = os.path.join(ROOT, "src", "main", "resources")
@@ -90,6 +93,13 @@ THICKNESSES = (
     ("8x", "_8x", 8, 6),
     ("16x", "_16x", 16, 9),
 )
+BUNDLE_EXPECT = {
+    "1x": None,
+    "2x": (2, 1, 46, 18),
+    "4x": (2, 2, 60, 36),
+    "8x": (3, 2, 82, 54),
+    "16x": (3, 3, 102, 81),
+}
 LIQUID_PREFIX = {"copper": "", "iron": "iron_", "gold": "gold_", "netherite": "netherite_"}
 METAL_NAMES = {
     "copper": ("Copper", "cobre"),
@@ -240,6 +250,16 @@ def forced(rc, p):
     return int(match.group(1)) if match else -1
 
 
+def settle_modes(rc, p, seconds=0.72):
+    """Con modos off deja fijar lastNaturalDispatchTick antes de un ciclo forzado.
+
+    Mientras ambos puertos estan off un tick natural de la tuberia no mueve
+    nada pero actualiza el ultimo despacho; activar los modos e invocar
+    /linepipes run justo despues evita que un ciclo natural se cuele en medio.
+    """
+    time.sleep(seconds)
+
+
 def setup_line(rc, x0, y, z, blocks, port_tier="iron"):
     """Tanque fuente en x0, bloques en x0+1.., tanque destino al final.
 
@@ -317,28 +337,73 @@ def test_static_contract(check):
                         f"textures/item/{block_id}.png"):
                 if not os.path.isfile(os.path.join(ASSETS, rel)):
                     problems.append(f"falta {rel}")
-            if tag_name == "16x":
-                core_path = os.path.join(
-                    ASSETS, f"models/block/liquid_{metal}_16x_line_pipe_core.json")
-                if os.path.isfile(core_path):
-                    elements = load(core_path).get("elements", [])
-                    coords = [c for element in elements for key in ("from", "to")
-                              for c in element[key]]
-                    spans = [max(c[key][axis] for c in elements for key in ("from", "to"))
-                             - min(c[key][axis] for c in elements for key in ("from", "to"))
-                             for axis in range(3)]
-                    if not (0.0 <= min(coords) and max(coords) <= 16.0
-                            and all(14.0 <= span <= 15.0 for span in spans)):
-                        problems.append(f"modelo 16x {block_id} fuera de 14-15 px: {spans}")
+            prefix_model = f"liquid_{metal}_{tag_name}_line_pipe_"
+            core_path = os.path.join(ASSETS, f"models/block/{prefix_model}core.json")
+            if not os.path.isfile(core_path):
+                problems.append(f"falta modelo {prefix_model}core")
+            else:
+                elements = load(core_path).get("elements", [])
+                coords = [c for e in elements for key in ("from", "to") for c in e[key]]
+                spans = [max(c[key][axis] for c in elements for key in ("from", "to"))
+                         - min(c[key][axis] for c in elements for key in ("from", "to"))
+                         for axis in range(3)]
+                if not (0.0 <= min(coords) and max(coords) <= 16.0):
+                    problems.append(f"nucleo {block_id} fuera del bloque 0..16")
+                expect = BUNDLE_EXPECT[tag_name]
+                if expect is None:
+                    if len(elements) != 13:
+                        problems.append(f"nucleo 1x {block_id} debe tener 13 elementos legados "
+                                        f"(tiene {len(elements)})")
                 else:
-                    problems.append(f"falta modelo 16x {block_id}")
+                    cols, rows, core_n, arm_n = expect
+                    if len(elements) != core_n:
+                        problems.append(f"nucleo {block_id} con {len(elements)} elementos "
+                                        f"(esperados {core_n} = {cols}x{rows} tubos + jaula)")
+                    glass_per_face = {side: 0 for side in ("north", "south", "east", "west", "up", "down")}
+                    for e in elements:
+                        faces = e.get("faces", {})
+                        if len(faces) == 1:
+                            face, fd = next(iter(faces.items()))
+                            if fd.get("texture") == "#glass":
+                                glass_per_face[face] += 1
+                    if any(count != cols * rows for count in glass_per_face.values()):
+                        problems.append(f"nucleo {block_id} con ventanas por cara {glass_per_face} "
+                                        f"(esperadas {cols * rows} = {cols}x{rows})")
+                    for side in ("north", "south", "east", "west", "up", "down"):
+                        for suffix_arm in ("", "_in"):
+                            arm_path = os.path.join(
+                                ASSETS, f"models/block/{prefix_model}arm_{side}{suffix_arm}.json")
+                            if not os.path.isfile(arm_path):
+                                problems.append(f"falta modelo {prefix_model}arm_{side}{suffix_arm}")
+                                continue
+                            arm_els = load(arm_path).get("elements", [])
+                            if len(arm_els) != arm_n:
+                                problems.append(f"brazo {block_id} {side}{suffix_arm} con "
+                                                f"{len(arm_els)} elementos (esperados {arm_n} = "
+                                                f"{cols * rows} tubos x 9)")
+                            side_f = sum(1 for e in arm_els for fd in e.get("faces", {}).values()
+                                         if fd.get("texture") == "#side")
+                            cap_f = sum(1 for e in arm_els for fd in e.get("faces", {}).values()
+                                        if fd.get("texture") == "#cap")
+                            if side_f != 4 * cols * rows or cap_f != cols * rows:
+                                problems.append(f"brazo {block_id} {side}{suffix_arm} con {side_f} "
+                                                f"caras #side y {cap_f} #cap (esperadas "
+                                                f"{4 * cols * rows} y {cols * rows})")
+                    if tag_name == "16x":
+                        if not all(14.0 <= span <= 15.0 for span in spans):
+                            problems.append(f"modelo 16x {block_id} fuera de 14-15 px: {spans}")
             icon_path = os.path.join(ASSETS, f"textures/item/{block_id}.png")
             if os.path.isfile(icon_path):
-                width, height, pixels = decode_png(icon_path)
-                border = 2 if t_index < 2 else 3
-                if not ring_ok(pixels, width, border, 15 - border,
-                               border + 1, 14 - border):
-                    problems.append(f"icono {block_id} sin sello verde completo")
+                if tag_name == "1x":
+                    width, height, pixels = decode_png(icon_path)
+                    if not ring_ok(pixels, width, 2, 13, 3, 12):
+                        problems.append(f"icono {block_id} sin sello verde legado completo")
+                else:
+                    icon_msgs = []
+                    check_liquid_icon(
+                        lambda ok, msg: None if ok else icon_msgs.append(msg),
+                        f"textures/item/{block_id}.png", block_id, tag_name)
+                    problems.extend(icon_msgs)
             state_path = os.path.join(ASSETS, "blockstates", block_id + ".json")
             if os.path.isfile(state_path):
                 state = load(state_path)
@@ -484,7 +549,9 @@ def test_static_contract(check):
                 "extends BaseEntityBlock", "ForgeCapabilities.FLUID_HANDLER",
                 "pipeEntity.hasPort(direction)", "EnumProperty<ArmState>",
                 "ArmState.NONE", "hasFluidHandlerAt", "computeConnections",
-                "fluidFaceFor", "toggleManualConnection", "setArrow"),
+                "fluidFaceFor", "toggleManualConnection", "setArrow",
+                "BUNDLE_TUBE = 4.2F", "BUNDLE_GAP = 1.0F", "BUNDLE_BULGE = 0.08F",
+                "bundleParts", "1 + Direction.NORTH.ordinal()", "case COLOSSAL"),
             "LiquidPipeBlockEntity.java": (
                 "PipeTier.MAX_LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
                 'tag.put("FluidPortFilters"', "insertFluid", "extractFluid", "roomForFluid",
@@ -591,7 +658,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x, 260 modelos, 16x de 14-15 px dentro del bloque, ArmState 3^6=729 estados, texturas marco+vidrio con franja verde de slime visible en anillos interiores 1-2 de core/arm y sello en cap, gota intacta, receta 1x con bola de slime, recetas 2x/4x/8x/16x encadenadas con rinde 2/1/1/1, loot, tag, tanque de prueba 4x16000 mB, nombres Tier 1-5 en en_us/es_es/es_mx, tuberias de items con 4 grosores y nombres sin cambios, contrato Java/NBT/IFluidHandler/puertos/llave/comandos/canales dinámicos/adaptador, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
+    check("H6-F1 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x, 260 modelos, haces de 1/2/4/6/9 tubos en 1x1/2x1/2x2/3x2/3x3 con 1x legado de 13/9 elementos, nucleos de 46/60/82/102 y brazos de 18/36/54/81, iconos con el haz, 16x de 14-15 px dentro del bloque, VoxelShape propia del haz, ArmState 3^6=729 estados, texturas marco+vidrio con franja verde de slime visible en anillos interiores 1-2 de core/arm y sello en cap, gota intacta, receta 1x con bola de slime, recetas 2x/4x/8x/16x encadenadas con rinde 2/1/1/1, loot, tag, tanque de prueba 4x16000 mB, nombres Tier 1-5 en en_us/es_es/es_mx, tuberias de items con 4 grosores y nombres sin cambios, contrato Java/NBT/IFluidHandler/puertos/llave/comandos/canales dinámicos/adaptador, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 
@@ -608,6 +675,7 @@ def test_multichannel_water_lava(rc, check):
     fill_l = tank_fill(rc, source, "minecraft:lava", 2000)
     # Activar la fuente y forzar un ciclo inmediato: cada canal de Hierro 2x
     # tiene su propio presupuesto de 1000 mB/ciclo, asi que agua y lava salen a la vez.
+    settle_modes(rc, first)
     rc.cmd(f"linepipes mode {pos(first)} west pull")
     moved = forced(rc, first)
     dest_w = tank_count(rc, dest, "minecraft:water")
@@ -663,6 +731,7 @@ def test_single_channel_1x(rc, check):
     tank_empty(rc, dest)
     tank_fill(rc, source, "minecraft:water", 1000)
     tank_fill(rc, source, "minecraft:lava", 1000)
+    settle_modes(rc, first)
     rc.cmd(f"linepipes mode {pos(first)} west pull")
     moved = forced(rc, first)
     rc.cmd(f"linepipes mode {pos(first)} west off")
@@ -697,6 +766,7 @@ def test_single_channel_1x(rc, check):
     tank_empty(rc, source)
     tank_empty(rc, dest)
     tank_fill(rc, source, "minecraft:lava", 1000)
+    settle_modes(rc, first)
     rc.cmd(f"linepipes mode {pos(first)} west pull")
     moved2 = forced(rc, first)
     rc.cmd(f"linepipes mode {pos(first)} west off")
@@ -1054,6 +1124,7 @@ def test_nbt_persistence(rc, check):
     rc.cmd(f"linepipes arrow {pos(pipe)} west in")
     rc.cmd(f"linepipes arrow {pos(pipe)} east out")
     rc.cmd(f"linepipes mode {pos(pipe)} west off")
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     for p in (s, d):
         tank_empty(rc, p)
     tank_fill(rc, s, "minecraft:water", 2000)
@@ -1062,8 +1133,12 @@ def test_nbt_persistence(rc, check):
     # deja 400 mB retenidos en cada uno de sus 2 canales.
     tank_fill(rc, d, "minecraft:water", 15400)
     tank_fill(rc, d, "minecraft:lava", 15400)
+    settle_modes(rc, pipe)
     rc.cmd(f"linepipes mode {pos(pipe)} west pull")
+    rc.cmd(f"linepipes mode {pos(pipe)} east push")
     moved = forced(rc, pipe)
+    rc.cmd(f"linepipes mode {pos(pipe)} west off")
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     before = channels(rc, pipe)
     src_before = (tank_count(rc, s, "minecraft:water"), tank_count(rc, s, "minecraft:lava"))
     dst_before = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
@@ -1086,7 +1161,10 @@ def test_nbt_persistence(rc, check):
     # Vaciar el destino y detener la fuente: los 400+400 persistidos se entregan separados.
     rc.cmd(f"linepipes mode {pos(pipe)} west off")
     tank_empty(rc, d)
+    settle_modes(rc, pipe)
+    rc.cmd(f"linepipes mode {pos(pipe)} east push")
     flushed = forced(rc, pipe)
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     final_dest = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
     final_channels = channels(rc, pipe)
     deliver_ok = (flushed == 800 and final_dest == (400, 400) and final_channels == []
@@ -1109,6 +1187,7 @@ def test_nbt_persistence(rc, check):
     rc.cmd(f"linepipes arrow {pos(pipe)} west in")
     rc.cmd(f"linepipes arrow {pos(pipe)} east out")
     rc.cmd(f"linepipes mode {pos(pipe)} west off")
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     tank_empty(rc, s)
     tank_empty(rc, d)
     merge_cmd = (f'data merge block {pos(pipe)} {{Channels:['
@@ -1131,7 +1210,10 @@ def test_nbt_persistence(rc, check):
         legacy_problems.append(f"Jade 1x expone canales dormidos: {legacy_jade!r}")
     if "Canal 2:" in legacy_info or "Canales en uso: 1/1" not in legacy_info:
         legacy_problems.append(f"info 1x expone canales dormidos: {legacy_info!r}")
+    settle_modes(rc, pipe)
+    rc.cmd(f"linepipes mode {pos(pipe)} east push")
     moved_legacy = forced(rc, pipe)
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     legacy_dest = (tank_count(rc, d, "minecraft:water"), tank_count(rc, d, "minecraft:lava"))
     legacy_after_transfer = sorted(channels(rc, pipe))
     if not (moved_legacy == 300 and legacy_dest == (300, 0)
@@ -1198,6 +1280,7 @@ def test_jade_and_commands(rc, check):
     rc.cmd(f"linepipes priority {pos(pipe)} west 3")
     rc.cmd(f"linepipes order {pos(pipe)} west 2")
     rc.cmd(f"linepipes mode {pos(pipe)} west off")
+    rc.cmd(f"linepipes mode {pos(pipe)} east off")
     tank_empty(rc, s)
     tank_empty(rc, d)
     tank_fill(rc, s, "minecraft:water", 2000)
@@ -1205,8 +1288,13 @@ def test_jade_and_commands(rc, check):
     tank_fill(rc, d, "minecraft:water", 15800)
     tank_fill(rc, d, "minecraft:lava", 15800)
     # 200 mB libres por tanque: el lote de 1000/canal de Hierro 2x deja 800 mB en cada canal.
+    settle_modes(rc, pipe)
     rc.cmd(f"linepipes mode {pos(pipe)} west pull")
+    rc.cmd(f"linepipes mode {pos(pipe)} east push")
     moved = forced(rc, pipe)
+    # Fuente vacia y destino lleno: los 800 mB/canal quedan estables para Jade/info
+    # sin apagar los puertos (info solo lista puertos activos).
+    tank_empty(rc, s)
     loaded_jade = jade(rc, pipe)
     info_text = info(rc, pipe)
     jade_loaded = "Jade cargado: si" in loaded_jade

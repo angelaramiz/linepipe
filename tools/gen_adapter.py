@@ -101,13 +101,16 @@ def main():
         handle.write(encode_png(w, h, pixels))
 
     sides = ("north", "south", "west", "east", "up", "down")
+    # Tetones: empiezan 0.06 px dentro del bloque (no coplanares con las tapas
+    # de los haces en la cara compartida) y penetran 0.06 px en el cuerpo
+    # central (2.56 > 2.5) para que la union no tenga caras coincidentes.
     faces = {
-        "north": ((4.5, 4.5, 0.0), (11.5, 11.5, 2.5)),
-        "south": ((4.5, 4.5, 13.5), (11.5, 11.5, 16.0)),
-        "west": ((0.0, 4.5, 4.5), (2.5, 11.5, 11.5)),
-        "east": ((13.5, 4.5, 4.5), (16.0, 11.5, 11.5)),
-        "down": ((4.5, 0.0, 4.5), (11.5, 2.5, 11.5)),
-        "up": ((4.5, 13.5, 4.5), (11.5, 16.0, 11.5)),
+        "north": ((4.5, 4.5, 0.06), (11.5, 11.5, 2.56)),
+        "south": ((4.5, 4.5, 13.44), (11.5, 11.5, 15.94)),
+        "west": ((0.06, 4.5, 4.5), (2.56, 11.5, 11.5)),
+        "east": ((13.44, 4.5, 4.5), (15.94, 11.5, 11.5)),
+        "down": ((4.5, 0.06, 4.5), (11.5, 2.56, 11.5)),
+        "up": ((4.5, 13.44, 4.5), (11.5, 15.94, 11.5)),
     }
     all_faces = {side: {"texture": "#all", "uv": [0, 0, 16, 16]} for side in sides}
     models = os.path.join(ASSETS, "models", "block")

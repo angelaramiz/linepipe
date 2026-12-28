@@ -34,11 +34,14 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /**
- * Tuberia de liquidos multi-canal (H6-F1): marco metalico + ventana de vidrio
- * azulada, con los mismos cuatro metales que las tuberias de items y cinco
- * grosores (1x/2x/4x/8x/16x; el 16x es exclusivo de liquidos y Tier 5). Cada
- * bloque tiene 1, 2, 4, 6 o 9 canales independientes segun su grosor; nunca
- * mezcla fluidos distintos.
+ * Tuberia de liquidos multi-canal (H6-F1): haces de tubos con marco metalico y
+ * ventana de vidrio azulada, con los mismos cuatro metales que las tuberias de
+ * items y cinco grosores (1x/2x/4x/8x/16x; el 16x es exclusivo de liquidos y
+ * Tier 5). Cada grosor dibuja 1, 2, 4, 6 o 9 tubos individuales (1x legado de
+ * tubo unico; 2x en 2x1, 4x en 2x2, 8x en 3x2 y 16x en 3x3 dentro del bloque) y
+ * tiene 1, 2, 4, 6 o 9 canales independientes; nunca mezcla fluidos distintos.
+ * Las formas de colision son propias del envolvente de cada haz (nucleo y
+ * brazos con el collar) y no cambian los limites compartidos de PipeThickness.
  *
  * <p>Reglas de red: solo conecta con tuberias de liquidos del mismo metal y
  * grosor (o a traves del Adaptador universal del mismo metal), y a un tanque o
@@ -56,31 +59,87 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         Direction.DOWN, EnumProperty.create("down_arm", ArmState.class)
     );
 
+    /** Medidas del haz de tubos por grosor (2x..16x); 1x conserva el tubo legado. */
+    private static final float BUNDLE_TUBE = 4.2F;
+    private static final float BUNDLE_GAP = 1.0F;
+    private static final float BUNDLE_BULGE = 0.08F;
+
     private static final VoxelShape[][] SHAPES =
         new VoxelShape[PipeThickness.values().length][64];
 
     static {
         for (PipeThickness value : PipeThickness.values()) {
-            float low = value.low();
-            float high = value.high();
-            VoxelShape[] parts = new VoxelShape[7];
-            parts[0] = Block.box(low, low, low, high, high, high);
-            parts[1] = Block.box(low, low, 0, high, high, low);
-            parts[2] = Block.box(low, low, high, high, high, 16);
-            parts[3] = Block.box(0, low, low, low, high, high);
-            parts[4] = Block.box(high, low, low, 16, high, high);
-            parts[5] = Block.box(low, 0, low, high, low, high);
-            parts[6] = Block.box(low, high, low, high, 16, high);
+            VoxelShape[] parts = bundleParts(value);
             for (int mask = 0; mask < 64; mask++) {
                 VoxelShape shape = parts[0];
-                for (int bit = 0; bit < 6; bit++) {
-                    if ((mask & (1 << bit)) != 0) {
-                        shape = Shapes.or(shape, parts[bit + 1]);
+                for (Direction direction : Direction.values()) {
+                    if ((mask & (1 << direction.ordinal())) != 0) {
+                        shape = Shapes.or(shape, parts[1 + direction.ordinal()]);
                     }
                 }
                 SHAPES[value.ordinal()][mask] = shape;
             }
         }
+    }
+
+    /** Caja del nucleo y de los 6 brazos para un grosor (indice 0 = nucleo). */
+    private static VoxelShape[] bundleParts(PipeThickness thickness) {
+        VoxelShape[] parts = new VoxelShape[7];
+        if (thickness == PipeThickness.NORMAL) {
+            // 1x: tubo unico legado (5.45..10.55), igual que antes.
+            float low = thickness.low();
+            float high = thickness.high();
+            parts[0] = Block.box(low, low, low, high, high, high);
+            parts[1 + Direction.NORTH.ordinal()] = Block.box(low, low, 0, high, high, low);
+            parts[1 + Direction.SOUTH.ordinal()] = Block.box(low, low, high, high, high, 16);
+            parts[1 + Direction.WEST.ordinal()] = Block.box(0, low, low, low, high, high);
+            parts[1 + Direction.EAST.ordinal()] = Block.box(high, low, low, 16, high, high);
+            parts[1 + Direction.DOWN.ordinal()] = Block.box(low, 0, low, high, low, high);
+            parts[1 + Direction.UP.ordinal()] = Block.box(low, high, low, high, 16, high);
+            return parts;
+        }
+        int cols;
+        int rows;
+        switch (thickness) {
+            case WIDE -> {
+                cols = 2;
+                rows = 1;
+            }
+            case HUGE -> {
+                cols = 2;
+                rows = 2;
+            }
+            case COLOSSAL -> {
+                cols = 3;
+                rows = 2;
+            }
+            default -> {
+                cols = 3;
+                rows = 3;
+            }
+        }
+        float wx = cols * BUNDLE_TUBE + (cols - 1) * BUNDLE_GAP;
+        float hy = rows * BUNDLE_TUBE + (rows - 1) * BUNDLE_GAP;
+        float x0 = 8.0F - wx / 2.0F;
+        float x1 = 8.0F + wx / 2.0F;
+        float y0 = 8.0F - hy / 2.0F;
+        float y1 = 8.0F + hy / 2.0F;
+        float z0 = x0;
+        float z1 = x1;
+        float bz0 = 8.0F - hy / 2.0F;
+        float bz1 = 8.0F + hy / 2.0F;
+        float b = BUNDLE_BULGE;
+        parts[0] = Block.box(x0, y0, z0, x1, y1, z1);
+        // North (-Z) y sur (+Z): el haz ocupa X x Y; el brazo llega a la cara.
+        parts[1 + Direction.NORTH.ordinal()] = Block.box(x0 - b, y0 - b, 0, x1 + b, y1 + b, z0);
+        parts[1 + Direction.SOUTH.ordinal()] = Block.box(x0 - b, y0 - b, z1, x1 + b, y1 + b, 16);
+        // Oeste (-X) y este (+X): el haz ocupa Z x Y.
+        parts[1 + Direction.WEST.ordinal()] = Block.box(0, y0 - b, z0 - b, x0, y1 + b, z1 + b);
+        parts[1 + Direction.EAST.ordinal()] = Block.box(x1, y0 - b, z0 - b, 16, y1 + b, z1 + b);
+        // Abajo (-Y) y arriba (+Y): el haz ocupa X x Z (banda de filas centrada).
+        parts[1 + Direction.DOWN.ordinal()] = Block.box(x0 - b, 0, bz0 - b, x1 + b, y0, bz1 + b);
+        parts[1 + Direction.UP.ordinal()] = Block.box(x0 - b, y1, bz0 - b, x1 + b, 16, bz1 + b);
+        return parts;
     }
 
     private final PipeTier tier;
