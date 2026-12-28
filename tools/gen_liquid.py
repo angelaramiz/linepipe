@@ -73,6 +73,10 @@ STEEL_DARK = (66, 78, 92)
 SLIME_LIGHT = (156, 232, 96)
 SLIME = (92, 198, 66)
 SLIME_DARK = (44, 128, 42)
+# Anillos interiores visibles (indices 1 y 2) sobre el vidrio de core/arm.
+SLIME_RINGS = (1, 2)
+# Pixeles de la gota que nunca se pisan al pintar el anillo interior del core.
+CORE_DROPLET_GUARD = frozenset(((2, 5), (2, 8), (13, 10)))
 
 
 def read_json(path):
@@ -124,6 +128,15 @@ def slime_seal_color(x, y, lo_x, hi_x, lo_y, hi_y):
     return SLIME
 
 
+def inner_slime_color(x, y):
+    """Color del sello interior visible de core/arm (anillos 1 y 2)."""
+    for index in SLIME_RINGS:
+        lo, hi = index, 15 - index
+        if x in (lo, hi) or y in (lo, hi):
+            return slime_seal_color(x, y, lo, hi, lo, hi)
+    return None
+
+
 def droplet_color(x, y):
     """Gota de agua azulada para el centro del vidrio (o None)."""
     dx = x - 7.5
@@ -155,6 +168,12 @@ def transform_texture(src_path, kind):
                     drop = droplet_color(x, y)
                     if drop is not None:
                         set_px(out, width, x, y, drop + (255,))
+                        continue
+                if kind in ("core", "arm"):
+                    keep = kind == "core" and (x, y) in CORE_DROPLET_GUARD
+                    band = None if keep else inner_slime_color(x, y)
+                    if band is not None:
+                        set_px(out, width, x, y, band + (255,))
                 continue
             color = (r, g, b)
             if kind == "frame":
@@ -188,8 +207,10 @@ def transform_texture(src_path, kind):
                 elif (x + 2 * y) % 5 == 0:
                     color = blend(color, CYAN, 0.5)
             # Sello verde de slime justo en el borde interior marco/vidrio.
-            # En core y arm el marco es el anillo exterior 1 px; en cap es el
-            # anillo interior 2..13 que rodea la ventana (sin tocar la gota).
+            # En core y arm el anillo exterior 0/15 queda bajo las barras 3D y
+            # los anillos interiores 1 y 2 se pintan sobre pixeles
+            # transparentes (arriba) para verse por dentro del marco; en cap
+            # es el anillo interior 2..13 que rodea la ventana (sin gota).
             seal = None
             if kind in ("core", "arm"):
                 seal = slime_seal_color(x, y, 0, 15, 0, 15)

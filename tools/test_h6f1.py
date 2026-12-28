@@ -90,7 +90,21 @@ def is_slime_pixel(pixels, width, x, y):
     return a == 255 and g >= 120 and g - r >= 45 and g - b >= 45
 
 
-def ring_ok(pixels, width, lo_x, hi_x, lo_y, hi_y):
+SLIME_RING_INDICES = (1, 2)
+BAND_PRESERVED = {
+    "core": {
+        1: frozenset(),
+        2: frozenset(((2, 5), (2, 8), (4, 13), (5, 2), (10, 13), (11, 2), (13, 10))),
+    },
+    "arm": {
+        1: frozenset(((14, 3),)),
+        2: frozenset(((2, 3), (3, 2), (12, 13))),
+    },
+}
+CORE_DROPLET_GUARD = ((2, 5), (2, 8), (13, 10))
+
+
+def ring_pixels(lo_x, hi_x, lo_y, hi_y):
     ring = set()
     for x in range(lo_x, hi_x + 1):
         ring.add((x, lo_y))
@@ -98,7 +112,27 @@ def ring_ok(pixels, width, lo_x, hi_x, lo_y, hi_y):
     for y in range(lo_y, hi_y + 1):
         ring.add((lo_x, y))
         ring.add((hi_x, y))
-    return all(is_slime_pixel(pixels, width, x, y) for x, y in ring)
+    return ring
+
+
+def ring_ok(pixels, width, lo_x, hi_x, lo_y, hi_y):
+    return all(is_slime_pixel(pixels, width, x, y)
+               for x, y in ring_pixels(lo_x, hi_x, lo_y, hi_y))
+
+
+def band_ok(pixels, width, kind):
+    """Franja visible (anillos interiores 1 y 2) verde salvo pixeles de gota."""
+    for index in SLIME_RING_INDICES:
+        lo, hi = index, 15 - index
+        preserved = BAND_PRESERVED[kind][index]
+        for x, y in ring_pixels(lo, hi, lo, hi):
+            slime = is_slime_pixel(pixels, width, x, y)
+            if (x, y) in preserved:
+                if slime:
+                    return False
+            elif not slime:
+                return False
+    return True
 
 
 def load(path):
@@ -233,10 +267,26 @@ def test_static_contract(check):
             if not os.path.isfile(path):
                 problems.append(f"falta textura {rel}")
                 continue
-            if kind in ("core", "arm", "cap"):
+            if kind in ("core", "arm"):
                 width, height, pixels = decode_png(path)
-                bounds = (0, 15, 0, 15) if kind in ("core", "arm") else (2, 13, 2, 13)
-                if not ring_ok(pixels, width, *bounds):
+                if not band_ok(pixels, width, kind):
+                    problems.append(f"franja verde visible incompleta en {rel}")
+                if kind == "core":
+                    source_name = f"{'' if metal == 'copper' else metal + '_'}pipe_core.png"
+                    src_w, src_h, source_px = decode_png(
+                        os.path.join(ASSETS, "textures/block", source_name))
+                    for x, y in CORE_DROPLET_GUARD:
+                        i = (y * width + x) * 4
+                        si = (y * src_w + x) * 4
+                        if tuple(pixels[i:i + 4]) != tuple(source_px[si:si + 4]):
+                            problems.append(f"gota pisada en {rel} en ({x},{y})")
+                    # La gota central (interior de los anillos 1-2) no lleva verde.
+                    if any(is_slime_pixel(pixels, width, x, y)
+                           for y in range(3, 13) for x in range(3, 13)):
+                        problems.append(f"gota central pisada en {rel}")
+            elif kind == "cap":
+                width, height, pixels = decode_png(path)
+                if not ring_ok(pixels, width, 2, 13, 2, 13):
                     problems.append(f"sello verde incompleto en {rel}")
         for t_index, (tag_name, suffix, mult, _) in enumerate(THICKNESSES):
             block_id = f"{prefix}liquid_line_pipe{suffix}"
@@ -460,7 +510,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1 estatico: 16 tuberias de liquidos (4 metales x 4 grosores, 208 modelos, ArmState 3^6=729 estados, texturas marco+vidrio con sello verde de slime, receta 1x con bola de slime, recetas encadenadas, loot, tag, tanque de prueba 4x16000 mB, textos en 3 idiomas, tabla 250/500/1000/2000 x grosor, contrato Java/NBT/IFluidHandler/puertos/llave/comandos, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
+    check("H6-F1 estatico: 16 tuberias de liquidos (4 metales x 4 grosores, 208 modelos, ArmState 3^6=729 estados, texturas marco+vidrio con franja verde de slime visible en anillos interiores 1-2 de core/arm y sello en cap, gota intacta, receta 1x con bola de slime, recetas encadenadas, loot, tag, tanque de prueba 4x16000 mB, textos en 3 idiomas, tabla 250/500/1000/2000 x grosor, contrato Java/NBT/IFluidHandler/puertos/llave/comandos, Jade compileOnly aislado, version/docs 1.2.0 y check_models OK)",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 
