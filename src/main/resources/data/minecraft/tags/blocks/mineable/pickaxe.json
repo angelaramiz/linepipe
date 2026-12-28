@@ -37,6 +37,23 @@
     "linepipes:netherite_wireless_line_pipe_t2",
     "linepipes:netherite_wireless_line_pipe_t3",
     "linepipes:netherite_wireless_line_pipe_t4",
-    "linepipes:netherite_wireless_line_pipe_t5"
+    "linepipes:netherite_wireless_line_pipe_t5",
+    "linepipes:liquid_line_pipe",
+    "linepipes:liquid_line_pipe_2x",
+    "linepipes:liquid_line_pipe_4x",
+    "linepipes:liquid_line_pipe_8x",
+    "linepipes:iron_liquid_line_pipe",
+    "linepipes:iron_liquid_line_pipe_2x",
+    "linepipes:iron_liquid_line_pipe_4x",
+    "linepipes:iron_liquid_line_pipe_8x",
+    "linepipes:gold_liquid_line_pipe",
+    "linepipes:gold_liquid_line_pipe_2x",
+    "linepipes:gold_liquid_line_pipe_4x",
+    "linepipes:gold_liquid_line_pipe_8x",
+    "linepipes:netherite_liquid_line_pipe",
+    "linepipes:netherite_liquid_line_pipe_2x",
+    "linepipes:netherite_liquid_line_pipe_4x",
+    "linepipes:netherite_liquid_line_pipe_8x",
+    "linepipes:test_tank"
   ]
 }

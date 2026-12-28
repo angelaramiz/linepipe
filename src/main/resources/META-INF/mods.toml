@@ -25,6 +25,12 @@ Tuberias inalambricas con Perla de Ender en 5 tiers de alcance (T1 mismo chunk,
 T2 3x3 chunks, T3 5x5 chunks, T4 toda la dimension y T5 interdimensional), que
 solo transfieren cuando los chunks de ambos extremos estan cargados, respetan
 velocidad y filtros de la red y se enlazan con Perla de Ender o comandos.
+Tuberias de liquidos multi-canal (1.2.0): 4 metales x 4 grosores con 4 canales
+independientes que transportan varios fluidos a la vez sin mezclarlos, la misma
+red de mismo metal y Adaptador con caudal limitado al grosor minimo, puertos y
+filtros de fluido, integracion nativa Forge FLUID_HANDLER, tanque de prueba y
+HUD opcional de Jade con canales, fluidos y mB. Sin puerto instalado, una
+tuberia de liquidos no se conecta a tanques ni contenedores de fluidos.
 '''
 
 [[dependencies.linepipes]]

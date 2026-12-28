@@ -295,8 +295,8 @@ def test_static_contract(check):
     props = read(os.path.join(ROOT, "gradle.properties"))
     version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
     version = version_match.group(1) if version_match else None
-    if version != "1.1.0":
-        problems.append(f"mod_version={version} (esperado 1.1.0)")
+    if version != "1.2.0":
+        problems.append(f"mod_version={version} (esperado 1.2.0)")
     changelog = read(os.path.join(ROOT, "CHANGELOG.md"))
     if "## [1.1.0]" not in changelog:
         problems.append("CHANGELOG sin [1.1.0]")
@@ -654,7 +654,7 @@ def test_jade_and_no_jade(rc, check):
     out_ok = "Estado del enlace: out_of_range" in out_body and "Enlace: " + OW in out_body
     # Carga aislada sin errores de clases Jade en el log del servidor.
     log_problems = []
-    log_path = os.path.join(ROOT, "..", "server", "server-v110.log")
+    log_path = os.path.join(ROOT, "..", "server", "server-v120.log")
     if not os.path.isfile(log_path):
         log_path = os.path.join(ROOT, "..", "server", "logs", "latest.log")
     if os.path.isfile(log_path):
@@ -665,8 +665,8 @@ def test_jade_and_no_jade(rc, check):
                 log_problems.append(f"log con error de clase Jade: {needle}")
         if jade_loaded and "com.connie.linepipes.JadePlugin" not in log and "JadePlugin" not in log:
             log_problems.append("log sin carga de JadePlugin con Jade instalado")
-        if "LinePipes 1.1.0 listo" not in log:
-            log_problems.append("log sin carga de LinePipes 1.1.0")
+        if "LinePipes 1.2.0 listo" not in log:
+            log_problems.append("log sin carga de LinePipes 1.2.0")
     if not jade_loaded and "Jade cargado: no" not in body:
         log_problems.append("sin Jade el comando no informa 'Jade cargado: no'")
     check("H5-F1 Jade opcional: /linepipes jade muestra metal, tier de alcance, enlace y estado linked/no_peer/out_of_range; con Jade real se registra JadePlugin y sin Jade el mod responde 'Jade cargado: no' sin errores de clases Jade en el log",

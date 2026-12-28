@@ -247,6 +247,97 @@ public final class LinePipes {
     public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T5_ITEM =
         wirelessPipeItem("netherite_wireless_line_pipe_t5", NETHERITE_WIRELESS_LINE_PIPE_T5, WirelessRange.T5);
 
+    // --- Tuberias de liquidos multi-canal H6-F1: 4 metales x 4 grosores ----
+    public static final RegistryObject<Block> LIQUID_LINE_PIPE =
+        liquidPipeBlock("liquid_line_pipe", PipeTier.COPPER, PipeThickness.NORMAL);
+    public static final RegistryObject<Block> LIQUID_LINE_PIPE_2X =
+        liquidPipeBlock("liquid_line_pipe_2x", PipeTier.COPPER, PipeThickness.WIDE);
+    public static final RegistryObject<Block> LIQUID_LINE_PIPE_4X =
+        liquidPipeBlock("liquid_line_pipe_4x", PipeTier.COPPER, PipeThickness.HUGE);
+    public static final RegistryObject<Block> LIQUID_LINE_PIPE_8X =
+        liquidPipeBlock("liquid_line_pipe_8x", PipeTier.COPPER, PipeThickness.COLOSSAL);
+    public static final RegistryObject<Block> IRON_LIQUID_LINE_PIPE =
+        liquidPipeBlock("iron_liquid_line_pipe", PipeTier.IRON, PipeThickness.NORMAL);
+    public static final RegistryObject<Block> IRON_LIQUID_LINE_PIPE_2X =
+        liquidPipeBlock("iron_liquid_line_pipe_2x", PipeTier.IRON, PipeThickness.WIDE);
+    public static final RegistryObject<Block> IRON_LIQUID_LINE_PIPE_4X =
+        liquidPipeBlock("iron_liquid_line_pipe_4x", PipeTier.IRON, PipeThickness.HUGE);
+    public static final RegistryObject<Block> IRON_LIQUID_LINE_PIPE_8X =
+        liquidPipeBlock("iron_liquid_line_pipe_8x", PipeTier.IRON, PipeThickness.COLOSSAL);
+    public static final RegistryObject<Block> GOLD_LIQUID_LINE_PIPE =
+        liquidPipeBlock("gold_liquid_line_pipe", PipeTier.GOLD, PipeThickness.NORMAL);
+    public static final RegistryObject<Block> GOLD_LIQUID_LINE_PIPE_2X =
+        liquidPipeBlock("gold_liquid_line_pipe_2x", PipeTier.GOLD, PipeThickness.WIDE);
+    public static final RegistryObject<Block> GOLD_LIQUID_LINE_PIPE_4X =
+        liquidPipeBlock("gold_liquid_line_pipe_4x", PipeTier.GOLD, PipeThickness.HUGE);
+    public static final RegistryObject<Block> GOLD_LIQUID_LINE_PIPE_8X =
+        liquidPipeBlock("gold_liquid_line_pipe_8x", PipeTier.GOLD, PipeThickness.COLOSSAL);
+    public static final RegistryObject<Block> NETHERITE_LIQUID_LINE_PIPE =
+        liquidPipeBlock("netherite_liquid_line_pipe", PipeTier.NETHERITE, PipeThickness.NORMAL);
+    public static final RegistryObject<Block> NETHERITE_LIQUID_LINE_PIPE_2X =
+        liquidPipeBlock("netherite_liquid_line_pipe_2x", PipeTier.NETHERITE, PipeThickness.WIDE);
+    public static final RegistryObject<Block> NETHERITE_LIQUID_LINE_PIPE_4X =
+        liquidPipeBlock("netherite_liquid_line_pipe_4x", PipeTier.NETHERITE, PipeThickness.HUGE);
+    public static final RegistryObject<Block> NETHERITE_LIQUID_LINE_PIPE_8X =
+        liquidPipeBlock("netherite_liquid_line_pipe_8x", PipeTier.NETHERITE, PipeThickness.COLOSSAL);
+
+    public static final RegistryObject<Item> LIQUID_LINE_PIPE_ITEM =
+        liquidPipeItem("liquid_line_pipe", LIQUID_LINE_PIPE);
+    public static final RegistryObject<Item> LIQUID_LINE_PIPE_2X_ITEM =
+        liquidPipeItem("liquid_line_pipe_2x", LIQUID_LINE_PIPE_2X);
+    public static final RegistryObject<Item> LIQUID_LINE_PIPE_4X_ITEM =
+        liquidPipeItem("liquid_line_pipe_4x", LIQUID_LINE_PIPE_4X);
+    public static final RegistryObject<Item> LIQUID_LINE_PIPE_8X_ITEM =
+        liquidPipeItem("liquid_line_pipe_8x", LIQUID_LINE_PIPE_8X);
+    public static final RegistryObject<Item> IRON_LIQUID_LINE_PIPE_ITEM =
+        liquidPipeItem("iron_liquid_line_pipe", IRON_LIQUID_LINE_PIPE);
+    public static final RegistryObject<Item> IRON_LIQUID_LINE_PIPE_2X_ITEM =
+        liquidPipeItem("iron_liquid_line_pipe_2x", IRON_LIQUID_LINE_PIPE_2X);
+    public static final RegistryObject<Item> IRON_LIQUID_LINE_PIPE_4X_ITEM =
+        liquidPipeItem("iron_liquid_line_pipe_4x", IRON_LIQUID_LINE_PIPE_4X);
+    public static final RegistryObject<Item> IRON_LIQUID_LINE_PIPE_8X_ITEM =
+        liquidPipeItem("iron_liquid_line_pipe_8x", IRON_LIQUID_LINE_PIPE_8X);
+    public static final RegistryObject<Item> GOLD_LIQUID_LINE_PIPE_ITEM =
+        liquidPipeItem("gold_liquid_line_pipe", GOLD_LIQUID_LINE_PIPE);
+    public static final RegistryObject<Item> GOLD_LIQUID_LINE_PIPE_2X_ITEM =
+        liquidPipeItem("gold_liquid_line_pipe_2x", GOLD_LIQUID_LINE_PIPE_2X);
+    public static final RegistryObject<Item> GOLD_LIQUID_LINE_PIPE_4X_ITEM =
+        liquidPipeItem("gold_liquid_line_pipe_4x", GOLD_LIQUID_LINE_PIPE_4X);
+    public static final RegistryObject<Item> GOLD_LIQUID_LINE_PIPE_8X_ITEM =
+        liquidPipeItem("gold_liquid_line_pipe_8x", GOLD_LIQUID_LINE_PIPE_8X);
+    public static final RegistryObject<Item> NETHERITE_LIQUID_LINE_PIPE_ITEM =
+        liquidPipeItem("netherite_liquid_line_pipe", NETHERITE_LIQUID_LINE_PIPE);
+    public static final RegistryObject<Item> NETHERITE_LIQUID_LINE_PIPE_2X_ITEM =
+        liquidPipeItem("netherite_liquid_line_pipe_2x", NETHERITE_LIQUID_LINE_PIPE_2X);
+    public static final RegistryObject<Item> NETHERITE_LIQUID_LINE_PIPE_4X_ITEM =
+        liquidPipeItem("netherite_liquid_line_pipe_4x", NETHERITE_LIQUID_LINE_PIPE_4X);
+    public static final RegistryObject<Item> NETHERITE_LIQUID_LINE_PIPE_8X_ITEM =
+        liquidPipeItem("netherite_liquid_line_pipe_8x", NETHERITE_LIQUID_LINE_PIPE_8X);
+
+    /** Tanque de prueba H6-F1 con 4 tanques de 16 000 mB y FLUID_HANDLER. */
+    public static final RegistryObject<Block> TEST_TANK = BLOCKS.register("test_tank",
+        () -> new TestTankBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> TEST_TANK_ITEM = ITEMS.register("test_tank",
+        () -> new BlockItem(TEST_TANK.get(), new Item.Properties()));
+
+    public static final RegistryObject<BlockEntityType<LiquidPipeBlockEntity>> LIQUID_PIPE_ENTITY =
+        BLOCK_ENTITIES.register("liquid_line_pipe", () -> BlockEntityType.Builder
+            .of(LiquidPipeBlockEntity::new,
+                LIQUID_LINE_PIPE.get(), LIQUID_LINE_PIPE_2X.get(), LIQUID_LINE_PIPE_4X.get(),
+                LIQUID_LINE_PIPE_8X.get(),
+                IRON_LIQUID_LINE_PIPE.get(), IRON_LIQUID_LINE_PIPE_2X.get(),
+                IRON_LIQUID_LINE_PIPE_4X.get(), IRON_LIQUID_LINE_PIPE_8X.get(),
+                GOLD_LIQUID_LINE_PIPE.get(), GOLD_LIQUID_LINE_PIPE_2X.get(),
+                GOLD_LIQUID_LINE_PIPE_4X.get(), GOLD_LIQUID_LINE_PIPE_8X.get(),
+                NETHERITE_LIQUID_LINE_PIPE.get(), NETHERITE_LIQUID_LINE_PIPE_2X.get(),
+                NETHERITE_LIQUID_LINE_PIPE_4X.get(), NETHERITE_LIQUID_LINE_PIPE_8X.get())
+            .build(null));
+
+    public static final RegistryObject<BlockEntityType<TestTankBlockEntity>> TEST_TANK_ENTITY =
+        BLOCK_ENTITIES.register("test_tank", () -> BlockEntityType.Builder
+            .of(TestTankBlockEntity::new, TEST_TANK.get()).build(null));
+
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
@@ -301,6 +392,12 @@ public final class LinePipes {
                         output.accept(wirelessItemFor(tier, range));
                     }
                 }
+                for (PipeTier tier : PipeTier.values()) {
+                    for (PipeThickness thickness : PipeThickness.values()) {
+                        output.accept(liquidPipeItemFor(tier, thickness));
+                    }
+                }
+                output.accept(TEST_TANK_ITEM.get());
             })
             .build());
 
@@ -319,6 +416,14 @@ public final class LinePipes {
     private static RegistryObject<Item> wirelessPipeItem(String id, RegistryObject<Block> block,
                                                          WirelessRange range) {
         return ITEMS.register(id, () -> new WirelessPipeItem(block.get(), new Item.Properties(), range));
+    }
+
+    private static RegistryObject<Block> liquidPipeBlock(String id, PipeTier tier, PipeThickness thickness) {
+        return BLOCKS.register(id, () -> new LiquidPipeBlock(pipeProperties(tier), tier, thickness));
+    }
+
+    private static RegistryObject<Item> liquidPipeItem(String id, RegistryObject<Block> block) {
+        return ITEMS.register(id, () -> new LiquidPipeItem(block.get(), new Item.Properties()));
     }
 
     private static BlockBehaviour.Properties pipeProperties(PipeTier tier) {
@@ -348,9 +453,13 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onChunkUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onChunkLoad);
+        MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onChunkUnload);
+        MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onLevelUnload);
+        MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
-        LOGGER.info("LinePipes 1.1.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, tuberias inalambricas T1-T5 y Jade opcional cargados.");
+        LOGGER.info("LinePipes 1.2.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, tuberias inalambricas T1-T5, tuberias de liquidos multi-canal 1x-8x, tanque de prueba y Jade opcional cargados.");
     }
 
     /** Block item registered for a pipe tier at 1x. */
@@ -491,6 +600,66 @@ public final class LinePipes {
         };
     }
 
+    /** Bloque de tuberia de liquidos para un metal y grosor (H6-F1). */
+    public static Block liquidPipeBlockFor(PipeTier tier, PipeThickness thickness) {
+        return switch (tier) {
+            case COPPER -> switch (thickness) {
+                case NORMAL -> LIQUID_LINE_PIPE.get();
+                case WIDE -> LIQUID_LINE_PIPE_2X.get();
+                case HUGE -> LIQUID_LINE_PIPE_4X.get();
+                case COLOSSAL -> LIQUID_LINE_PIPE_8X.get();
+            };
+            case IRON -> switch (thickness) {
+                case NORMAL -> IRON_LIQUID_LINE_PIPE.get();
+                case WIDE -> IRON_LIQUID_LINE_PIPE_2X.get();
+                case HUGE -> IRON_LIQUID_LINE_PIPE_4X.get();
+                case COLOSSAL -> IRON_LIQUID_LINE_PIPE_8X.get();
+            };
+            case GOLD -> switch (thickness) {
+                case NORMAL -> GOLD_LIQUID_LINE_PIPE.get();
+                case WIDE -> GOLD_LIQUID_LINE_PIPE_2X.get();
+                case HUGE -> GOLD_LIQUID_LINE_PIPE_4X.get();
+                case COLOSSAL -> GOLD_LIQUID_LINE_PIPE_8X.get();
+            };
+            case NETHERITE -> switch (thickness) {
+                case NORMAL -> NETHERITE_LIQUID_LINE_PIPE.get();
+                case WIDE -> NETHERITE_LIQUID_LINE_PIPE_2X.get();
+                case HUGE -> NETHERITE_LIQUID_LINE_PIPE_4X.get();
+                case COLOSSAL -> NETHERITE_LIQUID_LINE_PIPE_8X.get();
+            };
+        };
+    }
+
+    /** Item de bloque de tuberia de liquidos para un metal y grosor (H6-F1). */
+    public static Item liquidPipeItemFor(PipeTier tier, PipeThickness thickness) {
+        return switch (tier) {
+            case COPPER -> switch (thickness) {
+                case NORMAL -> LIQUID_LINE_PIPE_ITEM.get();
+                case WIDE -> LIQUID_LINE_PIPE_2X_ITEM.get();
+                case HUGE -> LIQUID_LINE_PIPE_4X_ITEM.get();
+                case COLOSSAL -> LIQUID_LINE_PIPE_8X_ITEM.get();
+            };
+            case IRON -> switch (thickness) {
+                case NORMAL -> IRON_LIQUID_LINE_PIPE_ITEM.get();
+                case WIDE -> IRON_LIQUID_LINE_PIPE_2X_ITEM.get();
+                case HUGE -> IRON_LIQUID_LINE_PIPE_4X_ITEM.get();
+                case COLOSSAL -> IRON_LIQUID_LINE_PIPE_8X_ITEM.get();
+            };
+            case GOLD -> switch (thickness) {
+                case NORMAL -> GOLD_LIQUID_LINE_PIPE_ITEM.get();
+                case WIDE -> GOLD_LIQUID_LINE_PIPE_2X_ITEM.get();
+                case HUGE -> GOLD_LIQUID_LINE_PIPE_4X_ITEM.get();
+                case COLOSSAL -> GOLD_LIQUID_LINE_PIPE_8X_ITEM.get();
+            };
+            case NETHERITE -> switch (thickness) {
+                case NORMAL -> NETHERITE_LIQUID_LINE_PIPE_ITEM.get();
+                case WIDE -> NETHERITE_LIQUID_LINE_PIPE_2X_ITEM.get();
+                case HUGE -> NETHERITE_LIQUID_LINE_PIPE_4X_ITEM.get();
+                case COLOSSAL -> NETHERITE_LIQUID_LINE_PIPE_8X_ITEM.get();
+            };
+        };
+    }
+
     /** Port item registered for a tier. */
     public static Item portItemFor(PipeTier tier) {
         return switch (tier) {
@@ -535,12 +704,18 @@ public final class LinePipes {
                     event.accept(wirelessItemFor(tier, range));
                 }
             }
+            for (PipeTier tier : PipeTier.values()) {
+                for (PipeThickness thickness : PipeThickness.values()) {
+                    event.accept(liquidPipeItemFor(tier, thickness));
+                }
+            }
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));
             }
             event.accept(PORT_MARKER.get());
             event.accept(PIPE_WRENCH.get());
+            event.accept(TEST_TANK_ITEM.get());
         }
     }
 }

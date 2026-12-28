@@ -22,6 +22,8 @@ public enum PipeTier {
     public static final int GOLD_IMPULSE_TICKS = 5;
     /** Tope de capacidad del Cobre en grosor 8x (32 ítems/s). */
     public static final int COPPER_CAP_PER_SECOND = 32;
+    /** Canales independientes por tuberia de liquidos (H6-F1). */
+    public static final int LIQUID_CHANNELS = 4;
 
     private final String id;
     private final String pipeId;
@@ -140,6 +142,44 @@ public enum PipeTier {
     /** Ticks entre despachos naturales de la red (Oro 5; Cobre según oxidación). */
     public int naturalIntervalTicks() {
         return this == GOLD ? GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+    }
+
+    /**
+     * Caudal base de liquidos por canal en un ciclo (10 ticks) y grosor 1x:
+     * Cobre 250 mB, Hierro 500 mB, Oro 1000 mB y Netherita 2000 mB. Con un
+     * Adaptador el caudal de la red usa el grosor minimo (cuello de botella).
+     */
+    public int fluidPerCycle() {
+        return switch (this) {
+            case COPPER -> 250;
+            case IRON -> 500;
+            case GOLD -> 1000;
+            case NETHERITE -> 2000;
+        };
+    }
+
+    /** mB por ciclo de UN canal a un grosor dado (1x/2x/4x/8x). */
+    public int fluidPerCycleAtThickness(int thickness) {
+        return fluidPerCycle() * normalizeThickness(thickness);
+    }
+
+    /** mB/s efectivos por canal en regimen natural (Oro despacha cada 5 ticks). */
+    public int fluidPerSecondAtThickness(int thickness) {
+        int cycleTicks = this == GOLD ? GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+        return fluidPerCycleAtThickness(thickness) * 20 / cycleTicks;
+    }
+
+    /**
+     * Capacidad en mB de UN canal de una tuberia de liquidos: 4 lotes de ciclo
+     * a su propio grosor. En 1x: Cobre 1000, Hierro 2000, Oro 4000 y Netherita
+     * 8000 mB; en 2x/4x/8x se multiplica por 2/4/8. Cada bloque tiene 4 canales.
+     */
+    public int fluidBufferPerChannel() {
+        return fluidPerCycle() * 4;
+    }
+
+    public int fluidBufferAtThickness(int thickness) {
+        return fluidBufferPerChannel() * normalizeThickness(thickness);
     }
 
     /** Base RGB colour of the tier material, used by loaders and previews. */

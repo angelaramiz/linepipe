@@ -126,6 +126,11 @@ public class AdapterBlock extends Block {
                 if (fixed != neighbourState) {
                     level.setBlock(neighbourPos, fixed, Block.UPDATE_ALL);
                 }
+            } else if (neighbourState.getBlock() instanceof LiquidPipeBlock) {
+                BlockState fixed = LiquidPipeBlock.computeConnections(level, neighbourPos, neighbourState);
+                if (fixed != neighbourState) {
+                    level.setBlock(neighbourPos, fixed, Block.UPDATE_ALL);
+                }
             } else if (neighbourState.getBlock() instanceof AdapterBlock) {
                 BlockState fixed = computeConnections(level, neighbourPos, neighbourState);
                 if (fixed != neighbourState) {
@@ -142,7 +147,8 @@ public class AdapterBlock extends Block {
             BlockPos neighbourPos = pos.relative(direction);
             if (PipeBlock.isLoaded(level, neighbourPos)) {
                 Block neighbour = level.getBlockState(neighbourPos).getBlock();
-                connect = neighbour instanceof PipeBlock || neighbour instanceof AdapterBlock;
+                connect = neighbour instanceof PipeBlock || neighbour instanceof LiquidPipeBlock
+                    || neighbour instanceof AdapterBlock;
             }
             state = state.setValue(CONNECTIONS.get(direction), connect);
         }

@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**1.1.0** (ver `CHANGELOG.md`).
+**1.2.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -28,6 +28,7 @@ enlaces en `REFERENCIAS.md`.
 
 ## Decisiones de diseño
 
+- **Liquidos multi-canal (H6-F1, 1.2.0).** Las tuberias de liquidos (`<metal>_liquid_line_pipe[_2x|_4x|_8x]`) tienen 4 canales independientes que nunca mezclan fluidos, usan la misma red, flechas, mismo metal, Adaptador con tope del grosor minimo y puertos que las de items, integrándose con `ForgeCapabilities.FLUID_HANDLER`. Sin puerto no conectan a tanques. Incluyen tanque de prueba `linepipes:test_tank` (4 x 16 000 mB), filtros de fluido editables con cubeta o `/linepipes fluidfilter` y HUD opcional de Jade con canales, fluido y mB.
 - **Una sola pieza por cara.** Cada cara del tubo es un puerto de conexión configurable (no hay una
   tubería distinta para extraer, otra para insertar, otra para filtrar).
 - **El puerto es un item aparte de la tubería.** Desde la 0.3.0, `linepipes:port` se instala en una
@@ -92,6 +93,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.8.4` | 2026-12-28 | Sin puerto no hay brazo ni conexión hacia un contenedor: `computeConnections` exige `hasPort` en caras a inventario (y `pipeEntity` null cuenta como sin puerto); `installPort`/`uninstallPort` recalculan `CONNECTIONS` por un camino común (`refreshPortConnections` con `setBlock` si cambia e invalidación de red), instalar limpia `Disconnected` y quitar junto a un contenedor deja `CONNECTIONS=false`; `getStateForPlacement` conserva `in` contra un inventario sin puerto aunque el brazo esté oculto; `Shift + llave` no conecta caras a contenedor sin puerto; `LineNetwork.collectPorts` sigue exigiendo puerto y `CONNECTIONS=true`. `test_v083.py` actualizado, nuevo `test_v084.py` (8 comprobaciones), `test_v082.py` y `check_models.py` sin cambios; `mod_version=0.8.4`. |
 
 | `0.9.0` | 2026-12-28 | Hito 3 completo: H3-F1 Netherite sustituye a Diamante (32/ciclo, 15 filtros, recursos, recetas, tags, migracion `MissingMappingsEvent`, resistencia 1200); H3-F2 Round-Robin del Hierro persistente en NBT (`RoundRobinTurn`), prioridad/orden fijan el anillo y todas las salidas validas reciben turnos iguales; H3-F3 oxidacion visual/funcional del Cobre (4 etapas, ciclo 10/20/40/80 ticks, encerado con panal), impulso x2 del Oro (ciclo 5 ticks, 64 items/s) y Netherite con capacidad 64/128/256/512 items/s por grosor y `freeSpaceFor` sin tope fijo de 64; 91 modelos, `check_models.py` 4629 OK y 204/204 comprobaciones en 20 suites. |
+| `1.2.0` | 2026-12-28 | Hito 6 completo: H6-F1 tuberias de liquidos multi-canal (4 canales independientes, agua y lava simultaneas sin mezcla), misma red/mismo metal/Adaptador con caudal al minimo, integracion Forge FLUID_HANDLER, puertos reutilizados con filtros de fluido, tanque de prueba 4x16 000 mB, persistencia NBT de canales, 16 bloques/items y 208 modelos, Jade opcional con canales/fluido/mB; 25 suites y 236/236 comprobaciones. |
 | `1.1.0` | 2026-12-28 | Hito 5 completo: H5-F1 tuberias inalambricas con Perla de Ender en 4 metales x 5 tiers de alcance (T1 mismo chunk, T2 3x3, T3 5x5, T4 toda la dimension, T5 interdimensional), enlace 1:1 con Perla/comando, solo con ambos chunks cargados sin forzar carga, velocidad/filtros/Adaptador conservados, 20 bloques/items y 260 modelos, Jade opcional con tier de alcance/enlace/estado; 24 suites y 228/228 comprobaciones. |
 | `1.0.0` | 2026-12-28 | Hito 4 completo: H4-F1 grosores exponenciales 1x/2x/4x/8x en los 4 metales con 364 modelos, recetas con mas material y buffer interno sin GUI de 4/8/16/32 items persistente y con drops exactos; H4-F2 integracion opcional con Jade 11.13.1+forge (compileOnly, plugin aislado, HUD con metal/grosor/capacidad/estado/buffer); H4-F3 Adaptador universal bloque/item que conecta grosores distintos del mismo metal con tope del tramo mas lento, sin mezclar metales y sin conexion a contenedores sin puerto; 23 recetas, check_models 26119 OK y suites h4f1/h4f2/h4f3. |
 El detalle de cada versión está en `CHANGELOG.md`.
@@ -128,7 +130,7 @@ El detalle de cada versión está en `CHANGELOG.md`.
 - Pendiente de prueba visual en cliente: pantalla del puerto, botones, arrastre de objetos,
   clic derecho real con el puerto, con la llave y con el marcador, y aspecto de las texturas/iconos.
 - No hay animación del objeto viajando por el tubo. El puerto instalado sí se dibuja en el cliente con `PipePortRenderer` (collar de cobre e indicador de modo por cara), y desde la 0.8.4 un inventario sin puerto no muestra brazo ni boca (la cara queda oculta hasta instalar el puerto); el aspecto en un cliente real queda pendiente de comprobar con el jar nuevo.
-- Solo objetos; sin fluidos ni energía. Sin hilos: una red se procesa desde el tubo de menor
-  coordenada.
+- Items y liquidos multi-canal (4 canales por tuberia de liquidos, sin mezcla); sin energia. Sin hilos: una red se procesa desde el tubo de menor coordenada.
 - Hito 4 (v1.0.0): grosores 1x/2x/4x/8x con buffer interno 4/8/16/32, Jade opcional (QA visual con Jade real en `runClient` a cargo de mine) y Adaptador universal entre grosores del mismo metal.
-- Hito 5 (v1.1.0): tuberias inalambricas con Perla de Ender T1..T5 (mismo chunk, 3x3, 5x5, toda la dimension, interdimensional), enlace 1:1, solo con ambos chunks cargados, velocidad/filtros/Adaptador conservados y Jade opcional con tier de alcance, enlace y estado. Hito 6 no iniciado.
+- Hito 5 (v1.1.0): tuberias inalambricas con Perla de Ender T1..T5 (mismo chunk, 3x3, 5x5, toda la dimension, interdimensional), enlace 1:1, solo con ambos chunks cargados, velocidad/filtros/Adaptador conservados y Jade opcional con tier de alcance, enlace y estado.
+- Hito 6 (v1.2.0): tuberias multi-canal para liquidos con 4 canales independientes, misma red/mismo metal/Adaptador, puertos y filtros de fluido, tanque de prueba, persistencia NBT sin mezcla y Jade opcional con canales, fluido y mB.

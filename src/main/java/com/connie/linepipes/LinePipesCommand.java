@@ -14,6 +14,7 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.BlockPos;
@@ -29,9 +30,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fml.ModList;
 
 /** Operator commands to configure and inspect a line. */
@@ -60,6 +65,15 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una tuberia inalambrica."));
     private static final SimpleCommandExceptionType BAD_DIMENSION =
         new SimpleCommandExceptionType(Component.literal("Dimension invalida: usa minecraft:overworld, minecraft:the_nether o minecraft:the_end."));
+    private static final SimpleCommandExceptionType NOT_LIQUID_PIPE =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una tuberia de liquidos."));
+    private static final SimpleCommandExceptionType PORT_NEEDS_FLUID_TANK =
+        new SimpleCommandExceptionType(Component.literal("Esa cara del tubo de liquidos no toca ningun tanque o contenedor de fluidos."));
+    private static final SimpleCommandExceptionType BAD_FLUID =
+        new SimpleCommandExceptionType(Component.literal(
+            "Fluido invalido: usa un id de fluido (minecraft:water, minecraft:lava) o un contenedor (minecraft:water_bucket)."));
+    private static final SimpleCommandExceptionType NOT_TANK =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene un tanque de prueba (linepipes:test_tank)."));
 
     private LinePipesCommand() {
     }
@@ -106,6 +120,41 @@ public final class LinePipesCommand {
                     new String[]{"copper", "iron", "gold", "netherite"}, builder))
                 .then(Commands.argument("thickness", IntegerArgumentType.integer(1, 8))
                     .executes(LinePipesCommand::capacity))));
+
+        root.then(Commands.literal("capacityfluid")
+            .then(Commands.argument("tier", StringArgumentType.word())
+                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                    new String[]{"copper", "iron", "gold", "netherite"}, builder))
+                .then(Commands.argument("thickness", IntegerArgumentType.integer(1, 8))
+                    .executes(LinePipesCommand::fluidCapacity))));
+
+        root.then(Commands.literal("fluidfilter")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.argument("face", StringArgumentType.word())
+                    .suggests(LinePipesCommand::suggestFaces)
+                    .then(fluidFilterBranch("extract", true))
+                    .then(fluidFilterBranch("insert", false)))));
+
+        root.then(Commands.literal("tank")
+            .then(Commands.literal("fill")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("fluid", ResourceLocationArgument.id())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            FluidFilter.commonFluidIds(), builder))
+                        .then(Commands.argument("mb", IntegerArgumentType.integer(1, 64000))
+                            .executes(LinePipesCommand::tankFill)))))
+            .then(Commands.literal("empty")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(LinePipesCommand::tankEmpty)))
+            .then(Commands.literal("info")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(LinePipesCommand::tankInfo)))
+            .then(Commands.literal("get")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("fluid", ResourceLocationArgument.id())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            FluidFilter.commonFluidIds(), builder))
+                        .executes(LinePipesCommand::tankGet)))));
 
         root.then(Commands.literal("mode")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -196,6 +245,46 @@ public final class LinePipesCommand {
         return be;
     }
 
+    private static LiquidPipeBlockEntity liquidPipe(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(context.getSource().getLevel().getBlockEntity(pos) instanceof LiquidPipeBlockEntity be)) {
+            throw NOT_LIQUID_PIPE.create();
+        }
+        return be;
+    }
+
+    private static TestTankBlockEntity tank(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(context.getSource().getLevel().getBlockEntity(pos) instanceof TestTankBlockEntity be)) {
+            throw NOT_TANK.create();
+        }
+        return be;
+    }
+
+    /** Resuelve un argumento de fluido: id de fluido o item contenedor (cubeta). */
+    private static FluidStack parseFluidArgument(String raw, int amount) throws CommandSyntaxException {
+        String text = raw == null ? "" : raw.trim();
+        ResourceLocation key = ResourceLocation.tryParse(text);
+        if (key == null) {
+            throw BAD_FLUID.create();
+        }
+        Fluid fluid = BuiltInRegistries.FLUID.get(key);
+        if (fluid != null && fluid != Fluids.EMPTY) {
+            return new FluidStack(fluid, amount);
+        }
+        net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.get(key);
+        if (item != null) {
+            ItemStack stack = new ItemStack(item);
+            Fluid contained = FluidFilter.fluidFromContainer(stack);
+            if (contained != null && contained != Fluids.EMPTY) {
+                return new FluidStack(contained, amount);
+            }
+        }
+        throw BAD_FLUID.create();
+    }
+
     private static Direction face(CommandContext<CommandSourceStack> context)
         throws CommandSyntaxException {
         Direction direction = Direction.byName(StringArgumentType.getString(context, "face"));
@@ -208,7 +297,10 @@ public final class LinePipesCommand {
     private static int info(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-        for (String line : LineNetwork.describe(level, pos)) {
+        java.util.List<String> lines = level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity
+            ? LiquidNetwork.describe(level, pos)
+            : LineNetwork.describe(level, pos);
+        for (String line : lines) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
         }
         return 1;
@@ -217,6 +309,12 @@ public final class LinePipesCommand {
     private static int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity) {
+            int moved = LiquidNetwork.force(level, pos);
+            context.getSource().sendSuccess(
+                () -> Component.literal("Ciclo de liquidos: " + moved + " mB movidos."), false);
+            return moved;
+        }
         int moved = LineNetwork.force(level, pos);
         context.getSource().sendSuccess(
             () -> Component.literal("Ciclo de despacho: " + moved + " items movidos."), false);
@@ -227,11 +325,16 @@ public final class LinePipesCommand {
     private static int jadeInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
-        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+        boolean loaded = ModList.get().isLoaded("jade");
+        BlockEntity entity = level.getBlockEntity(pos);
+        String summary;
+        if (entity instanceof LiquidPipeBlockEntity liquid) {
+            summary = PipeDisplayData.summary(liquid, level.getBlockState(pos), loaded);
+        } else if (entity instanceof PipeBlockEntity pipe) {
+            summary = PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
+        } else {
             throw NOT_A_PIPE.create();
         }
-        boolean loaded = ModList.get().isLoaded("jade");
-        String summary = PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
         for (String line : summary.split("\n")) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
         }
@@ -336,6 +439,20 @@ public final class LinePipesCommand {
         return 1;
     }
 
+    /** Capacidad de liquido por canal de un tier y grosor (H6-F1). */
+    private static int fluidCapacity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        PipeTier tier = parseTier(StringArgumentType.getString(context, "tier"));
+        int thickness = PipeTier.normalizeThickness(IntegerArgumentType.getInteger(context, "thickness"));
+        int perCycle = tier.fluidPerCycleAtThickness(thickness);
+        int perSecond = tier.fluidPerSecondAtThickness(thickness);
+        int buffer = tier.fluidBufferAtThickness(thickness);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Capacidad de liquido " + tier.id() + " " + thickness + "x: " + perCycle
+                + " mB/ciclo por canal, " + perSecond + " mB/s efectivos por canal, "
+                + PipeTier.LIQUID_CHANNELS + " canales, buffer " + buffer + " mB/canal."), false);
+        return 1;
+    }
+
     /** Tells whether the mod recipes are loaded, for JEI and crafting checks. */
     private static int recipes(CommandContext<CommandSourceStack> context) {
         RecipeManager manager = context.getSource().getServer().getRecipeManager();
@@ -364,17 +481,31 @@ public final class LinePipesCommand {
         }
         ServerLevel level = context.getSource().getLevel();
         Direction direction = face(context);
-        PipeBlockEntity be = pipe(context);
-        BlockPos pos = be.getBlockPos();
-        // pull/push turn the arm arrow too: the arrow is the face mode now.
-        if (mode == PortMode.PULL) {
-            PipeBlock.setArrow(level, pos, direction, FlowArrow.IN);
-        } else if (mode == PortMode.PUSH) {
-            PipeBlock.setArrow(level, pos, direction, FlowArrow.OUT);
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockEntity entity = level.getBlockEntity(pos);
+        boolean extracting;
+        if (entity instanceof LiquidPipeBlockEntity liquid) {
+            if (mode == PortMode.PULL) {
+                LiquidPipeBlock.setArrow(level, pos, direction, FlowArrow.IN);
+            } else if (mode == PortMode.PUSH) {
+                LiquidPipeBlock.setArrow(level, pos, direction, FlowArrow.OUT);
+            }
+            liquid.setMode(direction, mode);
+            extracting = liquid.extracting(direction);
+        } else if (entity instanceof PipeBlockEntity be) {
+            // pull/push turn the arm arrow too: the arrow is the face mode now.
+            if (mode == PortMode.PULL) {
+                PipeBlock.setArrow(level, pos, direction, FlowArrow.IN);
+            } else if (mode == PortMode.PUSH) {
+                PipeBlock.setArrow(level, pos, direction, FlowArrow.OUT);
+            }
+            be.setMode(direction, mode);
+            extracting = be.extracting(direction);
+        } else {
+            throw NOT_A_PIPE.create();
         }
-        be.setMode(direction, mode);
         String detail = mode == PortMode.AUTO
-            ? mode.id() + (be.extracting(direction) ? " (extraccion)" : " (insercion)")
+            ? mode.id() + (extracting ? " (extraccion)" : " (insercion)")
             : mode.id();
         context.getSource().sendSuccess(() -> Component.literal(
             "Cara " + direction.getName() + " ahora en modo " + detail + "."), false);
@@ -413,7 +544,8 @@ public final class LinePipesCommand {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
         BlockState state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof PipeBlock)) {
+        boolean liquid = state.getBlock() instanceof LiquidPipeBlock;
+        if (!(state.getBlock() instanceof PipeBlock) && !liquid) {
             throw NOT_A_PIPE.create();
         }
         Direction direction = face(context);
@@ -422,14 +554,21 @@ public final class LinePipesCommand {
         FlowArrow next;
         if (raw.equalsIgnoreCase("toggle") || raw.equalsIgnoreCase("girar")
             || raw.equalsIgnoreCase("invertir")) {
-            next = state.getValue(property).next();
+            FlowArrow currentArrow = liquid
+                ? state.getValue(LiquidPipeBlock.ARMS.get(direction)).arrow()
+                : state.getValue(property);
+            next = currentArrow.next();
         } else {
             next = FlowArrow.byName(raw);
             if (next == null) {
                 throw BAD_ARROW.create();
             }
         }
-        PipeBlock.setArrow(level, pos, direction, next);
+        if (liquid) {
+            LiquidPipeBlock.setArrow(level, pos, direction, next);
+        } else {
+            PipeBlock.setArrow(level, pos, direction, next);
+        }
         String message = "Flecha " + direction.getName() + ": " + next.getSerializedName()
             + (next == FlowArrow.IN ? " (entra al tubo)" : " (sale del tubo)") + ".";
         context.getSource().sendSuccess(() -> Component.literal(message), false);
@@ -447,9 +586,28 @@ public final class LinePipesCommand {
     private static int installPort(CommandContext<CommandSourceStack> context, PipeTier tier)
         throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
-        PipeBlockEntity be = pipe(context);
         Direction direction = face(context);
-        BlockPos pos = be.getBlockPos();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity instanceof LiquidPipeBlockEntity be) {
+            if (!LiquidPipeBlock.hasFluidHandlerAt(level, pos, direction)) {
+                throw PORT_NEEDS_FLUID_TANK.create();
+            }
+            if (be.hasPort(direction)) {
+                context.getSource().sendSuccess(() -> Component.literal(
+                    "La cara " + direction.getName() + " ya tiene un puerto instalado."), false);
+                return 0;
+            }
+            be.installPort(direction, tier);
+            context.getSource().sendSuccess(() -> Component.literal(
+                "Puerto de liquido instalado en la cara " + direction.getName() + " del tubo "
+                    + pos.toShortString() + " (tier " + tier.id() + ", " + tier.filterSlots()
+                    + " slots, " + tier.fluidPerCycle() + " mB/ciclo por canal)."), false);
+            return 1;
+        }
+        if (!(entity instanceof PipeBlockEntity be)) {
+            throw NOT_A_PIPE.create();
+        }
         if (!PipeBlock.hasInventoryAt(level, pos, direction)) {
             throw PORT_NEEDS_INVENTORY.create();
         }
@@ -468,8 +626,23 @@ public final class LinePipesCommand {
 
     private static int removePort(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
-        PipeBlockEntity be = pipe(context);
         Direction direction = face(context);
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockEntity entity = level.getBlockEntity(pos);
+        if (entity instanceof LiquidPipeBlockEntity be) {
+            if (!be.hasPort(direction)) {
+                context.getSource().sendSuccess(() -> Component.literal(
+                    "La cara " + direction.getName() + " no tiene ningun puerto instalado."), false);
+                return 0;
+            }
+            be.uninstallPort(level, direction);
+            context.getSource().sendSuccess(() -> Component.literal(
+                "Puerto quitado de la cara " + direction.getName() + "."), false);
+            return 1;
+        }
+        if (!(entity instanceof PipeBlockEntity be)) {
+            throw NOT_A_PIPE.create();
+        }
         if (!be.hasPort(direction)) {
             context.getSource().sendSuccess(() -> Component.literal(
                 "La cara " + direction.getName() + " no tiene ningun puerto instalado."), false);
@@ -590,9 +763,16 @@ public final class LinePipesCommand {
 
     private static int setPriority(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Direction direction = face(context);
-        PipeBlockEntity be = pipe(context);
         int value = IntegerArgumentType.getInteger(context, "value");
-        be.setPriority(direction, value);
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockEntity entity = context.getSource().getLevel().getBlockEntity(pos);
+        if (entity instanceof LiquidPipeBlockEntity liquid) {
+            liquid.setPriority(direction, value);
+        } else if (entity instanceof PipeBlockEntity be) {
+            be.setPriority(direction, value);
+        } else {
+            throw NOT_A_PIPE.create();
+        }
         context.getSource().sendSuccess(() -> Component.literal(
             "Prioridad de " + direction.getName() + " = " + value + "."), false);
         return 1;
@@ -600,9 +780,16 @@ public final class LinePipesCommand {
 
     private static int setOrder(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Direction direction = face(context);
-        PipeBlockEntity be = pipe(context);
         int value = IntegerArgumentType.getInteger(context, "value");
-        be.setOrder(direction, value);
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockEntity entity = context.getSource().getLevel().getBlockEntity(pos);
+        if (entity instanceof LiquidPipeBlockEntity liquid) {
+            liquid.setOrder(direction, value);
+        } else if (entity instanceof PipeBlockEntity be) {
+            be.setOrder(direction, value);
+        } else {
+            throw NOT_A_PIPE.create();
+        }
         context.getSource().sendSuccess(() -> Component.literal(
             "Orden de " + direction.getName() + " = " + value + "."), false);
         return 1;
@@ -640,5 +827,132 @@ public final class LinePipesCommand {
         context.getSource().sendSuccess(
             () -> Component.literal("Regla " + rule.describe() + " en " + direction.getName() + "."), false);
         return 1;
+    }
+
+    // --- Filtros de fluido y tanque de prueba (H6-F1) ------------------------
+
+    private static LiteralArgumentBuilder<CommandSourceStack> fluidFilterBranch(String side, boolean extract) {
+        return Commands.literal(side)
+            .then(Commands.literal("add")
+                .then(Commands.argument("fluid", ResourceLocationArgument.id())
+                    .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                        FluidFilter.commonFluidIds(), builder))
+                    .executes(context -> addFluidFilter(context, extract))))
+            .then(Commands.literal("clear")
+                .executes(context -> clearFluidFilter(context, extract)))
+            .then(Commands.literal("list")
+                .executes(context -> listFluidFilter(context, extract)))
+            .then(Commands.literal("whitelist")
+                .executes(context -> setFluidFilterWhitelist(context, extract, true)))
+            .then(Commands.literal("blacklist")
+                .executes(context -> setFluidFilterWhitelist(context, extract, false)));
+    }
+
+    private static FluidFilter fluidFilter(CommandContext<CommandSourceStack> context, boolean extract)
+        throws CommandSyntaxException {
+        Direction direction = face(context);
+        LiquidPipeBlockEntity be = liquidPipe(context);
+        if (!be.hasPort(direction)) {
+            throw NO_INSTALLED_PORT.create();
+        }
+        return extract ? be.extractFilter(direction) : be.insertFilter(direction);
+    }
+
+    private static int addFluidFilter(CommandContext<CommandSourceStack> context, boolean extract)
+        throws CommandSyntaxException {
+        Direction direction = face(context);
+        FluidFilter filter = fluidFilter(context, extract);
+        FluidStack parsed = parseFluidArgument(ResourceLocationArgument.getId(context, "fluid").toString(), 1);
+        boolean added = filter.addFluid(parsed.getFluid());
+        String fluidId = FluidFilter.fluidId(parsed);
+        String message = added
+            ? "Filtro de fluido de " + sideName(extract) + " (cara " + direction.getName()
+                + "): anadido " + fluidId + "."
+            : "Filtro de fluido de " + sideName(extract) + " (cara " + direction.getName()
+                + "): no se pudo anadir " + fluidId + " (repetido o lista llena).";
+        context.getSource().sendSuccess(() -> Component.literal(message), false);
+        LiquidNetwork.invalidate(context.getSource().getLevel());
+        return added ? 1 : 0;
+    }
+
+    private static int clearFluidFilter(CommandContext<CommandSourceStack> context, boolean extract)
+        throws CommandSyntaxException {
+        Direction direction = face(context);
+        fluidFilter(context, extract).clear();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Filtro de fluido de " + sideName(extract) + " (cara " + direction.getName()
+                + "): borrado."), false);
+        LiquidNetwork.invalidate(context.getSource().getLevel());
+        return 1;
+    }
+
+    private static int listFluidFilter(CommandContext<CommandSourceStack> context, boolean extract)
+        throws CommandSyntaxException {
+        Direction direction = face(context);
+        FluidFilter filter = fluidFilter(context, extract);
+        String head = "Filtro de fluido de " + sideName(extract) + " (cara " + direction.getName()
+            + "): " + (filter.isWhitelist() ? "lista blanca" : "lista negra")
+            + ", " + filter.entryCount() + "/" + filter.activeSlots() + ".";
+        context.getSource().sendSuccess(() -> Component.literal(head), false);
+        for (String fluid : filter.entries()) {
+            String line = "  - " + fluid + " (" + PipeDisplayData.fluidDisplayName(fluid) + ")";
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int setFluidFilterWhitelist(CommandContext<CommandSourceStack> context,
+                                               boolean extract, boolean whitelist)
+        throws CommandSyntaxException {
+        Direction direction = face(context);
+        fluidFilter(context, extract).setWhitelist(whitelist);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Filtro de fluido de " + sideName(extract) + " (cara " + direction.getName()
+                + "): lista " + (whitelist ? "blanca." : "negra.")), false);
+        LiquidNetwork.invalidate(context.getSource().getLevel());
+        return 1;
+    }
+
+    private static int tankFill(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        TestTankBlockEntity tank = tank(context);
+        int amount = IntegerArgumentType.getInteger(context, "mb");
+        FluidStack parsed = parseFluidArgument(ResourceLocationArgument.getId(context, "fluid").toString(), amount);
+        int accepted = tank.addFluid(parsed);
+        String fluidId = FluidFilter.fluidId(parsed);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Tanque: +" + accepted + " mB de " + fluidId + " (total "
+                + tank.countFluid(parsed.getFluid()) + " mB de ese fluido)."), false);
+        return accepted;
+    }
+
+    private static int tankEmpty(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        TestTankBlockEntity tank = tank(context);
+        tank.clearTanks();
+        context.getSource().sendSuccess(() -> Component.literal("Tanque de prueba vaciado."), false);
+        return 1;
+    }
+
+    private static int tankInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        TestTankBlockEntity tank = tank(context);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Tanque de prueba en " + tank.getBlockPos().toShortString() + " ("
+                + TestTankBlockEntity.TANKS + " tanques x " + TestTankBlockEntity.CAPACITY
+                + " mB):"), false);
+        for (int i = 0; i < TestTankBlockEntity.TANKS; i++) {
+            int index = i + 1;
+            String line = "  Tanque " + index + ": " + tank.describeTank(i);
+            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        return 1;
+    }
+
+    private static int tankGet(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        TestTankBlockEntity tank = tank(context);
+        FluidStack parsed = parseFluidArgument(ResourceLocationArgument.getId(context, "fluid").toString(), 1);
+        int total = tank.countFluid(parsed.getFluid());
+        String fluidId = FluidFilter.fluidId(parsed);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Tanque: " + total + " mB de " + fluidId + "."), false);
+        return total;
     }
 }

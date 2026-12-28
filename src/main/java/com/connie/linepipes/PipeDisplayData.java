@@ -2,9 +2,15 @@ package com.connie.linepipes;
 
 import java.util.Locale;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraftforge.fluids.FluidStack;
 
 /**
  * Datos de presentación de una tubería (H4-F2), sin dependencias de Jade.
@@ -35,8 +41,60 @@ public final class PipeDisplayData {
     public static final String PEER_Y = "PeerY";
     public static final String PEER_Z = "PeerZ";
     public static final String LINK_STATUS = "LinkStatus";
+    // H6-F1: datos de la tuberia de liquidos multi-canal.
+    public static final String LIQUID = "Liquid";
+    public static final String CHANNEL_COUNT = "ChannelCount";
+    public static final String USED_CHANNELS = "UsedChannels";
+    public static final String CHANNEL_CAPACITY = "ChannelCapacity";
+    public static final String FLUID_PER_CYCLE = "FluidPerCycle";
+    public static final String FLUID_PER_SECOND = "FluidPerSecond";
+    public static final String CHANNELS = "Channels";
 
     private PipeDisplayData() {
+    }
+
+    /** Construye el NBT de presentacion de una tuberia de liquidos (H6-F1). */
+    public static CompoundTag build(LiquidPipeBlockEntity pipe, BlockState state) {
+        CompoundTag data = new CompoundTag();
+        if (!(state.getBlock() instanceof LiquidPipeBlock block)) {
+            return data;
+        }
+        PipeTier tier = block.tier();
+        PipeThickness thickness = block.thickness();
+        int multiplier = thickness.multiplier();
+        data.putBoolean(LIQUID, true);
+        data.putString(TIER, tier.id());
+        data.putString(THICKNESS, thickness.id());
+        data.putInt(CHANNEL_COUNT, pipe.channelCount());
+        data.putInt(CHANNEL_CAPACITY, pipe.channelCapacity());
+        data.putInt(FLUID_PER_CYCLE, tier.fluidPerCycleAtThickness(multiplier));
+        data.putDouble(FLUID_PER_SECOND, (double) tier.fluidPerSecondAtThickness(multiplier));
+        int portCount = 0;
+        for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+            if (pipe.hasPort(direction)) {
+                portCount++;
+            }
+        }
+        data.putInt(PORTS, portCount);
+        ListTag channelList = new ListTag();
+        int used = 0;
+        for (int i = 0; i < pipe.channelCount(); i++) {
+            FluidStack fluid = pipe.channel(i);
+            CompoundTag entry = new CompoundTag();
+            entry.putInt("Index", i);
+            if (fluid.isEmpty()) {
+                entry.putString("Fluid", "");
+                entry.putInt("Amount", 0);
+            } else {
+                entry.putString("Fluid", FluidFilter.fluidId(fluid));
+                entry.putInt("Amount", fluid.getAmount());
+                used++;
+            }
+            channelList.add(entry);
+        }
+        data.putInt(USED_CHANNELS, used);
+        data.put("Channels", channelList);
+        return data;
     }
 
     /** Construye el NBT que Jade sincroniza del servidor al cliente. */
@@ -152,6 +210,53 @@ public final class PipeDisplayData {
         }
         out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
             .append(data.getInt(BUFFER_CAPACITY)).append('\n');
+        out.append("Puertos: ").append(data.getInt(PORTS));
+        return out.toString();
+    }
+
+    /** Nombre legible de un fluido por su id de registro (para diagnostico). */
+    public static String fluidDisplayName(String fluidId) {
+        ResourceLocation key = ResourceLocation.tryParse(fluidId == null ? "" : fluidId);
+        if (key == null) {
+            return fluidId == null ? "" : fluidId;
+        }
+        Fluid fluid = BuiltInRegistries.FLUID.get(key);
+        if (fluid == null) {
+            return fluidId;
+        }
+        return new FluidStack(fluid, 1).getDisplayName().getString();
+    }
+
+    /** Resumen de texto de una tuberia de liquidos para /linepipes jade y pruebas. */
+    public static String summary(LiquidPipeBlockEntity pipe, BlockState state, boolean jadeLoaded) {
+        CompoundTag data = build(pipe, state);
+        StringBuilder out = new StringBuilder();
+        out.append("Jade cargado: ").append(jadeLoaded ? "si" : "no").append('\n');
+        out.append("Metal: ").append(data.getString(TIER)).append('\n');
+        out.append("Grosor: ").append(data.getString(THICKNESS)).append('\n');
+        out.append("Liquido: tuberia multi-canal\n");
+        int capacity = data.getInt(CHANNEL_CAPACITY);
+        out.append("Canales: ").append(data.getInt(CHANNEL_COUNT)).append(" (usados ")
+            .append(data.getInt(USED_CHANNELS)).append(")\n");
+        out.append("Capacidad por canal: ").append(capacity).append(" mB\n");
+        out.append("Flujo por canal: ").append(data.getInt(FLUID_PER_CYCLE))
+            .append(" mB/ciclo, ").append(formatSpeed(data.getDouble(FLUID_PER_SECOND)))
+            .append(" mB/s\n");
+        ListTag channels = data.getList(CHANNELS, Tag.TAG_COMPOUND);
+        for (int i = 0; i < channels.size(); i++) {
+            CompoundTag entry = channels.getCompound(i);
+            int index = entry.getInt("Index") + 1;
+            String fluidId = entry.getString("Fluid");
+            int amount = entry.getInt("Amount");
+            if (fluidId.isEmpty() || amount <= 0) {
+                out.append("Canal ").append(index).append(": vacio (0/")
+                    .append(capacity).append(" mB)\n");
+            } else {
+                out.append("Canal ").append(index).append(": ").append(fluidId)
+                    .append(" (").append(fluidDisplayName(fluidId)).append(") ")
+                    .append(amount).append('/').append(capacity).append(" mB\n");
+            }
+        }
         out.append("Puertos: ").append(data.getInt(PORTS));
         return out.toString();
     }

@@ -4,7 +4,7 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **1.1.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **1.2.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
 ## Tiers (0.7.0)
 
@@ -61,6 +61,12 @@ Desde la 1.0.0 cada metal tiene cuatro grosores (`1x` Normal, `2x` Ancha, `4x` E
 /linepipes info 1 100 0
 /linepipes capacity netherite 8
 /linepipes run 1 100 0
+/linepipes capacityfluid iron 2
+/linepipes fluidfilter 41 120 30 east insert add minecraft:water
+/linepipes fluidfilter 41 120 30 west extract add minecraft:lava_bucket
+/linepipes tank fill 40 120 30 minecraft:water 2000
+/linepipes tank info 42 120 30
+/linepipes jade 41 120 30
 ```
 
 También existen `/linepipes mode`, `/linepipes priority`, `/linepipes order` (mismos valores que los botones de la pantalla del puerto), `/linepipes filter` (reglas por etiqueta o mod), `/linepipes mark` y `/linepipes recipes`. En `/linepipes mode`, `pull` deja la cara activa con flecha `in` y `push` la deja activa con flecha `out`; `auto` la deja activa según la flecha actual y `off` la pausa. Los comandos de filtro `port ... extract|insert` exigen que la cara tenga un puerto instalado y siguen funcionando para ambos filtros aunque no sea el modo visible.
@@ -132,6 +138,18 @@ Las **tuberías inalámbricas** (`linepipes:wireless_line_pipe_t1`..`t5` para Co
 - **Aspecto, recetas e idiomas:** marco metálico del metal + ventana de vidrio con acento morado de Perla de Ender y una perla interior con 1..5 puntos dorados según el tier; 260 modelos (20 bloques × 13), iconos 16×16 propios, blockstates, loot, tag de pico y nombres en `en_us`, `es_es` y `es_mx`. Recetas encadenadas por tier: **T1** = 4 cristales + 4 Perlas de Ender alrededor de la tubería física 1x del metal; **T2** = 4 lingotes del metal + 4 Perlas alrededor de T1; **T3** = 8 Perlas alrededor de T2; **T4** = 4 Perlas + 4 Ojos de Ender alrededor de T3; **T5** = 8 Ojos de Ender alrededor de T4.
 - **Jade opcional:** sigue siendo `compileOnly` 11.13.1+forge sin clases Jade en el jar. Al mirar una tubería inalámbrica, el HUD muestra metal, tier de alcance (`T1`..`T5` y su medida), capacidad, **enlace** (dimension y coordenadas de la pareja o «sin pareja»), **estado del enlace** (`enlazado`, `sin pareja`, `fuera de alcance`, `chunk extremo descargado`, `enlace roto`, `metal incompatible`) y buffer interno. `/linepipes jade <pos>` expone el mismo contrato y `/linepipes wireless info <pos>` el estado del enlace.
 
+## Tuberías de líquidos multi-canal (H6-F1, 1.2.0)
+
+Las **tuberías de líquidos** (`linepipes:liquid_line_pipe`, `iron_liquid_line_pipe`, `gold_liquid_line_pipe`, `netherite_liquid_line_pipe` y sus grosores `_2x`, `_4x` y `_8x`) transportan **varios fluidos distintos a la vez por la misma línea sin mezclarlos**. Cada bloque tiene **4 canales independientes** y cada canal guarda un solo fluido con su cantidad en mB (`Channels` en NBT); el mismo fluido siempre usa un único canal mientras tenga hueco, y un canal nunca mezcla dos fluidos.
+
+- **Integración Forge nativa:** los puertos usan `ForgeCapabilities.FLUID_HANDLER` (`IFluidHandler` / `FluidStack`); sirven tanques de otros mods, bloques de fluidos y el **tanque de prueba** incluido (`linepipes:test_tank`), que expone 4 tanques independientes de 16 000 mB cada uno, admite cubos con clic derecho (estilo Forge) y se llena/vacía con `/linepipes tank fill|empty|info|get`. El tanque de prueba tiene modelo, icono, receta (4 lingotes de hierro + 4 cristales + 1 cubo), loot, tag y textos en los 3 idiomas.
+- **Misma red y grosores que los ítems:** solo conectan tuberías de líquidos del **mismo metal** y grosor; el **Adaptador universal** une grosores distintos del mismo metal y el caudal queda limitado por el **grosor mínimo** de la red (cuello de botella). Los puertos son los mismos ítems de puerto de siempre (Cobre/Hierro/Oro/Netherita, con sus 3/6/9/15 slots de filtro) y el límite efectivo es el mínimo entre red y puertos. La regla de siempre se mantiene: **sin puerto instalado en la cara que toca un tanque, la tubería de líquidos no se conecta ni tiene brazo hacia él**.
+- **Puertos y filtros de fluido:** la llave (`linepipes:pipe_wrench`) gira la flecha (`in` extrae, `out` inserta), con `Shift` quita el puerto o desconecta la cara; los modos `auto/pull/push/off` funcionan con `/linepipes mode` y la lógica de flechas/prioridad/orden/distancia es la de la red de ítems. Cada puerto tiene filtro de fluido de extracción e inserción (lista blanca/negra, 15 entradas máx., slots activos según tier) que se configura con **clic derecho con una cubeta o contenedor de fluido** sobre la cara con puerto (añade ese fluido al filtro de extracción si la flecha es `in`, o al de inserción si es `out`) o con `/linepipes fluidfilter <pos> <cara> extract|insert add|clear|list|whitelist|blacklist ...` (acepta id de fluido o cubeta/contenedor, p. ej. `minecraft:water` o `minecraft:lava_bucket`).
+- **Caudal y capacidad de líquido por metal y grosor:** cada canal tiene su propio presupuesto por ciclo (10 ticks; Oro cada 5 ticks). Caudal en mB/ciclo por canal: Cobre 250/500/1000/2000, Hierro 500/1000/2000/4000, Oro 1000/2000/4000/8000, Netherita 2000/4000/8000/16000 para 1x/2x/4x/8x. La capacidad de buffer de cada canal es 4 veces ese caudal (Cobre 1000/2000/4000/8000, Hierro 2000/4000/8000/16000, Oro 4000/8000/16000/32000, Netherita 8000/16000/32000/64000 mB). `/linepipes capacityfluid <tier> <grosor>` imprime la tabla exacta; el caudal efectivo en mB/s es ×2 (×4 en Oro por su impulso de 5 ticks).
+- **Aspecto, recetas e idiomas:** marco metálico + ventana de vidrio azulada con gota de agua, 208 modelos (16 bloques × 13), 16 texturas de bloque, 16 iconos, blockstates de 13 entradas con `ArmState` (sin brazo / `out` / `in`: 3^6 = 729 estados por bloque para no agotar la memoria del servidor) y textos completos en `en_us`, `es_es` y `es_mx`. Recetas: 1x = 1 tubería física 1x del metal + 4 cristales + 1 cubo; 2x/4x/8x = 8 lingotes del metal alrededor de la tubería de líquidos del grosor anterior (2x rinde 2; 4x/8x rinden 1).
+- **Multi-canal en la práctica:** agua y lava en el mismo tanque fuente viajan a la vez por la misma línea (cada una en su canal, 500 mB/ciclo por canal en Hierro 1x = 1000 mB/ciclo en total), se entregan en tanques separados o según los filtros de cada tanque destino y nunca se mezclan. Si el destino está casi lleno, el sobrante queda retenido en el canal de la tubería y se persiste en NBT al guardar/descargar/recargar el chunk sin perder mB. `/linepipes info` (red de líquidos) y `/linepipes jade <pos>` muestran metal, grosor, canales, capacidad y flujo por canal, filtros y contenido de cada canal.
+- **Jade opcional:** sigue siendo `compileOnly` 11.13.1+forge y el jar no contiene clases `snownee.jade`; el HUD muestra metal, grosor, mB/ciclo y mB/s por canal, capacidad por canal, **cada canal con nombre de fluido y mB** (`Canal 1: Agua 500/2000 mB` o «vacío») y el estado (canales usados y puertos instalados). Sin Jade el mod arranca y funciona igual.
+
 ## Recetas para creativo y JEI
 
 - **Tubería de línea de cobre 1x (x2):** 4 lingotes de cobre alrededor de una tolva.
@@ -141,14 +159,16 @@ Las **tuberías inalámbricas** (`linepipes:wireless_line_pipe_t1`..`t5` para Co
 - **Grosores 2x/4x/8x:** 8 lingotes (u 8 netheritas) alrededor de la tubería del grosor anterior del mismo metal; 2x rinde 2 y 4x/8x rinden 1 (ver H4-F1).
 - **Adaptador de tubería (x2):** 4 lingotes de hierro alrededor de 1 vidrio.
 - **Tuberías inalámbricas T1..T5 (por metal):** T1 = 4 vidrios + 4 Perlas de Ender alrededor de la tubería física 1x del metal; T2 = 4 lingotes + 4 Perlas alrededor de T1; T3 = 8 Perlas alrededor de T2; T4 = 4 Perlas + 4 Ojos de Ender alrededor de T3; T5 = 8 Ojos de Ender alrededor de T4 (ver H5-F1).
+- **Tuberías de líquidos (por metal):** 1x = tubería física 1x del metal + 4 cristales + 1 cubo; 2x/4x/8x = 8 lingotes del metal alrededor de la tubería de líquidos del grosor anterior (2x rinde 2; 4x y 8x rinden 1).
+- **Tanque de prueba:** 4 lingotes de hierro + 4 cristales + 1 cubo.
 - **Puerto de conexión (x4):** 4 lingotes de cobre alrededor de 1 vidrio.
 - **Puerto de hierro (x4):** 4 lingotes de hierro alrededor de 1 vidrio.
 - **Puerto de oro (x4):** 4 lingotes de oro alrededor de 1 vidrio.
 - **Puerto de netherita (x4):** 4 netheritas alrededor de 1 vidrio.
 - **Marcador de puerto:** 3 lingotes de cobre y 1 redstone.
 - **Llave de tubería:** 3 lingotes de cobre en diagonal y 1 palo.
-- Todos los bloques e ítems (16 tuberías físicas: 4 metales × 4 grosores; 20 tuberías inalámbricas: 4 metales × 5 alcances; 4 puertos; marcador; llave; adaptador) están en la pestaña **LinePipes** de creativo; las tuberías y el adaptador aparecen además en **Bloque de redstone** y los puertos, el marcador y la llave en **Herramientas y utilidades**.
-- JEI muestra las 43 recetas y los items automáticamente.
+- Todos los bloques e ítems (16 tuberías físicas: 4 metales × 4 grosores; 20 tuberías inalámbricas: 4 metales × 5 alcances; 16 tuberías de líquidos: 4 metales × 4 grosores; 4 puertos; marcador; llave; adaptador; tanque de prueba) están en la pestaña **LinePipes** de creativo; las tuberías y el adaptador aparecen además en **Bloque de redstone** y los puertos, el marcador, la llave y el tanque de prueba en **Herramientas y utilidades**.
+- JEI muestra las 60 recetas y los items automáticamente.
 
 ## Qué hace el despacho
 
@@ -181,7 +201,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=1.1.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=1.2.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -212,6 +232,7 @@ python tools\test_h4f1.py
 python tools\test_h4f2.py
 python tools\test_h4f3.py
 python tools\test_h5f1.py
+python tools\test_h6f1.py
 ```
 
 `check_models.py` no necesita servidor: revisa modelos, flechas, texturas de los 4 tiers de tubería y puerto, recetas, loot tables e idiomas, valida el núcleo de 13 elementos y cada brazo de 9 (vidrio `#glass`, marco `#frame`, 4 caras `#side` y tapa `#cap` exterior), que no haya caras coplanares solapadas dentro de un modelo ni entre núcleo y brazos, que los 4 modelos de ítem de tubería usen `minecraft:item/generated` con su `layer0`; exige `"render_type": "minecraft:cutout"` en los 364 modelos de tubería (91 base de 1x + 273 de 2x/4x/8x) y valida los 7 modelos del Adaptador, alpha 0/255 con píxeles de ambos tipos en `*_core.png` y `*_arm.png`, alpha 255 completo en `*_frame.png`, `*_cap.png` y `*_socket.png`, y que todos los PNG decodifiquen completos; también valida que `PipePortRenderer` asocie las 6 direcciones a su cara geométrica correcta sin usar `ordinal()` y elija el collar por tier. Desde la 0.8.2 exige el vidrio del núcleo `[6.0, 6.0, 6.0]`..`[10.0, 10.0, 10.0]`; `test_v082.py` (23 comprobaciones, sin servidor) valida la `VoxelShape` 5.45..10.55, las cajas de collar, banda y boca, los modelos delgados y que las flechas de la banda sigan el eje del puerto en las 24 caras laterales. `test_v070.py` (16 pruebas) cubre los 4 tiers: no conexión entre tiers distintos, velocidad exacta por ciclo (1/4/16/32), cadencia de 10 ticks, combinaciones mixtas puerto/tubería, presupuesto compartido y round-robin, slots de filtro 3/6/9/15, GUI por tier con velocidad efectiva, rechazo de reemplazo, drops exactos por tier, retiro con llave agachado, rotura supervivencia/creativo y migración NBT 0.6.0. `test_v083.py` (18 comprobaciones, actualizado en 0.8.4 a la regla de puertos) valida las texturas de triángulos 0.8.3, la auto-orientación al colocar (cofre → tubería → tubería → tubería y cambios de vecino; junto al cofre sin puerto `west=false,east=true` y `west_arrow=in`), la desconexión/reconexión manual con llave entre tuberías, la persistencia NBT y tras `neighborChanged`, la precedencia del puerto (con puerto solo al oeste `west=true,east=false`; sin puerto `west=false,east=false`) y el clic normal `in ↔ out`. `test_v084.py` valida la regla nueva: sin puerto no hay brazo ni conexión hacia el cofre, instalar con ítem o comando conecta y transfiere, quitar con `Shift + llave` desconecta, tubería-tubería y desconexión manual siguen funcionando, y colocar contra un cofre deja la cara `IN` con brazo oculto hasta instalar el puerto. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo, marcar puertos y girar la flecha. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a las casillas visibles del modo activo y de vuelta, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo). `test_v060.py` (13 pruebas) cubre el mapeo de caras del renderizador, el layout de la GUI única en los tres idiomas con elipsis, las traducciones y versión, el modo por flecha, el giro con la llave actualizando `Visuals`, la GUI de Extracción y la de Inserción, el shift-clic al filtro visible, el despacho al girar flechas, el estado pausado y los drops de ambos filtros tras alternar modos.
@@ -232,6 +253,10 @@ python tools\test_h5f1.py
 ### Pruebas del Hito 5 (1.1.0)
 
 - `tools/test_h5f1.py` (10): H5-F1 tuberías inalámbricas: contrato estático de los 20 bloques/ítems, 260 modelos, recetas con Perla/Ojo de Ender, textos en 3 idiomas, estado reducido y Jade opcional aislado; alcances T1 (mismo chunk), T2 (3×3 chunks), T3 (5×5), T4 (toda la dimensión) y T5 (interdimensional Overworld↔Nether) con sus casos fuera de alcance y alcance efectivo mínimo; regla de ambos chunks cargados (descarga sin transferencia, sin forzar carga y reanudación con el enlace NBT persistente); velocidad 4/ciclo (8/s) y filtros whitelist; Adaptador obligatorio con física 2x y tope 1x; mismo metal y sin puerto sin contenedor; Jade con/sin mod real.
+
+### Pruebas del Hito 6 (1.2.0)
+
+- `tools/test_h6f1.py` (8): H6-F1 tuberías multi-canal para líquidos: contrato estático (16 bloques/ítems, 208 modelos, `ArmState` de 729 estados, texturas/iconos/recetas/loot/tag, tanque de prueba 4×16 000 mB, textos en 3 idiomas, tabla de caudal y buffer, contrato Java/NBT/`IFluidHandler`/puertos/llave/comandos, Jade opcional aislado, versión/docs 1.2.0 y `check_models`); agua y lava simultáneas por la misma línea en canales independientes sin mezcla; filtros de inserción y extracción (incluida cubeta resuelta a fluido) y comandos de filtro; regla sin puerto no conexión a tanque y rechazo en cofre; mismo metal, grosores, Adaptador con caudal al mínimo, Hierro 2x, puerto de Cobre y tabla de capacidad; persistencia NBT de 400 mB de agua + 400 mB de lava al descargar/recargar chunk y entrega posterior separada; Jade/diagnóstico con canales, fluido, mB y capacidad; e interacción real con bot mineflayer (llave, puerto y cubeta sobre la tubería).
 
 ## Versión e historial
 
@@ -268,6 +293,7 @@ python tools\gen_copper_oxidation.py
 python tools\gen_thickness.py
 python tools\gen_adapter.py
 python tools\gen_wireless.py
+python tools\gen_liquid.py
 ```
 
 `gen-textures.mjs` dibuja las texturas de 16x16 (`pipe_core`, `pipe_arm` con la flecha y `pipe_cap`), `gen_pipe_wrench.py` el icono de la llave, `gen_port.py` el del puerto y `gen_port_visual_textures.py` las texturas del puerto instalado (`port_collar`, `pipe_socket` y los indicadores `port_indicator_extract/insert/both/off`). `gen_assets.py` genera los modelos de cada brazo en sus dos sentidos (normal e `_in`), el blockstate con las propiedades `<cara>_arrow`, la loot table y el modelo del item de la tubería.

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "linepipes:item/iron_liquid_line_pipe"
+  }
+}

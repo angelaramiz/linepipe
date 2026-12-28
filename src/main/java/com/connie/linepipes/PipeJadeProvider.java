@@ -1,9 +1,14 @@
 package com.connie.linepipes;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraftforge.fluids.FluidStack;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
 import snownee.jade.api.IServerDataProvider;
@@ -31,6 +36,11 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
 
     @Override
     public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+        if (accessor.getBlockState().getBlock() instanceof LiquidPipeBlock
+            && accessor.getBlockEntity() instanceof LiquidPipeBlockEntity liquid) {
+            data.merge(PipeDisplayData.build(liquid, accessor.getBlockState()));
+            return;
+        }
         if (!(accessor.getBlockState().getBlock() instanceof PipeBlock)
             || !(accessor.getBlockEntity() instanceof PipeBlockEntity pipe)) {
             return;
@@ -47,6 +57,41 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         PipeTier tier = PipeTier.byName(data.getString(PipeDisplayData.TIER));
         PipeThickness thickness = PipeThickness.byId(data.getString(PipeDisplayData.THICKNESS));
         if (tier == null || thickness == null) {
+            return;
+        }
+        if (data.getBoolean(PipeDisplayData.LIQUID)) {
+            tooltip.add(Component.translatable("linepipes.jade.liquid_pipe",
+                tier.label(), Component.translatable(thickness.translationKey()), thickness.id())
+                .withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.translatable("linepipes.jade.liquid_capacity",
+                data.getInt(PipeDisplayData.FLUID_PER_CYCLE),
+                PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.FLUID_PER_SECOND)),
+                data.getInt(PipeDisplayData.CHANNEL_CAPACITY)).withStyle(ChatFormatting.GRAY));
+            int capacity = data.getInt(PipeDisplayData.CHANNEL_CAPACITY);
+            ListTag channels = data.getList(PipeDisplayData.CHANNELS, Tag.TAG_COMPOUND);
+            for (int i = 0; i < channels.size(); i++) {
+                CompoundTag entry = channels.getCompound(i);
+                int index = entry.getInt("Index") + 1;
+                String fluidId = entry.getString("Fluid");
+                int amount = entry.getInt("Amount");
+                if (fluidId.isEmpty() || amount <= 0) {
+                    tooltip.add(Component.translatable("linepipes.jade.liquid_channel_empty",
+                        index, capacity).withStyle(ChatFormatting.DARK_AQUA));
+                    continue;
+                }
+                ResourceLocation key = ResourceLocation.tryParse(fluidId);
+                Fluid fluid = key == null ? null : BuiltInRegistries.FLUID.get(key);
+                Component fluidName = fluid == null
+                    ? Component.literal(fluidId)
+                    : new FluidStack(fluid, 1).getDisplayName();
+                tooltip.add(Component.translatable("linepipes.jade.liquid_channel",
+                    index, fluidName, amount, capacity).withStyle(ChatFormatting.AQUA));
+            }
+            tooltip.add(Component.translatable("linepipes.jade.liquid_status",
+                    data.getInt(PipeDisplayData.USED_CHANNELS),
+                    data.getInt(PipeDisplayData.CHANNEL_COUNT),
+                    data.getInt(PipeDisplayData.PORTS))
+                .withStyle(ChatFormatting.YELLOW));
             return;
         }
         if (data.getBoolean(PipeDisplayData.WIRELESS)) {

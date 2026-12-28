@@ -207,11 +207,15 @@ def dir_vector(name):
 def check_models(check):
     all_names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
     wireless_names = [name for name in all_names if "wireless" in name]
+    liquid_names = [name for name in all_names if name.startswith("liquid_")]
+    tank_names = [name for name in all_names if name == "test_tank.json"]
     names = [name for name in all_names
-             if not name.startswith("adapter_") and "wireless" not in name]
-    check("modelos: hay 631 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5)",
-          len(all_names) == 631 and len(names) == 364 and len(wireless_names) == 260,
-          f"hay {len(all_names)} (fisicas {len(names)}, inalambricas {len(wireless_names)})")
+             if not name.startswith("adapter_") and "wireless" not in name
+             and not name.startswith("liquid_") and name != "test_tank.json"]
+    check("modelos: hay 840 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5 + 208 de las 16 tuberias de liquidos + 1 del tanque de prueba)",
+          len(all_names) == 840 and len(names) == 364 and len(wireless_names) == 260
+          and len(liquid_names) == 208 and len(tank_names) == 1,
+          f"hay {len(all_names)} (fisicas {len(names)}, inalambricas {len(wireless_names)}, liquidos {len(liquid_names)}, tanque {len(tank_names)})")
     prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
     thickness_prefixes = []
     for tag in ("2x", "4x", "8x"):

@@ -1007,6 +1007,294 @@ def check_wireless(check):
     check("inalambr" in toml.lower(), "inalambrica: mods.toml debe describir las tuberias inalambricas")
 
 
+LIQUID_METALS = (
+    {"id": "copper", "block": "liquid_line_pipe", "pipe": "line_pipe", "ingot": "minecraft:copper_ingot",
+     "en": "Copper", "es": "cobre", "src": ""},
+    {"id": "iron", "block": "iron_liquid_line_pipe", "pipe": "iron_line_pipe", "ingot": "minecraft:iron_ingot",
+     "en": "Iron", "es": "hierro", "src": "iron_"},
+    {"id": "gold", "block": "gold_liquid_line_pipe", "pipe": "gold_line_pipe", "ingot": "minecraft:gold_ingot",
+     "en": "Gold", "es": "oro", "src": "gold_"},
+    {"id": "netherite", "block": "netherite_liquid_line_pipe", "pipe": "netherite_line_pipe",
+     "ingot": "minecraft:netherite_ingot", "en": "Netherite", "es": "netherita", "src": "netherite_"},
+)
+LIQUID_THICKNESSES = (("1x", ""), ("2x", "_2x"), ("4x", "_4x"), ("8x", "_8x"))
+
+
+def check_liquids(check):
+    """Valida recursos y contrato Java de las 16 tuberias de liquidos H6-F1."""
+    langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
+             for name in ("en_us", "es_es", "es_mx")}
+    tag = load_json(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
+    lang_keys = (
+        "linepipes.tooltip.liquid", "linepipes.tooltip.liquid_stats",
+        "linepipes.tooltip.pipe_wrench_liquid",
+        "linepipes.jade.liquid_pipe", "linepipes.jade.liquid_capacity",
+        "linepipes.jade.liquid_channel", "linepipes.jade.liquid_channel_empty",
+        "linepipes.jade.liquid_status",
+        "linepipes.message.port_needs_fluid_tank", "linepipes.message.port_no_fluid_tank",
+        "linepipes.message.fluid_port_installed", "linepipes.message.fluid_filter_added",
+        "linepipes.message.fluid_filter_exists", "block.linepipes.test_tank",
+    )
+    for key in lang_keys:
+        check(all(key in langs[name] and str(langs[name][key]).strip() for name in langs),
+              f"liquidos: falta texto {key} en algun idioma")
+        if all(key in langs[name] for name in langs):
+            check(langs["es_es"][key] != langs["en_us"][key] and langs["es_mx"][key] != langs["en_us"][key],
+                  f"liquidos: {key} sin traducir en es_es/es_mx")
+    model_count = 0
+    block_ids = []
+    for metal in LIQUID_METALS:
+        tex_prefix = f"liquid_{metal['id']}_pipe_"
+        frame_tex = f"{MOD}:block/{tex_prefix}frame"
+        core_tex = f"{MOD}:block/{tex_prefix}core"
+        arm_tex = f"{MOD}:block/{tex_prefix}arm"
+        cap_tex = f"{MOD}:block/{tex_prefix}cap"
+        for kind, mode in (("frame", "opaque"), ("core", "glass"), ("arm", "glass"), ("cap", "opaque")):
+            rel = f"textures/block/{tex_prefix}{kind}.png"
+            check(os.path.exists(os.path.join(ASSETS, rel)), f"liquidos: falta textura {rel}")
+            if os.path.exists(os.path.join(ASSETS, rel)):
+                check_png_alpha(check, rel, mode)
+        for tag_name, suffix in LIQUID_THICKNESSES:
+            prefix = f"liquid_{metal['id']}_{tag_name}_"
+            core_name = f"{prefix}line_pipe_core"
+            core_path = os.path.join(ASSETS, "models", "block", core_name + ".json")
+            check(os.path.exists(core_path), f"liquidos: falta modelo {core_name}")
+            if os.path.exists(core_path):
+                core = load_json(core_path)
+                check(core.get("render_type") == "minecraft:cutout",
+                      f"liquidos: {core_name} sin cutout")
+                textures = core.get("textures", {})
+                expected_tex = {"particle": frame_tex, "frame": frame_tex, "glass": core_tex}
+                check(all(textures.get(k) == v for k, v in expected_tex.items()),
+                      f"liquidos: {core_name} texturas inesperadas {textures}")
+                elements = core.get("elements", [])
+                check(len(elements) == 13,
+                      f"liquidos: {core_name} debe tener 13 elementos y tiene {len(elements)}")
+                check(not coplanar_overlaps(elements),
+                      f"liquidos: {core_name} con caras coplanares")
+                check(any("#glass" in {d.get("texture") for d in e.get("faces", {}).values()}
+                          for e in elements),
+                      f"liquidos: {core_name} sin ventana de vidrio")
+                model_count += 1
+            for arm in SIDES:
+                for arm_suffix in ("", "_in"):
+                    arm_name = f"{prefix}line_pipe_arm_{arm}{arm_suffix}"
+                    arm_path = os.path.join(ASSETS, "models", "block", arm_name + ".json")
+                    check(os.path.exists(arm_path), f"liquidos: falta modelo {arm_name}")
+                    if not os.path.exists(arm_path):
+                        continue
+                    data = load_json(arm_path)
+                    check(data.get("render_type") == "minecraft:cutout",
+                          f"liquidos: {arm_name} sin cutout")
+                    textures = data.get("textures", {})
+                    expected = {"particle": frame_tex, "frame": frame_tex,
+                                "side": arm_tex, "cap": cap_tex}
+                    check(all(textures.get(k) == v for k, v in expected.items()),
+                          f"liquidos: {arm_name} texturas inesperadas {textures}")
+                    elements = data.get("elements", [])
+                    check(len(elements) == 9,
+                          f"liquidos: {arm_name} debe tener 9 elementos y tiene {len(elements)}")
+                    check(not coplanar_overlaps(elements),
+                          f"liquidos: {arm_name} con caras coplanares")
+                    side_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
+                                     if f.get("texture") == "#side")
+                    cap_faces = sum(1 for e in elements for f in e.get("faces", {}).values()
+                                    if f.get("texture") == "#cap")
+                    check(side_faces == 4 and cap_faces == 1,
+                          f"liquidos: {arm_name} debe tener 4 caras #side y 1 #cap")
+                    model_count += 1
+            block_id = f"{metal['block']}{suffix}"
+            block_ids.append(block_id)
+            state_path = os.path.join(ASSETS, "blockstates", block_id + ".json")
+            check(os.path.exists(state_path), f"liquidos: falta blockstate {block_id}")
+            if os.path.exists(state_path):
+                entries = load_json(state_path).get("multipart", [])
+                check(len(entries) == 13,
+                      f"liquidos: blockstate {block_id} con {len(entries)} entradas (esperadas 13)")
+                seen_models = set()
+                for entry in entries:
+                    model = entry.get("apply", {}).get("model", "")
+                    stem = model.split("/", 1)[-1]
+                    seen_models.add(stem)
+                    check(os.path.exists(os.path.join(ASSETS, "models", "block", stem + ".json")),
+                          f"liquidos: {block_id} referencia modelo ausente {stem}")
+                    when = entry.get("when") or {}
+                    check("oxidation" not in when and "waxed" not in when,
+                          f"liquidos: {block_id} no debe usar oxidation/waxed")
+                    if when:
+                        keys = list(when.keys())
+                        check(len(keys) == 1 and keys[0].endswith("_arm")
+                              and when[keys[0]] in ("out", "in"),
+                              f"liquidos: {block_id} condicion de brazo invalida {when}")
+                expected_models = {f"{prefix}line_pipe_core"}
+                for arm in SIDES:
+                    expected_models.add(f"{prefix}line_pipe_arm_{arm}")
+                    expected_models.add(f"{prefix}line_pipe_arm_{arm}_in")
+                check(seen_models == expected_models,
+                      f"liquidos: blockstate {block_id} no cubre exactamente sus modelos")
+            item_model_path = os.path.join(ASSETS, "models", "item", block_id + ".json")
+            check(os.path.exists(item_model_path), f"liquidos: falta modelo de item {block_id}")
+            if os.path.exists(item_model_path):
+                item_model = load_json(item_model_path)
+                check(item_model.get("parent") == "minecraft:item/generated"
+                      and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
+                      f"liquidos: modelo de item {block_id} inesperado")
+            check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
+            recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
+            check(os.path.exists(recipe_path), f"liquidos: falta receta {block_id}")
+            if os.path.exists(recipe_path):
+                recipe = load_json(recipe_path)
+                check(recipe.get("result", {}).get("item") == f"{MOD}:{block_id}",
+                      f"liquidos: receta {block_id} con resultado inesperado")
+                key = recipe.get("key", {})
+                ingredients = [v.get("item") for v in key.values()]
+                if tag_name == "1x":
+                    check(key.get("P", {}).get("item") == f"{MOD}:{metal['pipe']}",
+                          f"liquidos: receta {block_id} debe partir de {metal['pipe']}")
+                    check("minecraft:glass" in ingredients and "minecraft:bucket" in ingredients,
+                          f"liquidos: receta {block_id} sin cristal o cubo")
+                else:
+                    previous_tag, previous_suffix = LIQUID_THICKNESSES[
+                        [t for t, _ in LIQUID_THICKNESSES].index(tag_name) - 1]
+                    previous = f"{metal['block']}{previous_suffix}"
+                    check(key.get("P", {}).get("item") == f"{MOD}:{previous}",
+                          f"liquidos: receta {block_id} debe encadenar desde {previous}")
+                    check(key.get("M", {}).get("item") == metal["ingot"],
+                          f"liquidos: receta {block_id} sin lingote {metal['ingot']}")
+            loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", block_id + ".json")
+            check(os.path.exists(loot_path), f"liquidos: falta loot table {block_id}")
+            if os.path.exists(loot_path):
+                loot = load_json(loot_path)
+                entries = [e.get("name") for pool in loot.get("pools", []) for e in pool.get("entries", [])]
+                check(f"{MOD}:{block_id}" in entries, f"liquidos: loot {block_id} no suelta su bloque")
+            check(f"{MOD}:{block_id}" in tag.get("values", []),
+                  f"liquidos: {block_id} fuera de mineable/pickaxe")
+            for lang, data in langs.items():
+                key_name = f"block.linepipes.{block_id}"
+                check(key_name in data and str(data[key_name]).strip(),
+                      f"liquidos: falta {key_name} en {lang}")
+                if key_name in data and lang != "en_us":
+                    check(data[key_name] != langs["en_us"].get(key_name),
+                          f"liquidos: {key_name} sin traducir en {lang}")
+    check(len(block_ids) == 16, f"liquidos: se esperaban 16 bloques y hay {len(block_ids)}")
+    check(model_count == 208, f"liquidos: se esperaban 208 modelos y hay {model_count}")
+
+    # Tanque de prueba: bloque, entidad, modelos, texturas, receta, loot, tag e idioma.
+    check_png(check, "textures/block/test_tank_frame.png", "tanque: marco")
+    check_png_alpha(check, "textures/block/test_tank_frame.png", "opaque")
+    check_png(check, "textures/block/test_tank_glass.png", "tanque: cristal")
+    check_png_alpha(check, "textures/block/test_tank_glass.png", "glass")
+    check_png(check, "textures/item/test_tank.png", "tanque: icono")
+    check(os.path.exists(os.path.join(ASSETS, "models", "block", "test_tank.json")),
+          "tanque: falta modelo de bloque")
+    if os.path.exists(os.path.join(ASSETS, "models", "block", "test_tank.json")):
+        tank_model = load_json(os.path.join(ASSETS, "models", "block", "test_tank.json"))
+        check(tank_model.get("render_type") == "minecraft:cutout"
+              and len(tank_model.get("elements", [])) == 7,
+              "tanque: modelo inesperado")
+        textures = tank_model.get("textures", {})
+        check(textures.get("frame") == f"{MOD}:block/test_tank_frame"
+              and textures.get("glass") == f"{MOD}:block/test_tank_glass",
+              "tanque: texturas inesperadas")
+    state_path = os.path.join(ASSETS, "blockstates", "test_tank.json")
+    check(os.path.exists(state_path)
+          and load_json(state_path).get("variants", {}).get("", {}).get("model")
+          == f"{MOD}:block/test_tank",
+          "tanque: blockstate inesperado")
+    item_model_path = os.path.join(ASSETS, "models", "item", "test_tank.json")
+    check(os.path.exists(item_model_path)
+          and load_json(item_model_path).get("textures", {}).get("layer0")
+          == f"{MOD}:item/test_tank",
+          "tanque: modelo de item inesperado")
+    recipe_path = os.path.join(RES, "data", MOD, "recipes", "test_tank.json")
+    check(os.path.exists(recipe_path), "tanque: falta receta")
+    if os.path.exists(recipe_path):
+        recipe = load_json(recipe_path)
+        check(recipe.get("result", {}).get("item") == f"{MOD}:test_tank",
+              "tanque: receta con resultado inesperado")
+    loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", "test_tank.json")
+    check(os.path.exists(loot_path), "tanque: falta loot table")
+    if os.path.exists(loot_path):
+        entries = [e.get("name") for pool in load_json(loot_path).get("pools", [])
+                   for e in pool.get("entries", [])]
+        check(f"{MOD}:test_tank" in entries, "tanque: loot no suelta test_tank")
+    check(f"{MOD}:test_tank" in tag.get("values", []), "tanque: fuera de mineable/pickaxe")
+
+    # Contrato Java H6-F1.
+    files = {}
+    for name in ("LiquidPipeBlock.java", "LiquidPipeBlockEntity.java", "LiquidNetwork.java",
+                 "FluidFilter.java", "TestTankBlock.java", "TestTankBlockEntity.java",
+                 "LiquidPipeItem.java", "LinePipes.java", "PipeTier.java", "AdapterBlock.java",
+                 "PortItem.java", "PipeWrenchItem.java", "PipeDisplayData.java",
+                 "PipeJadeProvider.java", "JadePlugin.java", "LinePipesCommand.java"):
+        path = os.path.join(JAVA_DIR, name)
+        check(os.path.isfile(path), f"liquidos: falta {name}")
+        if os.path.isfile(path):
+            files[name] = open(path, encoding="utf-8").read()
+    if len(files) == 17:
+        for needle in ("extends BaseEntityBlock", "ForgeCapabilities.FLUID_HANDLER",
+                       "pipeEntity.hasPort(direction)", "LiquidPipeBlockEntity",
+                       "EnumProperty<ArmState>", "ArmState.NONE", "hasFluidHandlerAt"):
+            check(needle in files["LiquidPipeBlock.java"], f"liquidos: LiquidPipeBlock sin {needle}")
+        for needle in ("PipeTier.LIQUID_CHANNELS", "FluidStack[] channels", 'tag.put("Channels"',
+                       '"Channels"', 'tag.put("FluidPortFilters"', "insertFluid",
+                       "extractFluid", "roomForFluid", "channelCapacity", "FluidFilter"):
+            check(needle in files["LiquidPipeBlockEntity.java"],
+                  f"liquidos: LiquidPipeBlockEntity sin {needle}")
+        for needle in ("IFluidHandler", "FluidBudget", "pumpSources", "flushPipe",
+                       "directedEdges", "instanceof AdapterBlock", "instanceof LiquidPipeBlock",
+                       "FluidAction.SIMULATE", "FluidAction.EXECUTE", "fluidPerCycleAtThickness"):
+            check(needle in files["LiquidNetwork.java"], f"liquidos: LiquidNetwork sin {needle}")
+        for needle in ("FluidUtil.getFluidContained", "FluidStack", "activeSlots", "whitelist",
+                       "addFluid", "allows", 'tag.put("Fluids"'):
+            check(needle in files["FluidFilter.java"], f"liquidos: FluidFilter sin {needle}")
+        for needle in ("ForgeCapabilities.FLUID_HANDLER", "TANKS = 4", "CAPACITY = 16000",
+                       'tag.put("Tanks"', "implements IFluidHandler"):
+            check(needle in files["TestTankBlockEntity.java"],
+                  f"liquidos: TestTankBlockEntity sin {needle}")
+        for needle in ("FluidUtil.interactWithFluidHandler", "extends BaseEntityBlock"):
+            check(needle in files["TestTankBlock.java"], f"liquidos: TestTankBlock sin {needle}")
+        for needle in ("extends BlockItem", "linepipes.tooltip.liquid_stats"):
+            check(needle in files["LiquidPipeItem.java"], f"liquidos: LiquidPipeItem sin {needle}")
+        for needle in ('"liquid_line_pipe"', '"liquid_line_pipe_2x"', '"iron_liquid_line_pipe"',
+                       '"gold_liquid_line_pipe_4x"', '"netherite_liquid_line_pipe_8x"',
+                       '"test_tank"', "new LiquidPipeBlock", "new LiquidPipeItem",
+                       "new TestTankBlock", "LiquidNetwork::onServerTick"):
+            check(needle in files["LinePipes.java"], f"liquidos: LinePipes sin {needle}")
+        for needle in ("fluidPerCycle()", "fluidPerCycleAtThickness", "fluidPerSecondAtThickness",
+                       "fluidBufferAtThickness", "LIQUID_CHANNELS = 4"):
+            check(needle in files["PipeTier.java"], f"liquidos: PipeTier sin {needle}")
+        check("neighbour instanceof LiquidPipeBlock" in files["AdapterBlock.java"],
+              "liquidos: AdapterBlock debe conectar tuberias de liquidos")
+        for needle in ("useOnLiquidPipe", "LiquidPipeBlock.fluidFaceFor", "installPort(face, tier)"):
+            check(needle in files["PortItem.java"], f"liquidos: PortItem sin {needle}")
+        for needle in ("useOnLiquid", "LiquidPipeBlock.setArrow", "LiquidPipeBlock.toggleManualConnection"):
+            check(needle in files["PipeWrenchItem.java"], f"liquidos: PipeWrenchItem sin {needle}")
+        for needle in ("LIQUID", "CHANNELS", "FLUID_PER_CYCLE", "summary(LiquidPipeBlockEntity",
+                       "channelCapacity"):
+            check(needle in files["PipeDisplayData.java"], f"liquidos: PipeDisplayData sin {needle}")
+        for needle in ("LiquidPipeBlockEntity", "FluidStack", "linepipes.jade.liquid_pipe",
+                       "linepipes.jade.liquid_capacity", "linepipes.jade.liquid_channel",
+                       "linepipes.jade.liquid_channel_empty", "linepipes.jade.liquid_status"):
+            check(needle in files["PipeJadeProvider.java"], f"liquidos: PipeJadeProvider sin {needle}")
+        for needle in ("registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class)",
+                       "registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class)",
+                       "registerBlockDataProvider(PipeJadeProvider.INSTANCE, PipeBlockEntity.class)",
+                       "registerBlockComponent(PipeJadeProvider.INSTANCE, PipeBlock.class)"):
+            check(needle in files["JadePlugin.java"], f"liquidos: JadePlugin sin {needle}")
+        for needle in ('literal("fluidfilter")', "fluidCapacity", "tankFill", "parseFluidArgument",
+                       "LiquidNetwork.force", "LiquidPipeBlockEntity"):
+            check(needle in files["LinePipesCommand.java"],
+                  f"liquidos: LinePipesCommand sin {needle}")
+        for needle in ("enum ArmState", "NONE(", "OUT(", "IN("):
+            check(needle in files["ArmState.java"], f"liquidos: ArmState sin {needle}")
+    toml = open(os.path.join(RES, "META-INF", "mods.toml"), encoding="utf-8").read()
+    lower = toml.lower()
+    check("liquidos" in lower or "líquidos" in lower, "liquidos: mods.toml debe describir los liquidos")
+    check("multi-canal" in lower or "multicanal" in lower,
+          "liquidos: mods.toml debe mencionar multi-canal")
+
+
 def check_pipe_tier_java(check):
     path = os.path.join(JAVA_DIR, "PipeTier.java")
     check(os.path.isfile(path), "falta PipeTier.java")
@@ -1060,6 +1348,7 @@ def main():
         check_port_tier(check, tier)
     check_adapter(check)
     check_wireless(check)
+    check_liquids(check)
 
     # --- Renderizador del puerto: cada Direction en su cara geometrica y collar por tier
     check_renderer_directions(check)
@@ -1176,7 +1465,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de 4 tiers fisicos y 20 tuberias inalambricas (modelos, flechas, renderizador, recetas, loot e idiomas).")
+    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 20 tuberias inalambricas, 16 tuberias de liquidos multi-canal y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 

@@ -62,7 +62,8 @@ def base_models():
     models_dir = os.path.join(ASSETS, "models", "block")
     return sorted(name[:-5] for name in os.listdir(models_dir)
                   if name.endswith(".json") and not thickness_model_stem(name[:-5])
-                  and "wireless" not in name)
+                  and "wireless" not in name
+                  and "liquid_" not in name and name != "test_tank.json")
 
 
 def thickness_model_stem(stem):

@@ -52,6 +52,9 @@ public class PortItem extends Item {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
         BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof LiquidPipeBlock) {
+            return useOnLiquidPipe(context, level, pos);
+        }
         if (!(state.getBlock() instanceof PipeBlock)) {
             return InteractionResult.PASS;
         }
@@ -101,6 +104,57 @@ public class PortItem extends Item {
         }
         if (player instanceof ServerPlayer serverPlayer) {
             PipeBlock.openPortScreen(serverPlayer, pos, face);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    /** Instala el mismo item de puerto en una tuberia de liquidos junto a un tanque. */
+    private InteractionResult useOnLiquidPipe(UseOnContext context, Level level, BlockPos pos) {
+        if (level.isClientSide) {
+            return InteractionResult.sidedSuccess(true);
+        }
+        if (!(level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity pipe)) {
+            return InteractionResult.PASS;
+        }
+        Player player = context.getPlayer();
+        Direction face = LiquidPipeBlock.fluidFaceFor(level, pos, context.getClickedFace(),
+            context.getClickLocation());
+        if (face == null) {
+            if (player != null) {
+                player.displayClientMessage(
+                    Component.translatable("linepipes.message.port_needs_fluid_tank"), true);
+            }
+            return InteractionResult.CONSUME;
+        }
+        if (pipe.hasPort(face)) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_already_installed",
+                    Component.translatable("linepipes.face." + face.getName()),
+                    pipe.portTier(face).label()), true);
+            }
+            return InteractionResult.CONSUME;
+        }
+        if (!pipe.installPort(face, tier)) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_already_installed",
+                    Component.translatable("linepipes.face." + face.getName()),
+                    pipe.portTier(face).label()), true);
+            }
+            return InteractionResult.CONSUME;
+        }
+        if (player != null && !player.getAbilities().instabuild) {
+            context.getItemInHand().shrink(1);
+        }
+        level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM,
+            SoundSource.BLOCKS, 0.7F, 1.15F);
+        if (player != null) {
+            Component tank = level.getBlockState(pos.relative(face)).getBlock().getName();
+            player.displayClientMessage(Component.translatable(
+                "linepipes.message.fluid_port_installed",
+                Component.translatable("linepipes.face." + face.getName()), tank,
+                tier.label()), true);
         }
         return InteractionResult.CONSUME;
     }

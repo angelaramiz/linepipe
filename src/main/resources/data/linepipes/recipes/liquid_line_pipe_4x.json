@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "MMM",
+    "MPM",
+    "MMM"
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:copper_ingot"
+    },
+    "P": {
+      "item": "linepipes:liquid_line_pipe_2x"
+    }
+  },
+  "result": {
+    "item": "linepipes:liquid_line_pipe_4x",
+    "count": 1
+  }
+}

@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `1.0.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `1.2.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -73,6 +73,7 @@ python tools\test_h4f1.py
 python tools\test_h4f2.py
 python tools\test_h4f3.py
 python tools\test_h5f1.py
+python tools\test_h6f1.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -94,6 +95,7 @@ python tools\test_h5f1.py
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
 - `test_h3f1.py` (7): H3-F1 Netherite (recursos, registro, recetas, tags, idiomas, alias, migracion `MissingMappingsEvent`/ordinal 3, explosion TNT y rotura por jugador).
 - `test_h3f2.py` (5): H3-F2 Round-Robin del Hierro (reparto parejo, salida llena/desconectada omitida y reincorporada sin acaparar, `RoundRobinTurn` persistente).
+- `test_h6f1.py` (8): H6-F1 tuberias multi-canal para liquidos (4 canales, agua y lava simultaneas sin mezcla, filtros de fluido con cubeta/comando, sin puerto sin conexion, misma red/mismo metal/Adaptador con caudal al minimo, tabla de capacidad, tanque de prueba, persistencia NBT de canales, Jade con/sin mod real) y documentacion 1.2.0.
 - `test_h5f1.py` (10): H5-F1 tuberias inalambricas con Perla de Ender (T1 mismo chunk, T2 3x3, T3 5x5, T4 toda la dimension, T5 interdimensional), enlace 1:1, ambos chunks cargados sin forzar carga, velocidad y filtros, Adaptador/mismo metal/puerto, Jade con y sin mod real y documentacion 1.1.0.
 - `test_h3f3.py` (7): H3-F3 oxidacion/encerado del Cobre, impulso del Oro, capacidad de Netherite por grosor y handler de limite 1024 (`tools/h3f3_testmod`, jar auxiliar `h3test-1.0.0.jar` que no forma parte del mod; se compila con `gradle build` dentro de `tools/h3f3_testmod` y solo hace falta para la ultima comprobacion).
 - `test_h4f1.py` (5): H4-F1 grosores 1x/2x/4x/8x en los 4 metales, 364 modelos, recetas con mas material, tabla de capacidades, buffer 4/8/16/32 con persistencia NBT y drops exactos al romper, sin GUI.
@@ -115,6 +117,7 @@ python tools\gen_tiers.py
 python tools\gen_thickness.py
 python tools\gen_adapter.py
 python tools\gen_wireless.py
+python tools\gen_liquid.py
 ```
 
-Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. `gen_thickness.py` replica los 91 modelos base en 2x/4x/8x (364 modelos de tuberia), genera blockstates, iconos, recetas con mas material, loot y traducciones por grosor; `gen_adapter.py` genera texturas, 7 modelos, blockstate, receta, loot, tag y nombres del Adaptador; `gen_wireless.py` genera las 20 tuberias inalambricas (260 modelos, texturas con perlas T1..T5, iconos, recetas, loot, tag y textos). Para 1.1.0 los recursos vigentes son los del repo; `gen_tiers.py`/`gen_assets.py` se conservan como referencia historica.
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. `gen_thickness.py` replica los 91 modelos base en 2x/4x/8x (364 modelos de tuberia), genera blockstates, iconos, recetas con mas material, loot y traducciones por grosor; `gen_adapter.py` genera texturas, 7 modelos, blockstate, receta, loot, tag y nombres del Adaptador; `gen_wireless.py` genera las 20 tuberias inalambricas (260 modelos, texturas con perlas T1..T5, iconos, recetas, loot, tag y textos). `gen_liquid.py` genera las 16 tuberias de liquidos (208 modelos, texturas azuladas, iconos, blockstates ArmState, recetas, loot, tag y textos) y el tanque de prueba. Para 1.2.0 los recursos vigentes son los del repo; `gen_tiers.py`/`gen_assets.py` se conservan como referencia historica.

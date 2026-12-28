@@ -20,10 +20,12 @@ public final class JadePlugin implements IWailaPlugin {
     @Override
     public void register(IWailaCommonRegistration registration) {
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, PipeBlockEntity.class);
+        registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class);
     }
 
     @Override
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(PipeJadeProvider.INSTANCE, PipeBlock.class);
+        registration.registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class);
     }
 }

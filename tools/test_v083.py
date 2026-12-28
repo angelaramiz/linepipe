@@ -229,19 +229,20 @@ def test_static_java(check):
     target_arm = method_body(wrench, "targetArm")
     is_arm = method_body(wrench, "isArm")
     wrench_checks = {
-        "puerto primero": ("Direction port = portTarget(pipe, clickedFace, arm, hit);" in shift_src
+        "puerto primero": ("Direction port = portTarget(pipe::hasPort, pos, clickedFace, arm, hit);" in shift_src
                            and "pipe.uninstallPort(level, port, player)" in shift_src
                            and "linepipes.message.port_removed" in shift_src),
         "desconectar": ("PipeBlock.toggleManualConnection(level, pos, arm)" in shift_src
                        and "linepipes.message.face_disconnected" in shift_src
                        and "linepipes.message.face_reconnected" in shift_src
                        and "SoundEvents." in shift_src),
-        "puerto en cara pulsada": ("if (pipe.hasPort(clickedFace))" in port_target
-                                   and "return pipe.hasPort(arm) ? arm : null;" in port_target
-                                   and "PipeBlock.installedPortFor(pipe, clickedFace, hit)" in port_target),
-        "targetArm con desconectadas": ("pipe.isDisconnected(direction)" in is_arm
-                                        and "return state.getValue(PipeBlock.CONNECTIONS.get(direction)) || pipe.isDisconnected(direction);" in is_arm
-                                        and "isArm(state, pipe, clickedFace)" in target_arm),
+        "puerto en cara pulsada": ("if (hasPort.test(clickedFace))" in port_target
+                                   and "return hasPort.test(arm) ? arm : null;" in port_target
+                                   and "return nearestPort(hasPort, pos, hit);" in port_target),
+        "targetArm con desconectadas": ("isArm(connected, disconnected, clickedFace)" in target_arm
+                                        and "isArm(connected, disconnected, direction)" in target_arm
+                                        and "connected.test(direction) || disconnected.test(direction)" in is_arm
+                                        and "pipe::isDisconnected" in wrench),
         "clic normal alterna flecha": ("state.getValue(property).next()" in wrench
                                        and "PipeBlock.setArrow(level, pos, arm, next)" in wrench),
     }
@@ -275,7 +276,7 @@ def test_static_lang_and_version(check):
     version = version_match.group(1) if version_match else None
     changelog = read(CHANGELOG_PATH)
     doc_problems = []
-    if version not in ("0.8.3", "0.8.4", "0.9.0", "1.0.0", "1.1.0"):
+    if version not in ("0.8.3", "0.8.4", "0.9.0", "1.0.0", "1.1.0", "1.2.0"):
         doc_problems.append(f"mod_version={version}")
     if "## [0.8.3]" not in changelog or "## [0.8.2]" not in changelog:
         doc_problems.append("CHANGELOG sin [0.8.3] o sin conservar [0.8.2]")
