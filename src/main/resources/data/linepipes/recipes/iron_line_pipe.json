@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " M ",
+    "MIM",
+    " M "
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:iron_ingot"
+    },
+    "I": {
+      "item": "linepipes:line_pipe"
+    }
+  },
+  "result": {
+    "item": "linepipes:iron_line_pipe",
+    "count": 2
+  }
+}

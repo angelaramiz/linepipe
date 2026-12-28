@@ -1,0 +1,158 @@
+package com.connie.linepipes;
+
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Material tier shared by line pipes and connection ports.
+ *
+ * <p>Each tier sets the throughput of the network and of a port per dispatch
+ * cycle (10 ticks = half a second), the number of active filter slots of a
+ * port and the shape of its filter grid (rows x columns). The copper ids keep
+ * the original registry names ({@code linepipes:line_pipe} and
+ * {@code linepipes:port}) so worlds from older versions keep working.
+ */
+public enum PipeTier {
+    COPPER("copper", "line_pipe", "port", 1, 3, 1, 3, 0xAC6943),
+    IRON("iron", "iron_line_pipe", "iron_port", 4, 6, 2, 3, 0xB4BDC9),
+    GOLD("gold", "gold_line_pipe", "gold_port", 16, 9, 3, 3, 0xE0B23E),
+    DIAMOND("diamond", "diamond_line_pipe", "diamond_port", 32, 15, 3, 5, 0x4FC8D4);
+
+    private final String id;
+    private final String pipeId;
+    private final String portId;
+    private final int itemsPerCycle;
+    private final int filterSlots;
+    private final int filterRows;
+    private final int filterCols;
+    private final int color;
+
+    PipeTier(String id, String pipeId, String portId, int itemsPerCycle, int filterSlots,
+             int filterRows, int filterCols, int color) {
+        this.id = id;
+        this.pipeId = pipeId;
+        this.portId = portId;
+        this.itemsPerCycle = itemsPerCycle;
+        this.filterSlots = filterSlots;
+        this.filterRows = filterRows;
+        this.filterCols = filterCols;
+        this.color = color;
+    }
+
+    /** Stable lowercase id used in commands, assets and messages. */
+    public String id() {
+        return id;
+    }
+
+    /** Registry path of the pipe block and its block item. */
+    public String pipeId() {
+        return pipeId;
+    }
+
+    /** Registry path of the port item. */
+    public String portId() {
+        return portId;
+    }
+
+    /** Items a source or sink port, and a whole network, may move per cycle. */
+    public int itemsPerCycle() {
+        return itemsPerCycle;
+    }
+
+    /** Items per second at the fixed cycle of 10 ticks (2 cycles per second). */
+    public int itemsPerSecond() {
+        return itemsPerCycle * (20 / LinePipes.TRANSFER_INTERVAL);
+    }
+
+    /** Number of active filter entries of a port: 3, 6, 9 or 15. */
+    public int filterSlots() {
+        return filterSlots;
+    }
+
+    /** Rows of the filter grid shown in the port screen. */
+    public int filterRows() {
+        return filterRows;
+    }
+
+    /** Columns of the filter grid shown in the port screen. */
+    public int filterCols() {
+        return filterCols;
+    }
+
+    /** Base RGB colour of the tier material, used by loaders and previews. */
+    public int color() {
+        return color;
+    }
+
+    public Component label() {
+        return Component.translatable("linepipes.tier." + id);
+    }
+
+    public String pipeTranslationKey() {
+        return "block.linepipes." + pipeId;
+    }
+
+    public String portTranslationKey() {
+        return "item.linepipes." + portId;
+    }
+
+    /** Base name shared by the pipe and port textures of this tier. */
+    public String textureName() {
+        return this == COPPER ? "" : id + "_";
+    }
+
+    public String pipeCoreTexture() {
+        return "block/" + textureName() + "pipe_core";
+    }
+
+    public String pipeArmTexture() {
+        return "block/" + textureName() + "pipe_arm";
+    }
+
+    public String pipeCapTexture() {
+        return "block/" + textureName() + "pipe_cap";
+    }
+
+    public String socketTexture() {
+        return "block/" + textureName() + "pipe_socket";
+    }
+
+    public String collarTexture() {
+        return this == COPPER ? "block/port_collar" : "block/" + id + "_port_collar";
+    }
+
+    public String portItemTexture() {
+        return "item/" + textureName() + "port";
+    }
+
+    /** Model prefix: "" for copper, "iron_", "gold_" or "diamond_". */
+    public String modelPrefix() {
+        return this == COPPER ? "" : id + "_";
+    }
+
+    public static PipeTier fromOrdinal(int ordinal) {
+        PipeTier[] all = values();
+        return ordinal >= 0 && ordinal < all.length ? all[ordinal] : COPPER;
+    }
+
+    /** Accepts enum names, lowercase ids and the Spanish material aliases. */
+    public static PipeTier byName(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        for (PipeTier tier : values()) {
+            if (tier.id.equals(value) || tier.name().equalsIgnoreCase(value)
+                || tier.pipeId.equals(value) || tier.portId.equals(value)) {
+                return tier;
+            }
+        }
+        return switch (value) {
+            case "cobre" -> COPPER;
+            case "hierro" -> IRON;
+            case "oro" -> GOLD;
+            case "diamante" -> DIAMOND;
+            default -> null;
+        };
+    }
+}

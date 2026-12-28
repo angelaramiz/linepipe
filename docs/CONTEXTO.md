@@ -4,7 +4,7 @@
 
 LinePipes es un mod de tuberías para **Minecraft 1.20.1 (Forge 47.4.10)** donde la tubería no solo
 transporta objetos: **decide a qué estación de la línea va cada uno**. La versión actual es la
-**0.6.0** (ver `CHANGELOG.md`).
+**0.7.0** (ver `CHANGELOG.md`).
 
 La idea es la de una línea de ensamblaje: un mismo ramal alimenta varias estaciones y cada objeto
 va a la que le toca. Si una estación se llena, el objeto sigue buscando otra; si ninguna lo acepta,
@@ -31,11 +31,10 @@ enlaces en `REFERENCIAS.md`.
 - **Una sola pieza por cara.** Cada cara del tubo es un puerto de conexión configurable (no hay una
   tubería distinta para extraer, otra para insertar, otra para filtrar).
 - **El puerto es un item aparte de la tubería.** Desde la 0.3.0, `linepipes:port` se instala en una
-  cara del tubo junto a un inventario; sin puerto, esa cara no intercambia nada. Desde la 0.6.0 el
-  puerto tiene una sola pantalla según el modo activo de la cara (Extracción o Inserción, nunca
-  ambas columnas): encabezado con cara e inventario conectado (con elipsis si no cabe), botón
-  activo/pausado, lista blanca/negra, metadatos y 9 casillas de filtro; en Inserción añade los
-  controles de prioridad y orden.
+  cara del tubo junto a un inventario; sin puerto, esa cara no intercambia nada. Desde la 0.7.0 cualquier puerto
+  de los 4 tiers (cobre, hierro, oro, diamante) se instala en cualquier tubería y la GUI muestra la
+  cuadrícula exacta de su tier (1×3, 2×3, 3×3 o 3×5), con el tier y la velocidad efectiva en el
+  subtítulo; en Inserción añade los controles de prioridad y orden.
 - **Las flechas dirigen el flujo y el modo del puerto.** Cada brazo lleva una flecha `in` (entra a
   la unión) u `out` (sale de la unión). Los objetos solo pasan entre dos tubos si las flechas
   continúan el mismo sentido. En una cara con puerto instalado, `in` es modo Extracción (banda
@@ -45,8 +44,11 @@ enlaces en `REFERENCIAS.md`.
 - **Configuración en el bloque.** Modos, prioridad, orden, reglas, flechas, puertos y filtros se
   guardan en el propio bloque (`Ports`, `PortFilters`, flechas en el blockstate) y sobreviven a
   recargar el mundo.
-- **Ritmo de fábrica.** Un ciclo cada 10 ticks (medio segundo) por red y como máximo 1 objeto por
-  ciclo (2 objetos por segundo).
+- **Tiers y ritmo de fábrica.** Cuatro tiers de tubería y puerto: cobre 1 ítem/ciclo (2/s, 3 slots),
+  hierro 4 (8/s, 6 slots), oro 16 (32/s, 9 slots) y diamante 32 (64/s, 15 slots). Un ciclo cada 10
+  ticks (medio segundo) por red; solo conectan tuberías del mismo tier y cada red reparte su
+  presupuesto en round-robin entre sus fuentes activas, siempre limitado por el tier más bajo entre
+  tubería, puerto fuente y puerto destino.
 - **Backpressure.** Si ninguna salida acepta un objeto, no se saca nada de la fuente; no se tiran
   objetos al piso ni se pierden.
 - **Compatibilidad por comandos.** `/linepipes info`, `run`, `mode`, `priority`, `order`, `filter`,
@@ -70,6 +72,7 @@ enlaces en `REFERENCIAS.md`.
 | `0.5.0` | 2026-12-27 | GUI del puerto con cara e inventario visible, shift-clic del inventario a filtros, botones de prioridad y orden, y quitar puerto agachado lo devuelve al inventario. |
 | `0.5.1` | 2026-12-27 | Traducción `es_mx`, limpieza de marcas huérfanas al romper o reemplazar inventarios, `mods.toml` actualizado y documentación sin contraseña RCON en texto plano. |
 | `0.6.0` | 2026-12-27 | Corrección crítica del render del puerto por `Direction` (sin `ordinal()`); modo por flecha (`in`=Extracción ámbar, `out`=Inserción azul, pausado gris con aspa); GUI única según el modo activo con layout de ancho completo, elipsis en el encabezado, filtros separados conservados y drops sin pérdida; pruebas `test_v060.py` y `check_models.py` con validación de caras. |
+| `0.7.0` | 2026-12-27 | Cuatro tiers de tuberías y puertos (cobre/hierro/oro/diamante) con velocidad 2/8/32/64 ítems/s y filtros de 3/6/9/15 slots; conexión solo entre tuberías del mismo tier, presupuesto compartido por red y límite por el tier más bajo; `PortTiers` en NBT con migración 0.6.0→cobre; drops exactos por tier; renderer con collar por tier; GUI única con cuadrícula por tier y velocidad efectiva; recetas, loot tables, idiomas y `test_v070.py`. |
 
 El detalle de cada versión está en `CHANGELOG.md`.
 

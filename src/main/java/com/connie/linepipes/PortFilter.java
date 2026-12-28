@@ -12,21 +12,46 @@ import net.minecraft.world.item.ItemStack;
 /**
  * Item filter of one side of a connection port (extraction or insertion).
  *
- * <p>It is a tiny 9-slot container: the item placed in a slot is the filter
- * entry. An empty list means no restriction. With a whitelist only matching
- * items pass; with a blacklist matching items are blocked. The metadata flag
- * chooses between matching only the item id or also its NBT data.
+ * <p>It stores up to {@link #MAX_SIZE} (15) entries, enough for a diamond
+ * port, but only the first {@link #activeSlots()} entries are active: 3 for
+ * copper, 6 for iron, 9 for gold and 15 for diamond. An empty active list
+ * means no restriction. With a whitelist only matching items pass; with a
+ * blacklist matching items are blocked. The metadata flag chooses between
+ * matching only the item id or also its NBT data.
  */
 public class PortFilter implements Container {
-    public static final int SIZE = 9;
+    public static final int MAX_SIZE = 15;
+    /** Legacy alias kept for older code/tests; the real capacity is MAX_SIZE. */
+    public static final int SIZE = MAX_SIZE;
+    public static final int DEFAULT_ACTIVE_SLOTS = PipeTier.COPPER.filterSlots();
 
-    private final NonNullList<ItemStack> items = NonNullList.withSize(SIZE, ItemStack.EMPTY);
+    private final NonNullList<ItemStack> items = NonNullList.withSize(MAX_SIZE, ItemStack.EMPTY);
     private boolean whitelist = true;
     private boolean matchNbt;
+    private int activeSlots;
     private final Runnable changed;
 
     public PortFilter(Runnable changed) {
+        this(changed, DEFAULT_ACTIVE_SLOTS);
+    }
+
+    public PortFilter(Runnable changed, int activeSlots) {
         this.changed = changed;
+        this.activeSlots = clampActive(activeSlots);
+    }
+
+    private static int clampActive(int slots) {
+        return Math.max(1, Math.min(MAX_SIZE, slots));
+    }
+
+    /** Number of visible/effective filter slots for the installed port tier. */
+    public int activeSlots() {
+        return activeSlots;
+    }
+
+    /** Sets how many leading slots are active (3, 6, 9 or 15). */
+    public void setActiveSlots(int slots) {
+        this.activeSlots = clampActive(slots);
     }
 
     public boolean isWhitelist() {
@@ -47,14 +72,15 @@ public class PortFilter implements Container {
         changed.run();
     }
 
-    /** True when the stack may pass this filter. Empty filter allows everything. */
+    /** True when the stack may pass this filter. Empty active filter allows everything. */
     public boolean allows(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
         boolean hasEntries = false;
         boolean matched = false;
-        for (ItemStack entry : items) {
+        for (int slot = 0; slot < activeSlots; slot++) {
+            ItemStack entry = items.get(slot);
             if (entry.isEmpty()) {
                 continue;
             }
@@ -70,12 +96,12 @@ public class PortFilter implements Container {
         return whitelist == matched;
     }
 
-    /** Adds a filter entry; false when it is a duplicate or the list is full. */
+    /** Adds a filter entry in the active range; false when duplicate or full. */
     public boolean addEntry(ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
         }
-        for (int slot = 0; slot < SIZE; slot++) {
+        for (int slot = 0; slot < activeSlots; slot++) {
             ItemStack entry = items.get(slot);
             if (entry.isEmpty()) {
                 continue;
@@ -84,7 +110,7 @@ public class PortFilter implements Container {
                 return false;
             }
         }
-        for (int slot = 0; slot < SIZE; slot++) {
+        for (int slot = 0; slot < activeSlots; slot++) {
             if (items.get(slot).isEmpty()) {
                 ItemStack single = stack.copy();
                 single.setCount(1);
@@ -96,10 +122,11 @@ public class PortFilter implements Container {
         return false;
     }
 
+    /** Number of entries in the active range. */
     public int entryCount() {
         int count = 0;
-        for (ItemStack entry : items) {
-            if (!entry.isEmpty()) {
+        for (int slot = 0; slot < activeSlots; slot++) {
+            if (!items.get(slot).isEmpty()) {
                 count++;
             }
         }
@@ -130,11 +157,11 @@ public class PortFilter implements Container {
     }
 
     public void load(CompoundTag tag) {
-        for (int slot = 0; slot < SIZE; slot++) {
+        for (int slot = 0; slot < MAX_SIZE; slot++) {
             items.set(slot, ItemStack.EMPTY);
         }
         ListTag list = tag.getList("Items", Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size() && i < SIZE; i++) {
+        for (int i = 0; i < list.size() && i < MAX_SIZE; i++) {
             ItemStack stack = ItemStack.of(list.getCompound(i));
             if (!stack.isEmpty()) {
                 stack.setCount(1);
@@ -150,7 +177,7 @@ public class PortFilter implements Container {
 
     @Override
     public int getContainerSize() {
-        return SIZE;
+        return MAX_SIZE;
     }
 
     @Override
@@ -165,11 +192,14 @@ public class PortFilter implements Container {
 
     @Override
     public ItemStack getItem(int slot) {
-        return items.get(slot);
+        return slot >= 0 && slot < MAX_SIZE ? items.get(slot) : ItemStack.EMPTY;
     }
 
     @Override
     public ItemStack removeItem(int slot, int amount) {
+        if (slot < 0 || slot >= MAX_SIZE) {
+            return ItemStack.EMPTY;
+        }
         ItemStack removed = ContainerHelper.removeItem(items, slot, amount);
         if (!removed.isEmpty()) {
             changed.run();
@@ -179,11 +209,17 @@ public class PortFilter implements Container {
 
     @Override
     public ItemStack removeItemNoUpdate(int slot) {
+        if (slot < 0 || slot >= MAX_SIZE) {
+            return ItemStack.EMPTY;
+        }
         return ContainerHelper.takeItem(items, slot);
     }
 
     @Override
     public void setItem(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= MAX_SIZE) {
+            return;
+        }
         ItemStack single = stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
         if (!single.isEmpty()) {
             single.setCount(1);
@@ -209,7 +245,7 @@ public class PortFilter implements Container {
 
     @Override
     public void clearContent() {
-        for (int slot = 0; slot < SIZE; slot++) {
+        for (int slot = 0; slot < MAX_SIZE; slot++) {
             items.set(slot, ItemStack.EMPTY);
         }
         changed.run();

@@ -1,6 +1,6 @@
 {
-  "block.linepipes.line_pipe": "Tuberia de linea",
-  "item.linepipes.port": "Puerto de conexion",
+  "block.linepipes.line_pipe": "Tubería de cobre",
+  "item.linepipes.port": "Puerto de conexión de cobre",
   "item.linepipes.port_marker": "Marcador de puerto",
   "item.linepipes.pipe_wrench": "Llave de tuberia",
   "itemGroup.linepipes": "LinePipes",
@@ -56,5 +56,18 @@
   "linepipes.port.priority": "Prioridad",
   "linepipes.port.order": "Orden",
   "linepipes.port.minus": "-",
-  "linepipes.port.plus": "+"
+  "linepipes.port.plus": "+",
+  "block.linepipes.iron_line_pipe": "Tubería de hierro",
+  "block.linepipes.gold_line_pipe": "Tubería de oro",
+  "block.linepipes.diamond_line_pipe": "Tubería de diamante",
+  "item.linepipes.iron_port": "Puerto de conexión de hierro",
+  "item.linepipes.gold_port": "Puerto de conexión de oro",
+  "item.linepipes.diamond_port": "Puerto de conexión de diamante",
+  "linepipes.tier.copper": "Cobre",
+  "linepipes.tier.iron": "Hierro",
+  "linepipes.tier.gold": "Oro",
+  "linepipes.tier.diamond": "Diamante",
+  "linepipes.port.tier_line": "Nivel: %s · %s ítems/s",
+  "linepipes.tooltip.port.stats": "Nivel: %s · %s ranuras de filtro · hasta %s ítems/s",
+  "linepipes.message.port_already_installed": "La cara %s ya tiene instalado un puerto %s. Quitalo primero para cambiarlo."
 }

@@ -5,8 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraftforge.event.level.BlockEvent;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -17,10 +15,12 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -31,7 +31,8 @@ import org.slf4j.Logger;
 
 /**
  * LinePipes: item pipes that behave like a dispatcher for a multi-purpose
- * production line instead of a plain transport tube.
+ * production line instead of a plain transport tube. Four material tiers
+ * (copper, iron, gold, diamond) scale throughput and filter capacity.
  */
 @Mod(LinePipes.MOD_ID)
 public final class LinePipes {
@@ -40,10 +41,10 @@ public final class LinePipes {
 
     /** Ticks between dispatch cycles of a network (10 ticks = half a second). */
     public static final int TRANSFER_INTERVAL = 10;
-    /** Maximum item movements per network cycle. */
-    public static final int MAX_MOVES_PER_CYCLE = 1;
-    /** Maximum stack size moved in a single movement. */
-    public static final int MAX_BATCH = 1;
+    /** Copper base throughput; kept for compatibility with older code. */
+    public static final int MAX_MOVES_PER_CYCLE = PipeTier.COPPER.itemsPerCycle();
+    /** Copper base batch; kept for compatibility with older code. */
+    public static final int MAX_BATCH = PipeTier.COPPER.itemsPerCycle();
 
     public static final DeferredRegister<Block> BLOCKS =
         DeferredRegister.create(ForgeRegistries.BLOCKS, MOD_ID);
@@ -61,13 +62,52 @@ public final class LinePipes {
             .mapColor(MapColor.METAL)
             .strength(1.5F)
             .sound(SoundType.COPPER)
-            .noOcclusion()));
+            .noOcclusion(), PipeTier.COPPER));
+
+    public static final RegistryObject<Block> IRON_LINE_PIPE = BLOCKS.register("iron_line_pipe",
+        () -> new PipeBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL)
+            .strength(2.0F)
+            .sound(SoundType.METAL)
+            .noOcclusion(), PipeTier.IRON));
+
+    public static final RegistryObject<Block> GOLD_LINE_PIPE = BLOCKS.register("gold_line_pipe",
+        () -> new PipeBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.GOLD)
+            .strength(1.2F)
+            .sound(SoundType.METAL)
+            .noOcclusion(), PipeTier.GOLD));
+
+    public static final RegistryObject<Block> DIAMOND_LINE_PIPE = BLOCKS.register("diamond_line_pipe",
+        () -> new PipeBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.DIAMOND)
+            .strength(2.5F)
+            .sound(SoundType.METAL)
+            .noOcclusion(), PipeTier.DIAMOND));
 
     public static final RegistryObject<Item> LINE_PIPE_ITEM = ITEMS.register("line_pipe",
         () -> new BlockItem(LINE_PIPE.get(), new Item.Properties()));
 
+    public static final RegistryObject<Item> IRON_LINE_PIPE_ITEM = ITEMS.register("iron_line_pipe",
+        () -> new BlockItem(IRON_LINE_PIPE.get(), new Item.Properties()));
+
+    public static final RegistryObject<Item> GOLD_LINE_PIPE_ITEM = ITEMS.register("gold_line_pipe",
+        () -> new BlockItem(GOLD_LINE_PIPE.get(), new Item.Properties()));
+
+    public static final RegistryObject<Item> DIAMOND_LINE_PIPE_ITEM = ITEMS.register("diamond_line_pipe",
+        () -> new BlockItem(DIAMOND_LINE_PIPE.get(), new Item.Properties()));
+
     public static final RegistryObject<Item> PORT = ITEMS.register("port",
-        () -> new PortItem(new Item.Properties()));
+        () -> new PortItem(new Item.Properties(), PipeTier.COPPER));
+
+    public static final RegistryObject<Item> IRON_PORT = ITEMS.register("iron_port",
+        () -> new PortItem(new Item.Properties(), PipeTier.IRON));
+
+    public static final RegistryObject<Item> GOLD_PORT = ITEMS.register("gold_port",
+        () -> new PortItem(new Item.Properties(), PipeTier.GOLD));
+
+    public static final RegistryObject<Item> DIAMOND_PORT = ITEMS.register("diamond_port",
+        () -> new PortItem(new Item.Properties(), PipeTier.DIAMOND));
 
     public static final RegistryObject<Item> PORT_MARKER = ITEMS.register("port_marker",
         () -> new PortMarkerItem(new Item.Properties().stacksTo(1)));
@@ -77,7 +117,8 @@ public final class LinePipes {
 
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
-            .of(PipeBlockEntity::new, LINE_PIPE.get())
+            .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
+                GOLD_LINE_PIPE.get(), DIAMOND_LINE_PIPE.get())
             .build(null));
 
     public static final RegistryObject<MenuType<PortMenu>> PORT_MENU =
@@ -88,8 +129,12 @@ public final class LinePipes {
             .title(Component.translatable("itemGroup.linepipes"))
             .icon(() -> new ItemStack(LINE_PIPE_ITEM.get()))
             .displayItems((params, output) -> {
-                output.accept(LINE_PIPE_ITEM.get());
-                output.accept(PORT.get());
+                for (PipeTier tier : PipeTier.values()) {
+                    output.accept(pipeItemFor(tier));
+                }
+                for (PipeTier tier : PipeTier.values()) {
+                    output.accept(portItemFor(tier));
+                }
                 output.accept(PORT_MARKER.get());
                 output.accept(PIPE_WRENCH.get());
             })
@@ -109,7 +154,37 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onLevelUnload);
         MinecraftForge.EVENT_BUS.addListener(LineNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
-        LOGGER.info("LinePipes listo: despachador de linea cargado.");
+        LOGGER.info("LinePipes 0.7.0 listo: 4 tiers de tuberias y puertos cargados.");
+    }
+
+    /** Block item registered for a pipe tier. */
+    public static Item pipeItemFor(PipeTier tier) {
+        return switch (tier) {
+            case COPPER -> LINE_PIPE_ITEM.get();
+            case IRON -> IRON_LINE_PIPE_ITEM.get();
+            case GOLD -> GOLD_LINE_PIPE_ITEM.get();
+            case DIAMOND -> DIAMOND_LINE_PIPE_ITEM.get();
+        };
+    }
+
+    /** Pipe block registered for a tier. */
+    public static Block pipeBlockFor(PipeTier tier) {
+        return switch (tier) {
+            case COPPER -> LINE_PIPE.get();
+            case IRON -> IRON_LINE_PIPE.get();
+            case GOLD -> GOLD_LINE_PIPE.get();
+            case DIAMOND -> DIAMOND_LINE_PIPE.get();
+        };
+    }
+
+    /** Port item registered for a tier. */
+    public static Item portItemFor(PipeTier tier) {
+        return switch (tier) {
+            case COPPER -> PORT.get();
+            case IRON -> IRON_PORT.get();
+            case GOLD -> GOLD_PORT.get();
+            case DIAMOND -> DIAMOND_PORT.get();
+        };
     }
 
     /**
@@ -135,9 +210,13 @@ public final class LinePipes {
     /** Also lists the mod items in the vanilla creative tabs, next to similar blocks. */
     private void onBuildCreativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.REDSTONE_BLOCKS) {
-            event.accept(LINE_PIPE_ITEM.get());
+            for (PipeTier tier : PipeTier.values()) {
+                event.accept(pipeItemFor(tier));
+            }
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(PORT.get());
+            for (PipeTier tier : PipeTier.values()) {
+                event.accept(portItemFor(tier));
+            }
             event.accept(PORT_MARKER.get());
             event.accept(PIPE_WRENCH.get());
         }

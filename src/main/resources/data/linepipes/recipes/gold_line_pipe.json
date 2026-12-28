@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " M ",
+    "MGM",
+    " M "
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:gold_ingot"
+    },
+    "G": {
+      "item": "linepipes:iron_line_pipe"
+    }
+  },
+  "result": {
+    "item": "linepipes:gold_line_pipe",
+    "count": 2
+  }
+}

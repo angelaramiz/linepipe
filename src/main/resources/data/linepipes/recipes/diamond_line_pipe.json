@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " M ",
+    "MDM",
+    " M "
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:diamond"
+    },
+    "D": {
+      "item": "linepipes:gold_line_pipe"
+    }
+  },
+  "result": {
+    "item": "linepipes:diamond_line_pipe",
+    "count": 2
+  }
+}

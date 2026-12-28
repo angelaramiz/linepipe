@@ -19,16 +19,32 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Connection port item. Right-click a pipe face that touches an inventory to
- * install a port there (and open its screen). An inventory only exchanges
- * items with the pipe through an installed port.
+ * Connection port item of one material tier. Right-click a pipe face that
+ * touches an inventory to install the port there (and open its screen). Any
+ * port tier can be installed on any pipe tier; the lowest of pipe tier, source
+ * port tier and sink port tier limits the transfer. An inventory only
+ * exchanges items with the pipe through an installed port.
+ *
+ * <p>Installing on a face that already has a port is rejected with a clear
+ * message; the existing port, its tier and its filters stay untouched.
  *
  * <p>With an empty hand: right-click an installed port opens its screen;
- * sneak-right-click removes it and returns the port item.
+ * sneak-right-click removes it and returns the installed port item.
  */
 public class PortItem extends Item {
-    public PortItem(Properties properties) {
+    private final PipeTier tier;
+
+    public PortItem(Properties properties, PipeTier tier) {
         super(properties);
+        this.tier = tier == null ? PipeTier.COPPER : tier;
+    }
+
+    public PortItem(Properties properties) {
+        this(properties, PipeTier.COPPER);
+    }
+
+    public PipeTier tier() {
+        return tier;
     }
 
     @Override
@@ -55,18 +71,33 @@ public class PortItem extends Item {
             }
             return InteractionResult.CONSUME;
         }
-        if (!pipe.hasPort(face)) {
-            pipe.setPort(face, true);
-            if (player != null && !player.getAbilities().instabuild) {
-                context.getItemInHand().shrink(1);
-            }
-            level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM,
-                SoundSource.BLOCKS, 0.7F, 1.15F);
+        if (pipe.hasPort(face)) {
             if (player != null) {
-                Component inventory = level.getBlockState(pos.relative(face)).getBlock().getName();
-                player.displayClientMessage(Component.translatable("linepipes.message.port_installed",
-                    Component.translatable("linepipes.face." + face.getName()), inventory), true);
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_already_installed",
+                    Component.translatable("linepipes.face." + face.getName()),
+                    pipe.portTier(face).label()), true);
             }
+            return InteractionResult.CONSUME;
+        }
+        if (!pipe.installPort(face, tier)) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_already_installed",
+                    Component.translatable("linepipes.face." + face.getName()),
+                    pipe.portTier(face).label()), true);
+            }
+            return InteractionResult.CONSUME;
+        }
+        if (player != null && !player.getAbilities().instabuild) {
+            context.getItemInHand().shrink(1);
+        }
+        level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM,
+            SoundSource.BLOCKS, 0.7F, 1.15F);
+        if (player != null) {
+            Component inventory = level.getBlockState(pos.relative(face)).getBlock().getName();
+            player.displayClientMessage(Component.translatable("linepipes.message.port_installed",
+                Component.translatable("linepipes.face." + face.getName()), inventory), true);
         }
         if (player instanceof ServerPlayer serverPlayer) {
             PipeBlock.openPortScreen(serverPlayer, pos, face);
@@ -79,5 +110,8 @@ public class PortItem extends Item {
                                 List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("linepipes.tooltip.port")
             .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("linepipes.tooltip.port.stats",
+                tier.label(), tier.filterSlots(), tier.itemsPerSecond())
+            .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

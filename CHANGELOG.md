@@ -10,6 +10,39 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+## [0.7.0] - 2026-12-27
+
+Cuatro tiers de tuberías y puertos (cobre, hierro, oro y diamante) con velocidad y capacidad de filtro crecientes, conexión solo entre tuberías del mismo tier y presupuesto compartido por red.
+
+### Añadido
+
+- **Escala de tiers (`PipeTier`):** enum compartido por tuberías y puertos con 4 niveles. Cobre conserva los IDs originales (`linepipes:line_pipe`, `linepipes:port`) para compatibilidad; se añaden `linepipes:iron_line_pipe`, `linepipes:gold_line_pipe`, `linepipes:diamond_line_pipe`, `linepipes:iron_port`, `linepipes:gold_port` y `linepipes:diamond_port`.
+
+| Tier | Tubería | Puerto | Ítems/ciclo (10 ticks) | Ítems/s | Slots de filtro (cuadrícula) |
+|---|---|---|---|---:|---:|
+| Cobre | `linepipes:line_pipe` | `linepipes:port` | 1 | 2 | 3 (1×3) |
+| Hierro | `linepipes:iron_line_pipe` | `linepipes:iron_port` | 4 | 8 | 6 (2×3) |
+| Oro | `linepipes:gold_line_pipe` | `linepipes:gold_port` | 16 | 32 | 9 (3×3) |
+| Diamante | `linepipes:diamond_line_pipe` | `linepipes:diamond_port` | 32 | 64 | 15 (3×5) |
+
+- **Conexión por tier:** dos bloques `PipeBlock` adyacentes solo se conectan si tienen exactamente el mismo `PipeTier`; las líneas paralelas de distinto tier no se mezclan y cada red conectada tiene un único `networkTier`. Cualquier puerto (cobre, hierro, oro o diamante) puede instalarse en cualquier tubería.
+- **Presupuesto de red y límite por puerto:** cada ciclo de 10 ticks (0.5 s) la red reparte en round-robin su presupuesto total (`1/4/16/32` ítems) entre los puertos de extracción activos. Cada transferencia y cada puerto fuente/destino quedan limitados por el tier más bajo entre `networkTier`, `source.portTier` y `sink.portTier`; un fuente de tier menor puede consumir hasta su propio límite y el resto del presupuesto de la red queda disponible para los demás en ese mismo ciclo. Un fuente con capacidad >1 puede mover su lote completo aunque use varios stacks del cofre o lo reparta entre varios destinos.
+- **Filtros por tier (`PortFilter`):** capacidad máxima `MAX_SIZE = 15`; `allows()`, los comandos de filtro y la GUI usan solo los primeros `portTier.filterSlots()` slots activos (3, 6, 9 o 15). Los slots ocultos se ignoran.
+- **Persistencia y migración NBT:** `PipeBlockEntity` guarda `PortTiers` (un byte por las 6 caras) además de `Ports` y lo sincroniza al cliente. Si un mundo 0.6.0 trae `Ports[i] == 1` sin `PortTiers`, esa cara se carga como `COPPER`. Retirar un puerto (agachado con la mano vacía o con `pipe_wrench` agachado) o romper la tubería en supervivencia suelta exactamente el ítem del `PortTier` instalado, sin duplicar ni perder; en creativo no cae nada.
+- **Reemplazo rechazado:** instalar un puerto en una cara que ya tiene puerto se rechaza con un mensaje claro (`linepipes.message.port_already_installed`), sin consumir el ítem nuevo y conservando el tier y los filtros existentes.
+- **Visuales 3D y modelos:** 4 juegos de texturas y modelos de tubería (cobre original, hierro plateado, oro dorado, diamante cian/turquesa) con las mismas flechas `in`/`out`; `PipePortRenderer` mantiene las tablas `EnumMap` por `Direction` y dibuja el collar con la textura del `PortTier` instalado y la boca sin puerto con el material de la tubería, conservando la banda de modo (ámbar extracción, azul inserción, gris con aspa pausado). Modelos e íconos propios para los 4 puertos.
+- **GUI única por tier (`PortMenu` + `PortScreen`):** conserva la vista única de Extracción/Inserción y prioridad/orden solo en Inserción. Muestra la cuadrícula exacta del tier centrada (cobre 1×3, hierro 2×3, oro 3×3, diamante 3×5), el tier y la velocidad efectiva (`min(tier_tuberia, tier_puerto)`) en el subtítulo con corte `...`, y `quickMoveStack` solo usa los slots visibles del modo actual.
+- **Recetas, loot tables, pestaña creativa e idiomas:** recetas balanceadas para las 3 tuberías nuevas (mejora desde la tubería anterior + 4 lingotes/diamantes) y los 3 puertos nuevos (4 materiales + vidrio); loot tables para las 3 tuberías nuevas; todos los bloques e ítems en la pestaña LinePipes y en las pestañas vanilla equivalentes; traducciones completas en `en_us`, `es_es` y `es_mx`.
+- **Comandos:** `/linepipes info` reporta tier de red, ítems/ciclo e ítems/s y el tier + slots de cada puerto; `/linepipes port <pos> <cara> install [tier]` acepta `copper/iron/gold/diamond` (cobre por defecto) y `/linepipes recipes` lista las 10 recetas.
+
+### Pruebas
+
+- `tools/check_models.py`: **1639 comprobaciones OK** sobre los 4 tiers (modelos, flechas, blockstates, texturas, recetas, loot tables, idiomas y las 6 direcciones del renderizador).
+- `tools/test_v070.py` (**16 pruebas**): contrato estático y textos/layout, no conexión entre tiers y líneas paralelas, velocidad exacta por ciclo (1/4/16/32), cadencia natural de 10 ticks, lote multi-stack y repartido entre 4 destinos, combinaciones mixtas puerto/tubería, presupuesto compartido y round-robin, slots de filtro y slots ocultos, info y recetas, rechazo de reemplazo, drops exactos por tier, rotura supervivencia/creativo con bot, retiro con llave agachado y mano vacía, GUI por tier con velocidad efectiva y migración NBT 0.6.0 con persistencia real.
+- Suites anteriores actualizadas a los slots de cobre (3), la GUI dinámica y drops tolerantes a recogida del bot.
+- Suite completa de servidor: **136 pruebas OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_marks` 10, `test_wrench` 5, `test_port_filters` 10, `test_port_item` 7, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14, `test_v051` 9, `test_v060` 13 y `test_v070` 16), con el bot mineflayer disponible y 0 omitidas.
+- `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL; jar `linepipes-0.7.0.jar` (SHA-256 `c2dd1ac21577ab6dce3bb3787c035650c06f5a6f9dcb9e99d57943c73a6233ae`).
+
 ## [0.6.0] - 2026-12-27
 
 Corrección crítica del render de caras del puerto, modo por flecha controlado con la llave y pantalla del puerto de una sola vista adaptada al modo activo.

@@ -23,9 +23,10 @@ import org.joml.Matrix4f;
 
 /**
  * Draws the installed connection port over the pipe face touching an inventory:
- * a copper collar with a mode band (extract/insert/both/off). A face touching an
- * inventory without a port shows a dark open socket instead, so both states are
- * clearly different in the world.
+ * a collar textured for the port tier (copper, iron, gold or diamond) with a
+ * mode band (extract/insert/both/off). A face touching an inventory without a
+ * port shows a dark open socket in the pipe tier material instead, so both
+ * states are clearly different in the world.
  *
  * <p>Tables are keyed explicitly by {@link Direction}, so every port is drawn
  * on its own geometric face (down y=0, up y=16, north z=0, south z=16, west x=0,
@@ -82,13 +83,18 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
             PortVisual visual = pipe.portVisual(direction);
             boolean connected = state.getValue(PipeBlock.CONNECTIONS.get(direction));
             if (visual.hasPort()) {
-                TextureAtlasSprite collarSprite = sprite("block/port_collar");
+                // Collar texture and colour follow the installed port tier
+                // (copper, iron, gold or diamond), while the mode band keeps
+                // the amber/blue/grey-off signal clearly visible on top.
+                TextureAtlasSprite collarSprite = sprite(pipe.portTier(direction).collarTexture());
                 drawBox(consumer, matrix, last, COLLARS.get(direction), collarSprite, light, packedOverlay);
                 TextureAtlasSprite bandSprite = sprite("block/port_indicator_" + visual.getSerializedName());
                 drawBox(consumer, matrix, last, BANDS.get(direction), bandSprite, light, packedOverlay);
             } else if (connected && !(level.getBlockState(pos.relative(direction)).getBlock() instanceof PipeBlock)) {
                 // Face touching an inventory without a port: dark open socket.
-                TextureAtlasSprite socketSprite = sprite("block/pipe_socket");
+                String socketPath = state.getBlock() instanceof PipeBlock pipeBlock
+                    ? pipeBlock.tier().socketTexture() : "block/pipe_socket";
+                TextureAtlasSprite socketSprite = sprite(socketPath);
                 drawBox(consumer, matrix, last, SOCKETS.get(direction), socketSprite, light, packedOverlay);
             }
         }

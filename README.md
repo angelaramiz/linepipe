@@ -4,36 +4,51 @@ Prototipo de tuberías con **despacho de items** para Forge 1.20.1 (47.4.10).
 Una red no solo mueve cosas: decide a qué estación de la línea va cada item.
 Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexión** es un item aparte que se instala en el tubo y tiene interfaz con filtros.
 
-Versión actual: **0.6.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+Versión actual: **0.7.0** (historial en [CHANGELOG.md](CHANGELOG.md)).
+
+## Tiers (0.7.0)
+
+| Tier | Tubería | Puerto | Velocidad | Slots de filtro |
+|---|---|---|---|---:|
+| Cobre | `linepipes:line_pipe` | `linepipes:port` | 2 ítems/s (1 por ciclo) | 3 (1×3) |
+| Hierro | `linepipes:iron_line_pipe` | `linepipes:iron_port` | 8 ítems/s (4 por ciclo) | 6 (2×3) |
+| Oro | `linepipes:gold_line_pipe` | `linepipes:gold_port` | 32 ítems/s (16 por ciclo) | 9 (3×3) |
+| Diamante | `linepipes:diamond_line_pipe` | `linepipes:diamond_port` | 64 ítems/s (32 por ciclo) | 15 (3×5) |
+
+- Solo se conectan tuberías del **mismo tier**; las líneas paralelas de tiers distintos no se mezclan. Cada red conectada tiene un tier y reparte su presupuesto por ciclo en round-robin entre sus puertos de extracción activos.
+- Cualquier puerto se instala en cualquier tubería: la transferencia siempre queda limitada por el **tier más bajo** entre la red (tubería), el puerto fuente y el puerto destino. Un puerto de cobre en tubería de diamante mueve como máximo 1 por ciclo; un puerto de hierro en tubería de oro, 4 por ciclo.
+- El puerto instalado en una cara no se reemplaza: si intentas poner otro encima, avisa y conserva el tier y los filtros actuales. Para cambiarlo, retíralo primero (agachado con la mano vacía o con la llave agachada) y se devuelve el ítem de su tier.
 
 ## Uso rápido
 
 1. Forge 1.20.1 en el launcher, jar dentro de `mods`.
-2. Coloca `Tubería de línea` pegada a la fuente y a las estaciones.
+2. Coloca la tubería del tier que quieras (`Tubería de línea` de cobre, hierro, oro o diamante) pegada a la fuente y a las estaciones. Dos tuberías de distinto tier pegadas no se conectan.
 3. **Flechas = sentido del flujo y modo del puerto.** Cada brazo lleva una flecha: `in` apunta hacia la unión (el objeto entra por ese brazo) y `out` apunta hacia fuera (el objeto sale por ese brazo). Un objeto solo pasa de un tubo a otro si las dos flechas de la unión continúan el mismo sentido. Toda tubería nace con las seis flechas en `out`, así que no mueve nada hasta alinear el camino. En una cara con puerto instalado la flecha también fija el modo: **`in` = Extracción** (saca del inventario al tubo, banda ámbar si está activo) y **`out` = Inserción** (mete del tubo al inventario, banda azul si está activo); pausado se ve gris con aspa. Con la `Llave de tubería` (`linepipes:pipe_wrench`, pestaña LinePipes en creativo) haz clic derecho en un brazo para girar su flecha (`out` → `in` → `out`) y cambiar el modo al instante.
    - Línea recta de oeste a este: brazos **oeste en `in`** y brazos **este en `out`** en todos los tubos. El brazo oeste del primer tubo (junto a la fuente) saca de la fuente y el último brazo que toca la estación mete en ella.
    - Para invertir el sentido, gira las flechas al oeste (`out` en el brazo oeste, `in` en el este).
-4. **Puerto de conexión (`linepipes:port`, item aparte de la tubería).** Sin un puerto instalado en esa cara, el tubo no intercambia nada con el inventario. Con el Puerto de conexión en la mano, haz clic derecho en una tubería que toque un cofre, barril o máquina:
-   - Se instala en la cara que toca el inventario (si esa cara está oculta, en la cara con inventario más cercana al punto pulsado), gasta 1 puerto en supervivencia, suena y abre la pantalla del puerto.
-   - **Quitar el puerto:** agachado y clic derecho con la mano vacía sobre la tubería con puerto. Devuelve 1 puerto al inventario del jugador (y solo cae al suelo si el inventario está lleno); los objetos de sus filtros caen al suelo.
+4. **Puertos de conexión (`linepipes:port`, `iron_port`, `gold_port`, `diamond_port`, item aparte de la tubería).** Sin un puerto instalado en esa cara, el tubo no intercambia nada con el inventario. Con el Puerto de conexión en la mano, haz clic derecho en una tubería que toque un cofre, barril o máquina:
+   - Se instala en la cara que toca el inventario (si esa cara está oculta, en la cara con inventario más cercana al punto pulsado), gasta 1 puerto en supervivencia, suena y abre la pantalla del puerto. Se puede instalar cualquier tier de puerto en cualquier tier de tubería; la velocidad efectiva es el mínimo entre tubería y puerto.
+   - Si la cara ya tiene un puerto, la instalación se rechaza con un mensaje claro: no gasta el ítem ni pisa el tier o los filtros existentes.
+   - **Quitar el puerto:** agachado y clic derecho con la mano vacía o con la `Llave de tubería` sobre la tubería con puerto. Devuelve 1 puerto de su tier al inventario del jugador (y solo cae al suelo si el inventario está lleno); los objetos de sus filtros caen al suelo. Si rompes la tubería en supervivencia caen exactamente los ítems de puerto de cada tier instalado y sus filtros; en creativo no cae nada.
    - **Romper la tubería:** caen sus puertos instalados y los objetos de todos sus filtros.
    - **Abrir la interfaz:** con la **mano vacía**, clic derecho en una tubería con puerto instalado (se abre el puerto más cercano al punto pulsado, o el de la cara pulsada si tiene puerto). Si el tubo no tiene ningún puerto, avisa de que hay que instalar uno.
-   - **Una sola pantalla según el modo de la cara:** con la flecha en `in` se abre la vista **Extracción** (indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No` y las 9 casillas del filtro de extracción). Con la flecha en `out` se abre la vista **Inserción** (indicador «Modo: Inserción», botón `Insertar: Sí/No`, lista, metadatos, controles `-`/`+` de **Prioridad** y **Orden** y las 9 casillas del filtro de inserción). Nunca se mezclan las dos columnas.
-   - **Encabezado con contexto y elipsis:** la pantalla muestra la **cara** del tubo (Norte/Sur/Este/Oeste/Arriba/Abajo) y el **inventario conectado** (Cofre, Horno, Barril, Tolva, etc.); si el texto no cabe en el ancho del panel, se recorta con `...` en vez de cortar a mitad de palabra.
-   - **Shift-clic a filtros:** con shift-clic en un objeto de tu inventario se coloca 1 objeto real como entrada en las 9 casillas visibles del modo activo, sin duplicar ni perder nada. Si esas 9 casillas están llenas no se usa el filtro oculto del otro modo. Shift-clic en una casilla de filtro devuelve su objeto al inventario.
+   - **Una sola pantalla según el modo de la cara:** con la flecha en `in` se abre la vista **Extracción** (indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No` y la cuadrícula del filtro de extracción). Con la flecha en `out` se abre la vista **Inserción** (indicador «Modo: Inserción», botón `Insertar: Sí/No`, lista, metadatos, controles `-`/`+` de **Prioridad** y **Orden** y la cuadrícula del filtro de inserción). Nunca se mezclan las dos columnas.
+   - **Cuadrícula del tier:** el puerto de cobre muestra 1×3 (3 slots), hierro 2×3 (6), oro 3×3 (9) y diamante 3×5 (15), siempre centrada y limpia; los slots sobrantes de un puerto de tier menor no se ven ni se usan.
+   - **Encabezado, tier y velocidad efectiva:** el subtítulo muestra el tier del puerto y su velocidad efectiva (`min(tier de la tubería, tier del puerto)`, en ítems/s); debajo va la cara del tubo y el inventario conectado (Cofre, Horno, Barril, Tolva, etc.). Los textos largos se recortan con `...` sin solaparse en `en_us`, `es_es` y `es_mx`.
+   - **Shift-clic a filtros:** con shift-clic en un objeto de tu inventario se coloca 1 objeto real como entrada en la primera casilla libre de la cuadrícula visible del modo activo, sin duplicar ni perder nada. Si esas casillas están llenas no se usa el filtro oculto del otro modo ni slots fuera del tier. Shift-clic en una casilla de filtro devuelve su objeto al inventario.
    - **Prioridad y orden en pantalla (modo Inserción):** los botones `-` / `+` ajustan la **Prioridad** y el **Orden** de esa cara entre 0 y 99. El valor se ve en pantalla, se guarda en el bloque, invalida la caché de red y es el mismo que usan `/linepipes priority` y `/linepipes order`.
    - `Lista blanca` / `Lista negra`: con lista blanca solo pasan los objetos de la lista; con lista negra se bloquean los de la lista. Lista vacía = sin filtro (pasa todo).
    - `Metadatos: No/Sí`: en No el filtro compara solo el tipo de objeto (cualquier variante vale); en Sí exige también los mismos datos del objeto (nombre, encantamientos, daño, NBT).
-   - 9 casillas de filtro del modo activo: arrastra un objeto a una casilla para añadirlo; clic en la casilla lo devuelve. El filtro de extracción decide qué puede salir de ese inventario; el de inserción, qué puede entrar en él. Ambos filtros se guardan por separado en el bloque: al cambiar de modo con la llave y volver atrás no se pierde ninguno.
+   - Casillas de filtro del modo activo (3, 6, 9 o 15 según el tier): arrastra un objeto a una casilla para añadirlo; clic en la casilla lo devuelve. El filtro de extracción decide qué puede salir de ese inventario; el de inserción, qué puede entrar en él. Ambos filtros se guardan por separado en el bloque: al cambiar de modo con la llave y volver atrás no se pierde ninguno.
    - Si cambias el modo (o pausas/activas el puerto) desde la pantalla, se quita cualquier marca antigua del marcador de puerto en ese inventario: la interfaz manda.
 5. **Marcador de puerto (atajo opcional).** El `Marcador de puerto` (`linepipes:port_marker`, pestaña LinePipes) sigue funcionando: clic derecho en un cofre, barril o máquina cicla sin marca → Entrada → Salida → sin marca. Entrada deja el puerto solo en modo extraer y Salida solo en modo insertar; la flecha sigue decidiendo si el objeto entra o sale físicamente. Solo afecta a caras que además tengan un puerto instalado.
-6. El ritmo de fábrica es **1 objeto por ciclo, un ciclo cada medio segundo** (2 objetos por segundo por red).
+6. El ritmo de fábrica es **un ciclo cada medio segundo (10 ticks)** por red. El presupuesto por ciclo y la velocidad dependen del tier de la tubería: cobre 1 (2/s), hierro 4 (8/s), oro 16 (32/s) y diamante 32 (64/s), siempre limitado por el tier de los puertos fuente y destino. El presupuesto se comparte en round-robin entre los puertos de extracción activos.
 7. Afina con comandos:
 
 ```
 /linepipes arrow 1 100 0 west in
-/linepipes port 1 100 0 west install
-/linepipes port 2 100 0 south install
+/linepipes port 1 100 0 west install copper
+/linepipes port 2 100 0 south install iron
 /linepipes port 1 100 0 west extract blacklist
 /linepipes port 1 100 0 west extract meta on
 /linepipes port 1 100 0 west extract add minecraft:copper_ingot
@@ -52,12 +67,18 @@ La tubería es de cobre mate: placas con juntas, tuercas en las esquinas y una f
 
 ## Recetas para creativo y JEI
 
-- **Tubería de línea (x2):** 4 lingotes de cobre alrededor de una tolva.
+- **Tubería de línea de cobre (x2):** 4 lingotes de cobre alrededor de una tolva.
+- **Tubería de hierro (x2):** 4 lingotes de hierro alrededor de 1 tubería de cobre.
+- **Tubería de oro (x2):** 4 lingotes de oro alrededor de 1 tubería de hierro.
+- **Tubería de diamante (x2):** 4 diamantes alrededor de 1 tubería de oro.
 - **Puerto de conexión (x4):** 4 lingotes de cobre alrededor de 1 vidrio.
+- **Puerto de hierro (x4):** 4 lingotes de hierro alrededor de 1 vidrio.
+- **Puerto de oro (x4):** 4 lingotes de oro alrededor de 1 vidrio.
+- **Puerto de diamante (x4):** 4 diamantes alrededor de 1 vidrio.
 - **Marcador de puerto:** 3 lingotes de cobre y 1 redstone.
 - **Llave de tubería:** 3 lingotes de cobre en diagonal y 1 palo.
-- Los cuatro items están en la pestaña **LinePipes** de creativo; además la tubería aparece en **Bloque de redstone** y el puerto, el marcador y la llave en **Herramientas y utilidades**.
-- JEI muestra las cuatro recetas y los items automáticamente.
+- Todos los bloques e ítems (4 tuberías, 4 puertos, marcador y llave) están en la pestaña **LinePipes** de creativo; las tuberías aparecen además en **Bloque de redstone** y los puertos, el marcador y la llave en **Herramientas y utilidades**.
+- JEI muestra las diez recetas y los items automáticamente.
 
 ## Qué hace el despacho
 
@@ -90,7 +111,7 @@ cd "$p\prototipo-linepipes"
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.6.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
+Salen `build\libs\linepipes-<versión>.jar` y `build\libs\linepipes-<versión>-sources.jar`. La versión se lee de `gradle.properties` (ahora `mod_version=0.7.0`), así que el nombre del jar, el manifiesto y `mods.toml` llevan siempre el mismo número.
 
 ## Probar
 
@@ -110,9 +131,10 @@ python tools\test_v042.py
 python tools\test_v050.py
 python tools\test_v051.py
 python tools\test_v060.py
+python tools\test_v070.py
 ```
 
-`check_models.py` no necesita servidor: revisa modelos, flechas, texturas del puerto, recetas e idiomas, y valida que `PipePortRenderer` asocie las 6 direcciones a su cara geométrica correcta sin usar `ordinal()`. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo, marcar puertos y girar la flecha. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a las 9 casillas visibles del modo activo y de vuelta, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo). `test_v060.py` (13 pruebas) cubre el mapeo de caras del renderizador, el layout de la GUI única en los tres idiomas con elipsis, las traducciones y versión, el modo por flecha, el giro con la llave actualizando `Visuals`, la GUI de Extracción y la de Inserción, el shift-clic al filtro visible, el despacho al girar flechas, el estado pausado y los drops de ambos filtros tras alternar modos.
+`check_models.py` no necesita servidor: revisa modelos, flechas, texturas de los 4 tiers de tubería y puerto, recetas, loot tables e idiomas, y valida que `PipePortRenderer` asocie las 6 direcciones a su cara geométrica correcta sin usar `ordinal()` y elija el collar por tier. `test_v070.py` (16 pruebas) cubre los 4 tiers: no conexión entre tiers distintos, velocidad exacta por ciclo (1/4/16/32), cadencia de 10 ticks, combinaciones mixtas puerto/tubería, presupuesto compartido y round-robin, slots de filtro 3/6/9/15, GUI por tier con velocidad efectiva, rechazo de reemplazo, drops exactos por tier, retiro con llave agachado, rotura supervivencia/creativo y migración NBT 0.6.0. Los demás necesitan el servidor de `..\prueba_servidor` encendido y RCON activo. `test_port_item.py` prueba el item Puerto de conexión: sin puerto no hay flujo, instalación/quitado por comando, NBT `Ports`, filtros que exigen puerto y recarga. `test_v031.py` cubre las correcciones de drops y destinos alternativos (las pruebas de rotura por jugador usan el bot de `tools/bot/` si hay `node` y `mineflayer`). `test_v040.py` comprueba el estado visual sincronizado (`Visuals`) al instalar, quitar, cambiar modo, marcar puertos y girar la flecha. `test_v041.py` prueba la distancia desde la fuente, la invalidación de la caché de red, una red con bucle y ramas, y la resiliencia con un chunk descargado. `test_v042.py` (13 pruebas) cubre cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por el lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos en supervivencia y creativo con el bot mineflayer. `test_v050.py` (14 pruebas) cubre prioridad y orden desde la GUI y por comando (persistencia, invalidación de caché y efecto en el despacho), shift-clic del inventario a las casillas visibles del modo activo y de vuelta, encabezado con cara e inventario, devolución del puerto al inventario al quitarlo agachado (y al último hueco si casi está lleno; el comando sin jugador lo tira al suelo). `test_v060.py` (13 pruebas) cubre el mapeo de caras del renderizador, el layout de la GUI única en los tres idiomas con elipsis, las traducciones y versión, el modo por flecha, el giro con la llave actualizando `Visuals`, la GUI de Extracción y la de Inserción, el shift-clic al filtro visible, el despacho al girar flechas, el estado pausado y los drops de ambos filtros tras alternar modos.
 
 ## Versión e historial
 

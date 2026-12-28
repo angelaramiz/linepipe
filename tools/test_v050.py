@@ -485,7 +485,7 @@ def test_gui_shift_extract(rc, bot, check):
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("0") == "iron_ingot x1" and slots.get("9") == "iron_ingot x4"
+          and slots.get("0") == "iron_ingot x1" and slots.get("3") == "iron_ingot x4"
           and extract_after == [("minecraft:iron_ingot", 1)] and insert_after == []
           and inv_after.get("minecraft:iron_ingot") == 4
           and not again.get("changed") and extract_again == extract_after
@@ -516,7 +516,7 @@ def test_gui_shift_insert_priority(rc, bot, check):
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("0") == "gold_ingot x1" and slots.get("9") == "gold_ingot x2"
+          and slots.get("0") == "gold_ingot x1" and slots.get("3") == "gold_ingot x2"
           and extract_after == [] and insert_after == [("minecraft:gold_ingot", 1)]
           and inv_after.get("minecraft:gold_ingot") == 2
           and not again.get("changed") and insert_again == insert_after
@@ -530,10 +530,8 @@ def test_gui_shift_insert_priority(rc, bot, check):
 
 def test_gui_shift_full_fallback(rc, bot, check):
     setup_single_port(rc, mode="pull")
-    nine = ("minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot",
-            "minecraft:diamond", "minecraft:emerald", "minecraft:lapis_lazuli",
-            "minecraft:coal", "minecraft:redstone", "minecraft:quartz")
-    for item in nine:
+    three = ("minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot")
+    for item in three:
         rc.cmd(f"linepipes port {pos(PIPE)} west extract add {item}")
     rc.cmd(f"linepipes port {pos(PIPE)} west extract add minecraft:netherite_ingot")
     time.sleep(0.1)
@@ -545,20 +543,20 @@ def test_gui_shift_full_fallback(rc, bot, check):
     extract_after = filter_items(rc, PIPE, "west", "Extract")
     insert_after = filter_items(rc, PIPE, "west", "Insert")
     inv_after = player_items(rc)
-    back = bot.cmd("SHIFT_AT 9")
+    back = bot.cmd("SHIFT_AT 3")
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
-          and slots.get("9") == "netherite_ingot x2"
+          and slots.get("3") == "netherite_ingot x2"
           and not any(value.startswith("netherite_ingot") for key, value in slots.items()
-                      if key != "9")
+                      if key != "3")
           and slots.get("0") == "iron_ingot x1"
-          and len(extract_after) == 9
+          and len(extract_after) == 3
           and insert_after == []
           and inv_after.get("minecraft:netherite_ingot") == 2
           and inv_back.get("minecraft:netherite_ingot") == 2)
-    check("Shift-clic con el filtro visible lleno (9/9) no usa el filtro oculto ni mueve nada",
+    check("Shift-clic con el filtro visible lleno (3/3) no usa el filtro oculto ni mueve nada",
           ok, f"slots={slots} extraer={len(extract_after)} insertar={insert_after} "
               f"inventario={inv_after}/{inv_back}")
 
@@ -578,10 +576,14 @@ def test_remove_port_to_inventory(rc, bot, check):
     ground = drops(rc, PIPE, radius=4)
     ports = port_bytes(rc, PIPE)
     filter_left = filter_items(rc, PIPE, "west", "Extract")
+    # El filtro cae al suelo junto al tubo; si el bot esta cerca puede recogerlo.
+    # Se exige exactamente 1 de hierro entre suelo e inventario, 1 puerto en el
+    # inventario y ningun puerto en el suelo (sin duplicar ni perder).
+    iron_total = counted.get("minecraft:iron_ingot", 0) + ground.get("minecraft:iron_ingot", 0)
     ok = (removed.get("ok") and ports[WEST] == "0b"
           and counted.get("linepipes:port") == 1
           and "linepipes:port" not in ground
-          and ground == {"minecraft:iron_ingot": 1}
+          and iron_total == 1
           and filter_left == [])
     check("Quitar puerto agachado con la mano vacia devuelve linepipes:port al inventario del jugador",
           ok, f"puertos={ports} inventario={counted} suelo={ground} filtro={filter_left}")
@@ -629,7 +631,7 @@ GUI_TESTS = [
      test_gui_shift_extract),
     ("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
      test_gui_shift_insert_priority),
-    ("Shift-clic con el filtro visible lleno (9/9) no usa el filtro oculto ni mueve nada",
+    ("Shift-clic con el filtro visible lleno (3/3) no usa el filtro oculto ni mueve nada",
      test_gui_shift_full_fallback),
     ("Quitar puerto agachado con la mano vacia devuelve linepipes:port al inventario del jugador",
      test_remove_port_to_inventory),

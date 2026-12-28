@@ -43,6 +43,25 @@ public class PipeWrenchItem extends Item {
         }
         Player player = context.getPlayer();
         if (!level.isClientSide) {
+            // Sneak + wrench removes the installed port and returns its tier item.
+            if (player != null && player.isShiftKeyDown()) {
+                if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+                    return InteractionResult.CONSUME;
+                }
+                Direction port = PipeBlock.installedPortFor(pipe, context.getClickedFace(),
+                    context.getClickLocation());
+                if (port == null) {
+                    player.displayClientMessage(
+                        Component.translatable("linepipes.message.no_port"), true);
+                    return InteractionResult.CONSUME;
+                }
+                pipe.uninstallPort(level, port, player);
+                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+                    SoundSource.BLOCKS, 0.7F, 1.0F);
+                player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
+                    Component.translatable("linepipes.face." + port.getName())), true);
+                return InteractionResult.CONSUME;
+            }
             Direction arm = targetArm(state, Vec3.atCenterOf(pos),
                 context.getClickLocation(), context.getClickedFace());
             if (arm == null) {

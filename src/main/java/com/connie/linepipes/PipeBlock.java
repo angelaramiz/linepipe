@@ -70,8 +70,16 @@ public class PipeBlock extends BaseEntityBlock {
     private static final VoxelShape ARM_DOWN = Block.box(5, 0, 5, 11, 5, 11);
     private static final VoxelShape ARM_UP = Block.box(5, 11, 5, 11, 16, 11);
 
+    /** Material tier of this pipe; only pipes of the same tier connect. */
+    private final PipeTier tier;
+
     public PipeBlock(Properties properties) {
+        this(properties, PipeTier.COPPER);
+    }
+
+    public PipeBlock(Properties properties, PipeTier tier) {
         super(properties);
+        this.tier = tier == null ? PipeTier.COPPER : tier;
         BlockState state = this.stateDefinition.any();
         for (BooleanProperty property : CONNECTIONS.values()) {
             state = state.setValue(property, Boolean.FALSE);
@@ -80,6 +88,10 @@ public class PipeBlock extends BaseEntityBlock {
             state = state.setValue(property, FlowArrow.OUT);
         }
         this.registerDefaultState(state);
+    }
+
+    public PipeTier tier() {
+        return tier;
     }
 
     @Override
@@ -184,14 +196,21 @@ public class PipeBlock extends BaseEntityBlock {
         return !level.isOutsideBuildHeight(pos) && level.hasChunkAt(pos);
     }
 
-    /** Connects to loaded pipes and to loaded inventories that offer an item handler. */
+    /**
+     * Connects to loaded pipes of exactly the same tier and to loaded
+     * inventories that offer an item handler. Pipes of different tiers never
+     * connect, so parallel lines stay independent.
+     */
     public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
+        PipeTier ownTier = state.getBlock() instanceof PipeBlock pipe ? pipe.tier() : PipeTier.COPPER;
         for (Direction direction : Direction.values()) {
             BlockPos neighbour = pos.relative(direction);
             boolean connect = false;
             if (isLoaded(level, neighbour)) {
-                connect = level.getBlockState(neighbour).getBlock() instanceof PipeBlock;
-                if (!connect) {
+                Block neighbourBlock = level.getBlockState(neighbour).getBlock();
+                if (neighbourBlock instanceof PipeBlock other) {
+                    connect = other.tier() == ownTier;
+                } else {
                     BlockEntity entity = level.getBlockEntity(neighbour);
                     if (entity != null) {
                         connect = entity
@@ -279,7 +298,7 @@ public class PipeBlock extends BaseEntityBlock {
             for (Direction direction : Direction.values()) {
                 if (pipe.hasPort(direction)) {
                     Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                        pos.getZ() + 0.5, new ItemStack(LinePipes.PORT.get()));
+                        pos.getZ() + 0.5, new ItemStack(LinePipes.portItemFor(pipe.portTier(direction))));
                 }
             }
         }
@@ -348,14 +367,18 @@ public class PipeBlock extends BaseEntityBlock {
     public static void openPortScreen(ServerPlayer player, BlockPos pos, Direction port) {
         Component name = PortMenu.connectedInventoryName(player.level(), pos, port);
         boolean extracting = PortMenu.arrowExtracts(player.level(), pos, port);
+        PipeTier tier = player.level().getBlockEntity(pos) instanceof PipeBlockEntity pipe
+            ? pipe.portTier(port) : PipeTier.COPPER;
         NetworkHooks.openScreen(player,
-            new SimpleMenuProvider((id, inventory, p) -> new PortMenu(id, inventory, pos, port, name, extracting),
+            new SimpleMenuProvider(
+                (id, inventory, p) -> new PortMenu(id, inventory, pos, port, name, extracting, tier),
                 Component.translatable("container.linepipes.port")),
             buffer -> {
                 buffer.writeBlockPos(pos);
                 buffer.writeEnum(port);
                 buffer.writeComponent(name);
                 buffer.writeBoolean(extracting);
+                buffer.writeEnum(tier);
             });
     }
 

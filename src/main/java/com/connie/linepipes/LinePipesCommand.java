@@ -44,6 +44,9 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Direccion invalida: out/fuera, in/dentro o toggle/girar."));
     private static final SimpleCommandExceptionType PORT_NEEDS_INVENTORY =
         new SimpleCommandExceptionType(Component.literal("Esa cara del tubo no toca ningun inventario."));
+    private static final SimpleCommandExceptionType BAD_TIER =
+        new SimpleCommandExceptionType(Component.literal(
+            "Tier invalido: usa copper/cobre, iron/hierro, gold/oro o diamond/diamante."));
     private static final SimpleCommandExceptionType NO_INSTALLED_PORT =
         new SimpleCommandExceptionType(Component.literal(
             "Esa cara no tiene un puerto instalado. Usa el item Puerto de conexion o /linepipes port <pos> <cara> install."));
@@ -96,7 +99,12 @@ public final class LinePipesCommand {
                 .then(Commands.argument("face", StringArgumentType.word())
                     .suggests(LinePipesCommand::suggestFaces)
                     .then(Commands.literal("install")
-                        .executes(LinePipesCommand::installPort))
+                        .executes(context -> installPort(context, PipeTier.COPPER))
+                        .then(Commands.argument("tier", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"copper", "iron", "gold", "diamond"}, builder))
+                            .executes(context -> installPort(context,
+                                parseTier(StringArgumentType.getString(context, "tier"))))))
                     .then(Commands.literal("remove")
                         .executes(LinePipesCommand::removePort))
                     .then(portFilterBranch("extract", true, buildContext))
@@ -180,7 +188,12 @@ public final class LinePipesCommand {
     /** Tells whether the mod recipes are loaded, for JEI and crafting checks. */
     private static int recipes(CommandContext<CommandSourceStack> context) {
         RecipeManager manager = context.getSource().getServer().getRecipeManager();
-        String[] ids = {"linepipes:line_pipe", "linepipes:port", "linepipes:port_marker", "linepipes:pipe_wrench"};
+        String[] ids = {
+            "linepipes:line_pipe", "linepipes:iron_line_pipe", "linepipes:gold_line_pipe",
+            "linepipes:diamond_line_pipe", "linepipes:port", "linepipes:iron_port",
+            "linepipes:gold_port", "linepipes:diamond_port", "linepipes:port_marker",
+            "linepipes:pipe_wrench"
+        };
         int found = 0;
         for (String id : ids) {
             Optional<? extends Recipe<?>> recipe = manager.byKey(new ResourceLocation(id));
@@ -272,7 +285,16 @@ public final class LinePipesCommand {
         return 1;
     }
 
-    private static int installPort(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static PipeTier parseTier(String raw) throws CommandSyntaxException {
+        PipeTier tier = PipeTier.byName(raw);
+        if (tier == null) {
+            throw BAD_TIER.create();
+        }
+        return tier;
+    }
+
+    private static int installPort(CommandContext<CommandSourceStack> context, PipeTier tier)
+        throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         PipeBlockEntity be = pipe(context);
         Direction direction = face(context);
@@ -285,10 +307,11 @@ public final class LinePipesCommand {
                 "La cara " + direction.getName() + " ya tiene un puerto instalado."), false);
             return 0;
         }
-        be.setPort(direction, true);
+        be.installPort(direction, tier);
         context.getSource().sendSuccess(() -> Component.literal(
             "Puerto instalado en la cara " + direction.getName() + " del tubo "
-                + pos.toShortString() + "."), false);
+                + pos.toShortString() + " (tier " + tier.id() + ", " + tier.filterSlots()
+                + " slots, " + tier.itemsPerCycle() + " items/ciclo)."), false);
         return 1;
     }
 
@@ -377,9 +400,9 @@ public final class LinePipesCommand {
         String head = "Filtro de " + sideName(extract) + " (cara " + direction.getName() + "): "
             + (filter.isWhitelist() ? "lista blanca" : "lista negra")
             + (filter.isMatchNbt() ? ", metadatos si" : ", metadatos no")
-            + ", " + filter.entryCount() + "/" + PortFilter.SIZE + ".";
+            + ", " + filter.entryCount() + "/" + filter.activeSlots() + ".";
         context.getSource().sendSuccess(() -> Component.literal(head), false);
-        for (int slot = 0; slot < filter.getContainerSize(); slot++) {
+        for (int slot = 0; slot < filter.activeSlots(); slot++) {
             ItemStack entry = filter.getItem(slot);
             if (entry.isEmpty()) {
                 continue;

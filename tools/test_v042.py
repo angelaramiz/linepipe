@@ -545,7 +545,7 @@ def test_port_remove_drops(rc, check):
     expected_break = {"linepipes:port": 1, "minecraft:diamond": 1,
                       "minecraft:emerald": 1, "minecraft:lapis_lazuli": 1}
     ok = (got_remove == expected_remove and got_break == expected_break
-          and "diamond" in south_extract and "1/9" in south_extract
+          and "diamond" in south_extract and "1/3" in south_extract
           and "emerald" in south_insert and "lapis_lazuli" in south_insert
           and ports_mid == ["0b", "0b", "0b", "1b", "0b", "0b"])
     check("Quitar un puerto: caen solo su puerto y sus filtros; romper despues no duplica nada",
@@ -602,7 +602,7 @@ def test_port_clear_drops(rc, check):
                                    "minecraft:emerald": 1, "minecraft:lapis_lazuli": 1}
           and got_break == {"linepipes:port": 1}
           and total == expected_total
-          and "0/9" in west_extract and "1/9" in west_insert
+          and "0/3" in west_extract and "1/3" in west_insert
           and ports_after_clear == ["0b", "0b", "0b", "1b", "1b", "0b"])
     check("Limpiar filtros de puerto: caen solo esos objetos y el puerto sigue; sin duplicar ni perder",
           ok, f"limpiar_extraer={got_clear_extract} limpiar_insertar={got_clear_insert} "

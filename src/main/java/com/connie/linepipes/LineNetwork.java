@@ -97,10 +97,15 @@ public final class LineNetwork {
         final PipeBlockEntity owner;
         /** Arrow of this arm: in points into the junction, out away from it. */
         final FlowArrow arrow;
+        /** Material tier of the installed port. */
+        final PipeTier portTier;
+        /** Position of this port in the cycle port list (indexes the cycle budgets). */
+        final int index;
 
         Port(BlockPos pipe, Direction face, BlockPos inventoryPos, BlockPos inventoryKey,
              IItemHandler handler, PortMode mode, @Nullable PortRole mark, int priority,
-             int order, int distance, PipeBlockEntity owner, FlowArrow arrow) {
+             int order, int distance, PipeBlockEntity owner, FlowArrow arrow,
+             PipeTier portTier, int index) {
             this.pipe = pipe;
             this.face = face;
             this.inventoryPos = inventoryPos;
@@ -113,6 +118,8 @@ public final class LineNetwork {
             this.distance = distance;
             this.owner = owner;
             this.arrow = arrow;
+            this.portTier = portTier;
+            this.index = index;
         }
 
         /** True when the arrow points from the inventory into the pipe. */
@@ -193,14 +200,17 @@ public final class LineNetwork {
         final List<BlockPos> pipes;
         final boolean tooLarge;
         final long builtTick;
+        /** Single material tier shared by every pipe of the connected network. */
+        final PipeTier tier;
 
         Component(BlockPos controller, BlockPos dispatcher, List<BlockPos> pipes,
-                  boolean tooLarge, long builtTick) {
+                  boolean tooLarge, long builtTick, PipeTier tier) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
             this.tooLarge = tooLarge;
             this.builtTick = builtTick;
+            this.tier = tier == null ? PipeTier.COPPER : tier;
         }
     }
 
@@ -225,7 +235,7 @@ public final class LineNetwork {
         if (pipes.isEmpty()) {
             return;
         }
-        run(level, component.controller, self, pipes);
+        run(level, component.controller, self, pipes, component.tier);
     }
 
     /** Forces one dispatch cycle. Used by /linepipes run. */
@@ -246,11 +256,25 @@ public final class LineNetwork {
         if (pipes.isEmpty()) {
             return 0;
         }
-        return run(level, component.controller, be, pipes);
+        return run(level, component.controller, be, pipes, component.tier);
     }
 
-    private static int run(ServerLevel level, BlockPos controller, PipeBlockEntity be, List<BlockPos> pipes) {
-        Map<BlockPos, Integer> distances = distances(level, controller, pipes);
+    /** Per-cycle budgets shared by the whole network and by each port. */
+    private static final class CycleBudget {
+        int networkLeft;
+        final int[] sourceLeft;
+        final int[] sinkLeft;
+
+        CycleBudget(int networkLeft, int[] sourceLeft, int[] sinkLeft) {
+            this.networkLeft = networkLeft;
+            this.sourceLeft = sourceLeft;
+            this.sinkLeft = sinkLeft;
+        }
+    }
+
+    private static int run(ServerLevel level, BlockPos controller, PipeBlockEntity be,
+                           List<BlockPos> pipes, PipeTier networkTier) {
+        Map<BlockPos, Integer> distances = distances(level, controller, pipes, networkTier);
         List<Port> ports = collectPorts(level, pipes, distances);
         int moved = 0;
         be.setLastMoved(0);
@@ -266,18 +290,37 @@ public final class LineNetwork {
         if (sources.isEmpty()) {
             return 0;
         }
+        // Whole-network budget for one cycle (1, 4, 16 or 32) plus each port's
+        // own per-cycle allowance; the lowest of network, source port and sink
+        // port tiers always wins.
+        int[] sourceLeft = new int[ports.size()];
+        int[] sinkLeft = new int[ports.size()];
+        for (Port port : ports) {
+            if (port.canSource()) {
+                sourceLeft[port.index] = port.portTier.itemsPerCycle();
+            }
+            if (port.canSink()) {
+                sinkLeft[port.index] = port.portTier.itemsPerCycle();
+            }
+        }
+        CycleBudget budget = new CycleBudget(networkTier.itemsPerCycle(), sourceLeft, sinkLeft);
+
         // Items only reach outlets whose pipes can be reached following arrows.
         Map<BlockPos, List<BlockPos>> edges = directedEdges(level, pipes);
         Map<BlockPos, Map<BlockPos, Integer>> distancesByPipe = new HashMap<>();
         int cursor = Math.floorMod(be.cursor(), sources.size());
-        for (int index = 0; index < sources.size() && moved < LinePipes.MAX_MOVES_PER_CYCLE; index++) {
-            Port source = sources.get((cursor + index) % sources.size());
+        // Round-robin over active sources while the shared network budget lasts.
+        for (int step = 0; step < sources.size() && budget.networkLeft > 0; step++) {
+            Port source = sources.get((cursor + step) % sources.size());
+            if (budget.sourceLeft[source.index] <= 0) {
+                continue;
+            }
             Map<BlockPos, Integer> fromSource = distancesByPipe.computeIfAbsent(
                 source.pipe, start -> directedDistances(start, edges));
-            moved += transferFrom(level, source, ports, fromSource);
+            moved += transferFrom(level, source, ports, fromSource, budget);
         }
         // Store the next index within the current source list, so the rotation
-        // never resets at an arbitrary 1000 when sources do not divide it.
+        // never resets and the shared budget is shared fairly across cycles.
         be.setCursor((cursor + 1) % sources.size());
         be.setLastMoved(moved);
         return moved;
@@ -298,7 +341,7 @@ public final class LineNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(pipePos);
-            if (state.getBlock() instanceof PipeBlock) {
+            if (state.getBlock() instanceof PipeBlock pipeBlock) {
                 for (Direction direction : Direction.values()) {
                     if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
                         continue;
@@ -308,7 +351,8 @@ public final class LineNetwork {
                         continue;
                     }
                     BlockState neighbourState = level.getBlockState(neighbourPos);
-                    if (!(neighbourState.getBlock() instanceof PipeBlock)) {
+                    if (!(neighbourState.getBlock() instanceof PipeBlock otherPipe)
+                        || otherPipe.tier() != pipeBlock.tier()) {
                         continue;
                     }
                     FlowArrow leaving = state.getValue(PipeBlock.ARROWS.get(direction));
@@ -344,48 +388,71 @@ public final class LineNetwork {
     }
 
     private static int transferFrom(ServerLevel level, Port source, List<Port> ports,
-                                    Map<BlockPos, Integer> distancesFromSource) {
+                                    Map<BlockPos, Integer> distancesFromSource,
+                                    CycleBudget budget) {
         IItemHandler handler = source.handler;
+        PortFilter extractFilter = source.owner.extractFilter(source.face);
         int moved = 0;
-        for (int slot = 0; slot < handler.getSlots() && moved < LinePipes.MAX_MOVES_PER_CYCLE; slot++) {
-            ItemStack stack = handler.getStackInSlot(slot);
-            if (stack.isEmpty()) {
-                continue;
-            }
-            if (!source.owner.extractFilter(source.face).allows(stack)) {
-                continue;
-            }
-            // Try every valid destination in score order: if the best one
-            // rejects the item when simulated, the next one gets a chance.
-            for (Port destination : destinations(ports, source, stack, distancesFromSource)) {
-                int amount = Math.min(Math.min(stack.getCount(), LinePipes.MAX_BATCH),
-                    destination.freeSpaceFor(stack));
-                if (amount <= 0) {
-                    continue;
-                }
-                ItemStack simulated = handler.extractItem(slot, amount, true);
-                if (simulated.isEmpty()) {
+        // Move items from every source slot while this port and the network
+        // still have budget for the current cycle. A single source can split
+        // its batch across several stacks and several destinations.
+        for (int slot = 0;
+             slot < handler.getSlots() && budget.sourceLeft[source.index] > 0 && budget.networkLeft > 0;
+             slot++) {
+            while (budget.sourceLeft[source.index] > 0 && budget.networkLeft > 0) {
+                ItemStack stack = handler.getStackInSlot(slot);
+                if (stack.isEmpty() || !extractFilter.allows(stack)) {
                     break;
                 }
-                ItemStack rejected = insertAll(destination.handler, simulated, true);
-                int accepted = simulated.getCount() - rejected.getCount();
-                if (accepted <= 0) {
-                    continue;
+                int allowance = Math.min(budget.sourceLeft[source.index], budget.networkLeft);
+                List<Port> destinations = destinations(ports, source, stack, distancesFromSource, budget);
+                if (destinations.isEmpty()) {
+                    break;
                 }
-                ItemStack taken = handler.extractItem(slot, accepted, false);
-                if (taken.isEmpty()) {
-                    continue;
-                }
-                ItemStack leftover = insertAll(destination.handler, taken, false);
-                if (!leftover.isEmpty()) {
-                    ItemStack back = insertAll(handler, leftover, false);
-                    if (!back.isEmpty()) {
-                        Containers.dropItemStack(level, source.inventoryPos.getX() + 0.5,
-                            source.inventoryPos.getY() + 1.0, source.inventoryPos.getZ() + 0.5, back);
+                boolean movedThisRound = false;
+                // Try every valid destination in score order: if the best one
+                // rejects the item when simulated, the next one gets a chance.
+                for (Port destination : destinations) {
+                    int amount = Math.min(Math.min(stack.getCount(), allowance),
+                        Math.min(destination.portTier.itemsPerCycle(), budget.sinkLeft[destination.index]));
+                    amount = Math.min(amount, destination.freeSpaceFor(stack));
+                    if (amount <= 0) {
+                        continue;
                     }
+                    ItemStack simulated = handler.extractItem(slot, amount, true);
+                    if (simulated.isEmpty()) {
+                        break;
+                    }
+                    ItemStack rejected = insertAll(destination.handler, simulated, true);
+                    int accepted = simulated.getCount() - rejected.getCount();
+                    if (accepted <= 0) {
+                        continue;
+                    }
+                    ItemStack taken = handler.extractItem(slot, accepted, false);
+                    if (taken.isEmpty()) {
+                        continue;
+                    }
+                    ItemStack leftover = insertAll(destination.handler, taken, false);
+                    if (!leftover.isEmpty()) {
+                        ItemStack back = insertAll(handler, leftover, false);
+                        if (!back.isEmpty()) {
+                            Containers.dropItemStack(level, source.inventoryPos.getX() + 0.5,
+                                source.inventoryPos.getY() + 1.0, source.inventoryPos.getZ() + 0.5, back);
+                        }
+                    }
+                    int reallyMoved = taken.getCount() - leftover.getCount();
+                    if (reallyMoved > 0) {
+                        moved += reallyMoved;
+                        budget.networkLeft -= reallyMoved;
+                        budget.sourceLeft[source.index] -= reallyMoved;
+                        budget.sinkLeft[destination.index] -= reallyMoved;
+                        movedThisRound = true;
+                    }
+                    break;
                 }
-                moved += taken.getCount() - leftover.getCount();
-                break;
+                if (!movedThisRound) {
+                    break;
+                }
             }
         }
         return moved;
@@ -400,10 +467,14 @@ public final class LineNetwork {
      * controller.
      */
     private static List<Port> destinations(List<Port> ports, Port source, ItemStack stack,
-                                           Map<BlockPos, Integer> distancesFromSource) {
+                                           Map<BlockPos, Integer> distancesFromSource,
+                                           CycleBudget budget) {
         List<Port> candidates = new ArrayList<>();
         for (Port port : ports) {
             if (!port.canSink()) {
+                continue;
+            }
+            if (budget.sinkLeft[port.index] <= 0) {
                 continue;
             }
             if (!distancesFromSource.containsKey(port.pipe)) {
@@ -514,7 +585,8 @@ public final class LineNetwork {
                 FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(direction));
                 ports.add(new Port(pipePos, direction, neighbourPos, inventoryKey, handler,
                     effective, mark, owner.priority(direction), owner.order(direction),
-                    distances.getOrDefault(pipePos, 0), owner, arrow));
+                    distances.getOrDefault(pipePos, 0), owner, arrow,
+                    owner.portTier(direction), ports.size()));
             }
         }
         return ports;
@@ -549,7 +621,12 @@ public final class LineNetwork {
     private static Component collectComponent(ServerLevel level, BlockPos start) {
         long now = level.getGameTime();
         if (!level.isLoaded(start)) {
-            return new Component(start, start, List.of(), false, now);
+            return new Component(start, start, List.of(), false, now, PipeTier.COPPER);
+        }
+        PipeTier tier = PipeTier.COPPER;
+        BlockState startState = level.getBlockState(start);
+        if (startState.getBlock() instanceof PipeBlock startPipe) {
+            tier = startPipe.tier();
         }
         List<BlockPos> pipes = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
@@ -563,7 +640,7 @@ public final class LineNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(current);
-            if (!(state.getBlock() instanceof PipeBlock)) {
+            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != tier) {
                 continue;
             }
             if (pipes.size() >= MAX_NETWORK_PIPES) {
@@ -582,7 +659,8 @@ public final class LineNetwork {
                 if (!level.isLoaded(next)) {
                     continue;
                 }
-                if (level.getBlockState(next).getBlock() instanceof PipeBlock) {
+                if (level.getBlockState(next).getBlock() instanceof PipeBlock neighbour
+                    && neighbour.tier() == tier) {
                     queue.add(next);
                 }
             }
@@ -600,7 +678,7 @@ public final class LineNetwork {
         if (dispatcher == null) {
             dispatcher = controller;
         }
-        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now);
+        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now, tier);
     }
 
     /** True when the pipe is in a chunk whose block entities tick right now. */
@@ -615,7 +693,7 @@ public final class LineNetwork {
      */
     private static Component componentAt(ServerLevel level, BlockPos start) {
         if (!level.isLoaded(start)) {
-            return new Component(start, start, List.of(), false, level.getGameTime());
+            return new Component(start, start, List.of(), false, level.getGameTime(), PipeTier.COPPER);
         }
         LevelCache cache = cacheFor(level);
         long now = level.getGameTime();
@@ -733,7 +811,8 @@ public final class LineNetwork {
         invalidate(level);
     }
 
-    private static Map<BlockPos, Integer> distances(ServerLevel level, BlockPos start, List<BlockPos> pipes) {
+    private static Map<BlockPos, Integer> distances(ServerLevel level, BlockPos start,
+                                                     List<BlockPos> pipes, PipeTier networkTier) {
         Set<BlockPos> allowed = new HashSet<>(pipes);
         Map<BlockPos, Integer> distances = new HashMap<>();
         if (!level.isLoaded(start)) {
@@ -749,7 +828,7 @@ public final class LineNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(current);
-            if (!(state.getBlock() instanceof PipeBlock)) {
+            if (!(state.getBlock() instanceof PipeBlock pipeBlock) || pipeBlock.tier() != networkTier) {
                 continue;
             }
             for (Direction direction : Direction.values()) {
@@ -758,6 +837,11 @@ public final class LineNetwork {
                 }
                 BlockPos next = current.relative(direction);
                 if (!allowed.contains(next) || distances.containsKey(next) || !level.isLoaded(next)) {
+                    continue;
+                }
+                BlockState nextState = level.getBlockState(next);
+                if (!(nextState.getBlock() instanceof PipeBlock nextPipe)
+                    || nextPipe.tier() != networkTier) {
                     continue;
                 }
                 distances.put(next, nextDistance);
@@ -777,9 +861,12 @@ public final class LineNetwork {
             return lines;
         }
         BlockPos controller = component.controller;
-        Map<BlockPos, Integer> distances = distances(level, controller, pipes);
+        PipeTier networkTier = component.tier;
+        Map<BlockPos, Integer> distances = distances(level, controller, pipes, networkTier);
         List<Port> ports = collectPorts(level, pipes, distances);
-        lines.add("Red de " + pipes.size() + " tubos, controlador en " + controller.toShortString());
+        lines.add("Red de " + pipes.size() + " tubos, controlador en " + controller.toShortString()
+            + " (tier " + networkTier.id() + ", " + networkTier.itemsPerCycle() + " items/ciclo, "
+            + networkTier.itemsPerSecond() + " items/s)");
         lines.add("Puertos: " + ports.size());
         if (component.tooLarge) {
             lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES
@@ -797,7 +884,8 @@ public final class LineNetwork {
                 + String.format(" lleno %.0f%%", port.fillRatio() * 100.0)
                 + " reglas " + port.owner.rules(port.face).size()
                 + " filtroExtraer[" + port.owner.extractFilter(port.face).summary() + "]"
-                + " filtroMeter[" + port.owner.insertFilter(port.face).summary() + "]");
+                + " filtroMeter[" + port.owner.insertFilter(port.face).summary() + "]"
+                + " puerto " + port.portTier.id() + " (" + port.portTier.filterSlots() + " slots)");
         }
         return lines;
     }

@@ -1,17 +1,20 @@
-"""Comprueba blockstate, modelos y texturas de LinePipes sin encender el juego.
+"""Comprueba modelos, texturas, recetas e idiomas de LinePipes (4 tiers) sin juego.
 
-Verifica que:
+Verifica que para cada tier (cobre, hierro, oro, diamante):
 - el blockstate cubre el nucleo y los 6 brazos en sus dos estados (out e in);
-- cada modelo referenciado existe y sus texturas tambien;
+- cada modelo referenciado existe y sus texturas tambien (16x16);
 - la flecha de cada cara lateral de cada brazo apunta hacia fuera (out) o
   hacia dentro (in), usando la misma tabla de caras que Minecraft 1.20.1;
+- existen modelo de item, loot table, receta e icono de puerto con su textura;
+- las texturas de collar del renderizador y de boca de inventario existen;
 - las recetas y los idiomas (en_us, es_es y es_mx) son JSON validos y con las
   mismas claves;
 - mods.toml tiene la descripcion actual y los enlaces del repositorio;
 - PipePortRenderer.java asocia cada una de las 6 direcciones a su cara
-  geometrica correcta mediante claves Direction explicitas (sin ordinal()).
+  geometrica correcta mediante claves Direction explicitas (sin ordinal()) y
+  elige el collar segun el tier del puerto.
 
-Uso: python tools\\check_models.py
+Uso: python tools/check_models.py
 """
 
 import json
@@ -22,7 +25,20 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "src", "main", "resources")
 ASSETS = os.path.join(RES, "assets", "linepipes")
+JAVA_DIR = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes")
 MOD = "linepipes"
+
+TIERS = [
+    {"id": "copper", "prefix": "", "pipe": "line_pipe", "port": "port",
+     "collar": "port_collar", "items": 1, "slots": 3, "rows": 1, "cols": 3},
+    {"id": "iron", "prefix": "iron_", "pipe": "iron_line_pipe", "port": "iron_port",
+     "collar": "iron_port_collar", "items": 4, "slots": 6, "rows": 2, "cols": 3},
+    {"id": "gold", "prefix": "gold_", "pipe": "gold_line_pipe", "port": "gold_port",
+     "collar": "gold_port_collar", "items": 16, "slots": 9, "rows": 3, "cols": 3},
+    {"id": "diamond", "prefix": "diamond_", "pipe": "diamond_line_pipe",
+     "port": "diamond_port", "collar": "diamond_port_collar",
+     "items": 32, "slots": 15, "rows": 3, "cols": 5},
+]
 
 # Esquinas de cada cara en el orden de FaceInfo de Minecraft 1.20.1 (-1 = min, +1 = max).
 FACE_CORNERS = {
@@ -92,8 +108,7 @@ def numbers(raw):
 
 def check_renderer_directions(check):
     """Valida que PipePortRenderer asigne cada Direction a su cara geometrica."""
-    path = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes",
-                        "PipePortRenderer.java")
+    path = os.path.join(JAVA_DIR, "PipePortRenderer.java")
     check(os.path.isfile(path), "renderer: falta PipePortRenderer.java")
     if not os.path.isfile(path):
         return
@@ -104,6 +119,10 @@ def check_renderer_directions(check):
     for table in RENDERER_TABLES:
         check(f"{table}.get(direction)" in source,
               f"renderer: {table} debe leerse con .get(direction)")
+    check("portTier(direction).collarTexture()" in source,
+          "renderer: el collar debe elegir la textura segun portTier(direction)")
+    check("socketTexture()" in source,
+          "renderer: la boca sin puerto debe usar la textura del tier de la tuberia")
     boxes = {table: {} for table in RENDERER_TABLES}
     duplicates = []
     for match in RENDERER_PUT.finditer(source):
@@ -147,60 +166,88 @@ def check_renderer_directions(check):
                       f"geometrica (caja {a}..{b})")
 
 
-def main():
-    errors = []
-    checks = 0
+def check_png(check, rel_path, label, width=16, height=16):
+    path = os.path.join(ASSETS, rel_path)
+    exists = os.path.exists(path)
+    check(exists, f"falta la textura {rel_path}")
+    if not exists:
+        return False
+    with open(path, "rb") as handle:
+        head = handle.read(24)
+    ok = (head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24
+          and head[12:16] == b"IHDR"
+          and int.from_bytes(head[16:20], "big") == width
+          and int.from_bytes(head[20:24], "big") == height)
+    check(ok, f"textura {rel_path} invalida o no es {width}x{height}")
+    return ok
 
-    def check(condition, message):
-        nonlocal checks
-        checks += 1
-        if not condition:
-            errors.append(message)
 
-    # --- Blockstate: una entrada por nucleo y por brazo en sus dos estados
-    state = load_json(ASSETS, "blockstates", "line_pipe.json")
-    entries = state.get("multipart", [])
-    check(len(entries) == 13, f"blockstate: se esperaban 13 entradas y hay {len(entries)}")
+def check_pipe_tier(check, tier):
+    tid = tier["id"]
+    prefix = tier["prefix"]
+    pipe = tier["pipe"]
+    state_path = os.path.join(ASSETS, "blockstates", pipe + ".json")
+    check(os.path.exists(state_path), f"blockstate ausente: {pipe}.json")
+    if not os.path.exists(state_path):
+        return
+    entries = load_json(state_path).get("multipart", [])
+    check(len(entries) == 13,
+          f"blockstate {pipe}: se esperaban 13 entradas y hay {len(entries)}")
     covered = set()
     for entry in entries:
         when = entry.get("when")
         model = entry.get("apply", {}).get("model", "")
-        check(model.startswith(MOD + ":block/"), f"blockstate: modelo raro {model}")
+        check(model.startswith(MOD + ":block/"), f"blockstate {pipe}: modelo raro {model}")
         model_path = os.path.join(ASSETS, "models", "block", model.split("/", 1)[-1] + ".json")
-        check(os.path.exists(model_path), f"blockstate: falta el modelo {model}")
+        check(os.path.exists(model_path), f"blockstate {pipe}: falta el modelo {model}")
         if when is None:
-            check(model == MOD + ":block/line_pipe_core", "blockstate: la entrada base no es el nucleo")
+            check(model == f"{MOD}:block/{prefix}line_pipe_core",
+                  f"blockstate {pipe}: la entrada base no es el nucleo")
             continue
-        check(set(when) <= BLOCKSTATE_PROPS, f"blockstate: propiedades desconocidas en {when}")
+        check(set(when) <= BLOCKSTATE_PROPS, f"blockstate {pipe}: propiedades desconocidas en {when}")
         for name, value in when.items():
             if name.endswith("_arrow"):
-                check(value in ("out", "in"), f"blockstate: valor de flecha invalido {name}={value}")
+                check(value in ("out", "in"), f"blockstate {pipe}: valor de flecha invalido {name}={value}")
                 arm = name[:-6]
-                check(when.get(arm) is True, f"blockstate: {arm}_arrow sin {arm}=true")
+                check(when.get(arm) is True, f"blockstate {pipe}: {arm}_arrow sin {arm}=true")
+                check(model == f"{MOD}:block/{prefix}line_pipe_arm_{arm}"
+                              + ("_in" if value == "in" else ""),
+                      f"blockstate {pipe}: modelo {model} no corresponde a {arm}/{value}")
                 covered.add((arm, value))
-    for arm in ("north", "south", "east", "west", "up", "down"):
+    for arm in SIDES:
         for value in ("out", "in"):
-            check((arm, value) in covered, f"blockstate: falta el estado {arm}_arrow={value}")
+            check((arm, value) in covered, f"blockstate {pipe}: falta el estado {arm}_arrow={value}")
 
-    # --- Modelos de brazo: la flecha de cada cara lateral apunta en su direccion
+    side_tex = f"{MOD}:block/{prefix}pipe_arm"
+    cap_tex = f"{MOD}:block/{prefix}pipe_cap"
     for arm, outward in NORMALS.items():
         for suffix, expected in (("", outward), ("_in", tuple(-v for v in outward))):
-            name = f"line_pipe_arm_{arm}{suffix}"
+            name = f"{prefix}line_pipe_arm_{arm}{suffix}"
             path = os.path.join(ASSETS, "models", "block", name + ".json")
             check(os.path.exists(path), f"modelo ausente: {name}.json")
             if not os.path.exists(path):
                 continue
             model = load_json(path)
             textures = model.get("textures", {})
+            check(textures.get("side") == side_tex,
+                  f"{name}: textura lateral inesperada {textures.get('side')}")
+            check(textures.get("cap") == cap_tex,
+                  f"{name}: textura de tapa inesperada {textures.get('cap')}")
             for ref in ("side", "cap"):
                 loc = textures.get(ref, "")
-                tex_path = os.path.join(ASSETS, "textures", "block", loc.split(":")[-1].replace("block/", "") + ".png")
+                tex_path = os.path.join(ASSETS, "textures", "block",
+                                        loc.split(":")[-1].replace("block/", "") + ".png")
                 check(os.path.exists(tex_path), f"{name}: falta la textura {loc}")
-            element = model["elements"][0]
+            elements = model.get("elements", [])
+            check(len(elements) == 1, f"{name}: se esperaba un elemento y hay {len(elements)}")
+            if not elements:
+                continue
+            element = elements[0]
             lo, hi = element["from"], element["to"]
             arrow_faces = 0
             for face, data in element["faces"].items():
                 if data.get("texture") != "#side":
+                    check(data.get("texture") == "#cap", f"{name}: cara {face} sin textura de tapa")
                     continue
                 arrow_faces += 1
                 rotation = data.get("rotation", 0)
@@ -211,53 +258,127 @@ def main():
                       f"{name}: flecha en cara {face} apunta {direction}, se esperaba {expected}")
             check(arrow_faces == 4, f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
 
-    # --- Nucleo, item y textos
-    core = load_json(ASSETS, "models", "block", "line_pipe_core.json")
+    core = load_json(ASSETS, "models", "block", f"{prefix}line_pipe_core.json")
+    core_tex = f"{MOD}:block/{prefix}pipe_core"
+    check(core.get("textures", {}).get("part") == core_tex,
+          f"{pipe}: el nucleo debe usar {core_tex}")
+    check(core.get("textures", {}).get("particle") == core_tex,
+          f"{pipe}: la particula del nucleo debe usar {core_tex}")
     for face, data in core["elements"][0]["faces"].items():
         check(data.get("texture") == "#part" and data.get("uv") == [0, 0, 16, 16],
-              f"nucleo: cara {face} sin UV completa")
-    for item, tex in (("line_pipe", "block/pipe_core"), ("pipe_wrench", "item/pipe_wrench"),
-                      ("port", "item/port")):
-        model_path = os.path.join(ASSETS, "models", "item", item + ".json")
-        check(os.path.exists(model_path), f"falta el modelo de item {item}")
-        tex_path = os.path.join(ASSETS, "textures", tex + ".png")
-        check(os.path.exists(tex_path), f"falta la textura {tex}.png")
-    for marker in ("port_marker",):
-        check(os.path.exists(os.path.join(ASSETS, "textures", "item", marker + ".png")),
-              f"falta la textura item/{marker}.png")
-    # Texturas del renderizador del puerto instalado (PipePortRenderer).
-    for tex in ("block/port_collar", "block/pipe_socket",
-                "block/port_indicator_extract", "block/port_indicator_insert",
-                "block/port_indicator_both", "block/port_indicator_off"):
-        tex_path = os.path.join(ASSETS, "textures", tex + ".png")
-        exists = os.path.exists(tex_path)
-        check(exists, f"falta la textura {tex}.png")
-        if exists:
-            with open(tex_path, "rb") as handle:
-                head = handle.read(24)
-            check(head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24
-                  and head[12:16] == b"IHDR" and int.from_bytes(head[16:20], "big") == 16
-                  and int.from_bytes(head[20:24], "big") == 16,
-                  f"textura {tex}.png invalida o no es 16x16")
+              f"nucleo {pipe}: cara {face} sin UV completa")
 
-    # --- Renderizador del puerto: cada Direction en su cara geometrica
+    item_model_path = os.path.join(ASSETS, "models", "item", pipe + ".json")
+    check(os.path.exists(item_model_path), f"falta el modelo de item {pipe}")
+    if os.path.exists(item_model_path):
+        item_model = load_json(item_model_path)
+        check(item_model.get("parent") == f"{MOD}:block/{prefix}line_pipe_core",
+              f"modelo de item {pipe}: parent inesperado {item_model.get('parent')}")
+
+    for suffix in ("pipe_core", "pipe_arm", "pipe_cap", "pipe_socket"):
+        check_png(check, f"textures/block/{prefix}{suffix}.png", f"{tid}:{suffix}")
+    check_png(check, f"textures/block/{tier['collar']}.png", f"{tid}:collar")
+
+    loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", pipe + ".json")
+    check(os.path.exists(loot_path), f"falta la loot table {pipe}.json")
+    if os.path.exists(loot_path):
+        loot = load_json(loot_path)
+        entries = [entry.get("name")
+                   for pool in loot.get("pools", [])
+                   for entry in pool.get("entries", [])]
+        check(f"{MOD}:{pipe}" in entries,
+              f"loot table {pipe}: no suelta {MOD}:{pipe} ({entries})")
+
+    recipe_path = os.path.join(RES, "data", MOD, "recipes", pipe + ".json")
+    check(os.path.exists(recipe_path), f"falta la receta {pipe}.json")
+    if os.path.exists(recipe_path):
+        recipe = load_json(recipe_path)
+        check(recipe.get("result", {}).get("item") == f"{MOD}:{pipe}",
+              f"receta {pipe}: resultado inesperado")
+        check(int(recipe.get("result", {}).get("count", 0)) >= 1,
+              f"receta {pipe}: cantidad invalida")
+        check(bool(recipe.get("key", recipe.get("ingredients"))),
+              f"receta {pipe}: sin ingredientes")
+
+
+def check_port_tier(check, tier):
+    prefix = tier["prefix"]
+    port = tier["port"]
+    item_model_path = os.path.join(ASSETS, "models", "item", port + ".json")
+    check(os.path.exists(item_model_path), f"falta el modelo de item {port}")
+    expected_tex = f"textures/item/{prefix}port.png"
+    if os.path.exists(item_model_path):
+        model = load_json(item_model_path)
+        layer = model.get("textures", {}).get("layer0", "")
+        check(layer == f"{MOD}:item/{prefix}port",
+              f"modelo de item {port}: layer0 inesperado {layer}")
+    check_png(check, expected_tex, f"icono {port}")
+    recipe_path = os.path.join(RES, "data", MOD, "recipes", port + ".json")
+    check(os.path.exists(recipe_path), f"falta la receta {port}.json")
+    if os.path.exists(recipe_path):
+        recipe = load_json(recipe_path)
+        check(recipe.get("result", {}).get("item") == f"{MOD}:{port}",
+              f"receta {port}: resultado inesperado")
+        check(int(recipe.get("result", {}).get("count", 0)) >= 1,
+              f"receta {port}: cantidad invalida")
+
+
+def check_pipe_tier_java(check):
+    path = os.path.join(JAVA_DIR, "PipeTier.java")
+    check(os.path.isfile(path), "falta PipeTier.java")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    for tier in TIERS:
+        pattern = (r'%s\("%s",\s*"%s",\s*"%s",\s*%d,\s*%d,\s*%d,\s*%d,'
+                   % (tier["id"].upper(), tier["id"], tier["pipe"], tier["port"],
+                      tier["items"], tier["slots"], tier["rows"], tier["cols"]))
+        check(re.search(pattern, source) is not None,
+              f"PipeTier.java: {tier['id'].upper()} no declara %d items/ciclo, %d slots, "
+              f"%dx%d" % (tier["items"], tier["slots"], tier["rows"], tier["cols"]))
+
+
+def main():
+    errors = []
+    checks = 0
+
+    def check(condition, message):
+        nonlocal checks
+        checks += 1
+        if not condition:
+            errors.append(message)
+
+    # --- Tiers de tuberia y puerto (modelos, blockstates, texturas, loot, recetas)
+    for tier in TIERS:
+        check_pipe_tier(check, tier)
+        check_port_tier(check, tier)
+
+    # --- Renderizador del puerto: cada Direction en su cara geometrica y collar por tier
     check_renderer_directions(check)
+    check_pipe_tier_java(check)
 
-    # --- Recetas e idiomas
+    # --- Texturas comunes del puerto instalado y de objetos
+    for tex in ("block/port_indicator_extract", "block/port_indicator_insert",
+                "block/port_indicator_both", "block/port_indicator_off",
+                "item/pipe_wrench", "item/port_marker"):
+        check_png(check, f"textures/{tex}.png", tex)
+
+    # --- Recetas base (ademas de las 4 tuberias y 4 puertos ya comprobadas)
     recipes = os.path.join(RES, "data", MOD, "recipes")
-    for name in ("line_pipe", "port", "port_marker", "pipe_wrench"):
+    for name in ("port_marker", "pipe_wrench"):
         path = os.path.join(recipes, name + ".json")
         check(os.path.exists(path), f"falta la receta {name}.json")
         if os.path.exists(path):
             recipe = load_json(path)
             check(recipe.get("result", {}).get("item") == f"{MOD}:{name}",
                   f"receta {name}: resultado inesperado")
+
+    # --- Idiomas: mismas claves, sin valores vacios y claves nuevas traducidas
     lang_dir = os.path.join(ASSETS, "lang")
     es = load_json(lang_dir, "es_es.json")
     en = load_json(lang_dir, "en_us.json")
-    mx_path = os.path.join(lang_dir, "es_mx.json")
-    check(os.path.exists(mx_path), "idiomas: falta es_mx.json")
-    mx = load_json(lang_dir, "es_mx.json") if os.path.exists(mx_path) else {}
+    mx = load_json(lang_dir, "es_mx.json")
     check(set(es) == set(en), f"idiomas: claves distintas es_es/en_us {set(es) ^ set(en)}")
     check(set(mx) == set(en), f"idiomas: claves distintas es_mx/en_us {set(mx) ^ set(en)}")
     check(set(mx) == set(es), f"idiomas: claves distintas es_mx/es_es {set(mx) ^ set(es)}")
@@ -265,25 +386,46 @@ def main():
         for key, value in lang.items():
             check(isinstance(value, str) and value.strip() != "",
                   f"idiomas: {name}.json tiene valor vacio o invalido en {key}")
-    for key in ("item.linepipes.port", "linepipes.tooltip.port",
-                "linepipes.message.no_port", "linepipes.message.port_needs_inventory",
-                "linepipes.message.port_no_inventory", "linepipes.message.port_installed",
-                "linepipes.message.port_removed",
-                "item.linepipes.pipe_wrench", "linepipes.tooltip.pipe_wrench",
-                "linepipes.message.arrow", "linepipes.message.arrow_mode",
-                "linepipes.message.wrench_no_arm",
-                "linepipes.arrow.out", "linepipes.arrow.in",
-                "container.linepipes.port", "linepipes.port.extract", "linepipes.port.insert",
-                "linepipes.port.mode.extract", "linepipes.port.mode.insert",
-                "linepipes.port.extract.on", "linepipes.port.insert.on",
-                "linepipes.port.whitelist", "linepipes.port.blacklist",
-                "linepipes.port.meta.on", "linepipes.port.meta.off",
-                "linepipes.port.filter", "linepipes.port.filter.extract",
-                "linepipes.port.filter.insert",
-                "linepipes.port.header", "linepipes.port.no_inventory",
-                "linepipes.port.priority", "linepipes.port.order",
-                "linepipes.port.minus", "linepipes.port.plus"):
+    required = [
+        "item.linepipes.port", "linepipes.tooltip.port",
+        "linepipes.message.no_port", "linepipes.message.port_needs_inventory",
+        "linepipes.message.port_no_inventory", "linepipes.message.port_installed",
+        "linepipes.message.port_removed",
+        "item.linepipes.pipe_wrench", "linepipes.tooltip.pipe_wrench",
+        "linepipes.message.arrow", "linepipes.message.arrow_mode",
+        "linepipes.message.wrench_no_arm",
+        "linepipes.arrow.out", "linepipes.arrow.in",
+        "container.linepipes.port", "linepipes.port.extract", "linepipes.port.insert",
+        "linepipes.port.mode.extract", "linepipes.port.mode.insert",
+        "linepipes.port.extract.on", "linepipes.port.insert.on",
+        "linepipes.port.whitelist", "linepipes.port.blacklist",
+        "linepipes.port.meta.on", "linepipes.port.meta.off",
+        "linepipes.port.filter", "linepipes.port.filter.extract",
+        "linepipes.port.filter.insert",
+        "linepipes.port.header", "linepipes.port.no_inventory",
+        "linepipes.port.priority", "linepipes.port.order",
+        "linepipes.port.minus", "linepipes.port.plus",
+        "linepipes.port.tier_line", "linepipes.tooltip.port.stats",
+        "linepipes.message.port_already_installed",
+    ]
+    for tier in TIERS:
+        required.extend([
+            f"block.linepipes.{tier['pipe']}",
+            f"item.linepipes.{tier['port']}",
+            f"linepipes.tier.{tier['id']}",
+        ])
+    for key in required:
         check(key in es and key in en and key in mx, f"idiomas: falta la clave {key}")
+    for tier in TIERS:
+        key = f"linepipes.tier.{tier['id']}"
+        check(key in en and key in es and key in mx
+              and es.get(key) != en.get(key) and mx.get(key) != en.get(key),
+              f"idiomas: {key} debe estar traducido en es_es y es_mx")
+    for key in ("linepipes.port.tier_line", "linepipes.tooltip.port.stats",
+                "linepipes.message.port_already_installed"):
+        check(key in en and key in es and key in mx
+              and es.get(key) != en.get(key) and mx.get(key) != en.get(key),
+              f"idiomas: {key} debe estar traducido en es_es y es_mx")
 
     # --- mods.toml: descripcion actual y enlaces reales del repositorio
     toml_path = os.path.join(RES, "META-INF", "mods.toml")
@@ -301,7 +443,8 @@ def main():
         for needle, label in (("flechas", "flechas"), ("puerto", "puerto"),
                               ("gui", "GUI"), ("filtros", "filtros"),
                               ("prioridad", "prioridad"), ("orden", "orden"),
-                              ("despachador", "despacho inteligente")):
+                              ("despachador", "despacho inteligente"),
+                              ("tier", "tiers")):
             check(needle in lower, f"mods.toml: la descripcion no menciona {label}")
         check('modId="linepipes"' in toml_text and 'version="${version}"' in toml_text,
               "mods.toml: modId o version inesperados")
@@ -311,7 +454,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de modelos, flechas, renderizador, recetas e idiomas.")
+    print(f"OK: {checks} comprobaciones de 4 tiers (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 

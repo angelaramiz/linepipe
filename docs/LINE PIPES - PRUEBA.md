@@ -2,6 +2,14 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas 0.7.0 (27 de diciembre de 2026)
+
+- `python tools/check_models.py`: **1639 comprobaciones OK** sobre los 4 tiers de tuberías y puertos (modelos, blockstates, texturas, recetas, loot tables, idiomas y las 6 direcciones por `Direction` de `PipePortRenderer`).
+- `python tools/test_v070.py`: **16 pruebas** en servidor Forge 1.20.1 con RCON y bot mineflayer: no conexión entre tiers distintos y líneas paralelas aisladas; velocidad exacta por ciclo 1/4/16/32 ítems cada 10 ticks y cadencia natural; lote multi-stack y repartido entre 4 destinos; combinaciones mixtas puerto/tubería; presupuesto compartido y round-robin; slots de filtro 3/6/9/15 y slots ocultos ignorados; `/linepipes info` y recetas; rechazo de reemplazo; drops exactos por `PortTier`; rotura en supervivencia y creativo; retiro con llave agachado y mano vacía; GUI única por tier con velocidad efectiva; migración NBT 0.6.0 con persistencia real.
+- Las suites anteriores se actualizaron a los slots de cobre (3) y la GUI dinámica; el resumen completo se anota en `CHANGELOG.md`.
+
+
+
 Fecha: 12 de diciembre de 2026.
 
 ## Entorno

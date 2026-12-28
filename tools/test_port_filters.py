@@ -72,7 +72,7 @@ def main():
     ok = (copper(rc, A) == 8 and iron(rc, A) == 0
           and copper(rc, SRC) == 0 and iron(rc, SRC) == 8
           and "anadido" in r_add and "lista blanca" in listing
-          and "metadatos no" in listing and "1/9" in listing
+          and "metadatos no" in listing and "1/3" in listing
           and "minecraft:copper_ingot" in listing)
     results.append(("Extraccion lista blanca: sale el cobre y el hierro se queda",
                     ok, f"add={r_add!r} lista={listing!r} A=({copper(rc, A)},{iron(rc, A)}) "
@@ -170,8 +170,7 @@ def main():
     first = port(rc, P1, "west", "extract", "add minecraft:iron_ingot")
     dup = port(rc, P1, "west", "extract", "add minecraft:iron_ingot")
     added = 1
-    items = ["copper_ingot", "gold_ingot", "diamond", "emerald", "coal", "redstone",
-             "lapis_lazuli", "quartz"]
+    items = ["copper_ingot", "gold_ingot"]
     for material in items:
         if port(rc, P1, "west", "extract", f"add minecraft:{material}").find("anadido") >= 0:
             added += 1
@@ -179,10 +178,10 @@ def main():
     before = port(rc, P1, "west", "extract", "list")
     cleared = port(rc, P1, "west", "extract", "clear")
     after = port(rc, P1, "west", "extract", "list")
-    ok = ("anadido" in first and "no se pudo anadir" in dup and added == 9
-          and "9/9" in before and "no se pudo anadir" in full
-          and "borrado" in cleared and "0/9" in after)
-    results.append(("Lista: 9 entradas maximo, repetidos rechazados y clear la vacia",
+    ok = ("anadido" in first and "no se pudo anadir" in dup and added == 3
+          and "3/3" in before and "no se pudo anadir" in full
+          and "borrado" in cleared and "0/3" in after)
+    results.append(("Lista: 3 entradas maximo (cobre), repetidos rechazados y clear la vacia",
                     ok, f"added={added} before={before!r} full={full!r} after={after!r}"))
 
     # --- 10: los filtros y los ajustes se guardan en el bloque (NBT PortFilters)

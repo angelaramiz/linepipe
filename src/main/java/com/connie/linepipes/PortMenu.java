@@ -23,49 +23,47 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * <p>The arm arrow chooses the face mode: {@code in} is an extraction port
  * (items leave the inventory) and {@code out} is an insertion port (items
- * enter it). The screen only shows the view of the active mode: one 3x3 filter
- * grid, an active/paused switch, whitelist/blacklist and metadata switches. In
- * insertion mode it also shows the priority and line order controls. Both
- * filters (extraction and insertion) stay stored separately in the pipe, so
- * turning the arrow with the wrench never loses either list.
+ * enter it). The screen shows a single view for the active mode with the
+ * exact filter grid of the installed port tier: copper 1x3 (3 slots), iron
+ * 2x3 (6), gold 3x3 (9) and diamond 3x5 (15). In insertion mode it also shows
+ * the priority and line order controls. Both filters stay stored separately
+ * in the pipe, so turning the arrow with the wrench never loses either list.
  *
  * <p>Filter slots are real slots of the pipe block entity: the item placed is
- * the filter entry and is returned when taken out. The header shows which face
- * and which neighbour inventory are being edited.
+ * the filter entry and is returned when taken out. The header shows the face
+ * and neighbour inventory, and the subtitle shows the port tier and effective
+ * speed (minimum of pipe tier and port tier).
  */
 public class PortMenu extends AbstractContainerMenu {
     public static final int PANEL_W = 200;
-    public static final int PANEL_H = 304;
+    public static final int PANEL_H = 316;
 
-    /** One visible filter column, centered in the panel: 3x3 slots. */
-    public static final int FILTER_COLS = 3;
-    public static final int FILTER_X = 73;
-    public static final int FILTER_Y = 109;
-    public static final int FILTER_SLOTS = PortFilter.SIZE;
-    /** Slot index where the player inventory starts (after the 9 filter slots). */
-    public static final int PLAYER_START = FILTER_SLOTS;
+    /** Base filter grid geometry; each PipeTier sets its own rows x columns. */
+    public static final int FILTER_SLOT_STEP = 18;
+    public static final int FILTER_Y = 119;
     public static final int INV_X = 20;
-    public static final int INV_Y = 220;
-    public static final int HOTBAR_Y = 278;
+    public static final int INV_Y = 234;
+    public static final int HOTBAR_Y = 292;
 
     /** Full-width buttons of the single visible view. */
     public static final int BUTTON_X = 12;
     public static final int BUTTON_WIDTH = 176;
     public static final int BUTTON_HEIGHT = 18;
-    public static final int ROW1_Y = 38;
-    public static final int ROW2_Y = 58;
-    public static final int ROW3_Y = 78;
+    public static final int ROW1_Y = 47;
+    public static final int ROW2_Y = 67;
+    public static final int ROW3_Y = 87;
     /** Mode indicator heading, centered above the buttons. */
-    public static final int MODE_Y = 28;
-    /** Filter caption, centered above the 3x3 grid. */
-    public static final int FILTER_LABEL_Y = 98;
+    public static final int MODE_Y = 36;
+    /** Filter caption, centered above the tier grid. */
+    public static final int FILTER_LABEL_Y = 108;
 
-    /** Header context line (face + connected inventory). */
-    public static final int CONTEXT_Y = 18;
+    /** Header context line (face + connected inventory) and tier subtitle. */
+    public static final int TIER_Y = 16;
+    public static final int CONTEXT_Y = 26;
 
     /** Priority and line order controls (insertion view only). */
-    public static final int CONTROL_PRIORITY_Y = 168;
-    public static final int CONTROL_ORDER_Y = 188;
+    public static final int CONTROL_PRIORITY_Y = 180;
+    public static final int CONTROL_ORDER_Y = 200;
     public static final int CONTROL_BUTTON_SIZE = 18;
     public static final int CONTROL_MINUS_X = 104;
     public static final int CONTROL_VALUE_X = 124;
@@ -80,7 +78,9 @@ public class PortMenu extends AbstractContainerMenu {
     public static final int DATA_INSERT_META = 5;
     public static final int DATA_PRIORITY = 6;
     public static final int DATA_ORDER = 7;
-    public static final int DATA_COUNT = 8;
+    public static final int DATA_PORT_TIER = 8;
+    public static final int DATA_EFFECTIVE_SPEED = 9;
+    public static final int DATA_COUNT = 10;
 
     public static final int BUTTON_PRIORITY_MINUS = 8;
     public static final int BUTTON_PRIORITY_PLUS = 9;
@@ -94,32 +94,42 @@ public class PortMenu extends AbstractContainerMenu {
     private final Direction face;
     private final Component inventoryName;
     private final boolean extracting;
+    private final PipeTier portTier;
     private final ContainerData data;
 
     public PortMenu(int id, Inventory inventory, FriendlyByteBuf buffer) {
         this(id, inventory, buffer.readBlockPos(), buffer.readEnum(Direction.class),
-            buffer.readComponent(), buffer.readBoolean());
+            buffer.readComponent(), buffer.readBoolean(), buffer.readEnum(PipeTier.class));
     }
 
     public PortMenu(int id, Inventory inventory, BlockPos pipePos, Direction face) {
         this(id, inventory, pipePos, face,
             connectedInventoryName(inventory.player.level(), pipePos, face),
-            arrowExtracts(inventory.player.level(), pipePos, face));
+            arrowExtracts(inventory.player.level(), pipePos, face),
+            tierAt(inventory.player.level(), pipePos, face));
     }
 
     public PortMenu(int id, Inventory inventory, BlockPos pipePos, Direction face,
                     Component inventoryName) {
         this(id, inventory, pipePos, face, inventoryName,
-            arrowExtracts(inventory.player.level(), pipePos, face));
+            arrowExtracts(inventory.player.level(), pipePos, face),
+            tierAt(inventory.player.level(), pipePos, face));
     }
 
     public PortMenu(int id, Inventory inventory, BlockPos pipePos, Direction face,
                     Component inventoryName, boolean extracting) {
+        this(id, inventory, pipePos, face, inventoryName, extracting,
+            tierAt(inventory.player.level(), pipePos, face));
+    }
+
+    public PortMenu(int id, Inventory inventory, BlockPos pipePos, Direction face,
+                    Component inventoryName, boolean extracting, PipeTier portTier) {
         super(LinePipes.PORT_MENU.get(), id);
         this.pipePos = pipePos;
         this.face = face;
         this.inventoryName = inventoryName;
         this.extracting = extracting;
+        this.portTier = portTier == null ? PipeTier.COPPER : portTier;
         this.data = new SimpleContainerData(DATA_COUNT);
 
         BlockEntity entity = inventory.player.level().getBlockEntity(pipePos);
@@ -129,16 +139,21 @@ public class PortMenu extends AbstractContainerMenu {
             extract = pipe.extractFilter(face);
             insert = pipe.insertFilter(face);
         } else {
-            extract = new SimpleContainer(PortFilter.SIZE);
-            insert = new SimpleContainer(PortFilter.SIZE);
+            extract = new SimpleContainer(PortFilter.MAX_SIZE);
+            insert = new SimpleContainer(PortFilter.MAX_SIZE);
         }
         Container active = extracting ? extract : insert;
 
-        for (int i = 0; i < FILTER_SLOTS; i++) {
-            int row = i / FILTER_COLS;
-            int col = i % FILTER_COLS;
-            addSlot(new Slot(active, i, FILTER_X + col * 18, FILTER_Y + row * 18));
+        int filterSlots = filterSlots();
+        int cols = portTier.filterCols();
+        int gridX = filterGridX();
+        for (int i = 0; i < filterSlots; i++) {
+            int row = i / cols;
+            int col = i % cols;
+            addSlot(new Slot(active, i, gridX + col * FILTER_SLOT_STEP,
+                FILTER_Y + row * FILTER_SLOT_STEP));
         }
+        int playerStart = filterSlots;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 addSlot(new Slot(inventory, 9 + row * 9 + col,
@@ -153,6 +168,11 @@ public class PortMenu extends AbstractContainerMenu {
         if (inventory.player.level() instanceof ServerLevel level && entity instanceof PipeBlockEntity pipe) {
             refreshData(level, pipe);
         }
+    }
+
+    private static PipeTier tierAt(Level level, BlockPos pos, Direction face) {
+        return level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
+            ? pipe.portTier(face) : PipeTier.COPPER;
     }
 
     /** True when the face arrow points into the junction: extraction view. */
@@ -188,6 +208,12 @@ public class PortMenu extends AbstractContainerMenu {
         data.set(DATA_INSERT_META, insert.isMatchNbt() ? 1 : 0);
         data.set(DATA_PRIORITY, pipe.priority(face));
         data.set(DATA_ORDER, pipe.order(face));
+        PipeTier installed = pipe.portTier(face);
+        PipeTier pipeTier = pipe.getBlockState().getBlock() instanceof PipeBlock block
+            ? block.tier() : PipeTier.COPPER;
+        int effectivePerCycle = Math.min(installed.itemsPerCycle(), pipeTier.itemsPerCycle());
+        data.set(DATA_PORT_TIER, installed.ordinal());
+        data.set(DATA_EFFECTIVE_SPEED, effectivePerCycle * (20 / LinePipes.TRANSFER_INTERVAL));
     }
 
     public boolean flag(int dataIndex) {
@@ -208,6 +234,36 @@ public class PortMenu extends AbstractContainerMenu {
 
     public Component inventoryName() {
         return inventoryName;
+    }
+
+    /** Installed port tier used by this screen. */
+    public PipeTier portTier() {
+        return portTier;
+    }
+
+    /** Number of active/visible filter slots of the installed port tier. */
+    public int filterSlots() {
+        return portTier.filterSlots();
+    }
+
+    public int filterCols() {
+        return portTier.filterCols();
+    }
+
+    public int filterRows() {
+        return portTier.filterRows();
+    }
+
+    /** Left pixel of the centered filter grid for this tier. */
+    public int filterGridX() {
+        int gridWidth = portTier.filterCols() * FILTER_SLOT_STEP - 2;
+        return (PANEL_W - gridWidth) / 2;
+    }
+
+    /** Effectively reachable items per second (minimum of pipe tier and port tier). */
+    public int effectiveSpeed() {
+        int speed = data.get(DATA_EFFECTIVE_SPEED);
+        return speed > 0 ? speed : portTier.itemsPerSecond();
     }
 
     /** True when this screen shows the extraction view (arrow in). */
@@ -270,6 +326,7 @@ public class PortMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        int filterSlots = filterSlots();
         if (index < 0 || index >= slots.size()) {
             return ItemStack.EMPTY;
         }
@@ -278,9 +335,9 @@ public class PortMenu extends AbstractContainerMenu {
             return ItemStack.EMPTY;
         }
         ItemStack stack = slot.getItem();
-        if (index < FILTER_SLOTS) {
+        if (index < filterSlots) {
             ItemStack copy = stack.copy();
-            if (!moveItemStackTo(stack, PLAYER_START, slots.size(), true)) {
+            if (!moveItemStackTo(stack, filterSlots, slots.size(), true)) {
                 return ItemStack.EMPTY;
             }
             if (stack.isEmpty()) {
@@ -294,21 +351,23 @@ public class PortMenu extends AbstractContainerMenu {
     }
 
     /**
-     * Shift-click from the player inventory into the 9 visible filter slots of
-     * the active mode. One real item is moved as a filter entry (never the
-     * whole stack, never a copy) and an item already present in the visible
-     * list is not duplicated. If the visible list is full nothing moves.
+     * Shift-click from the player inventory into the visible filter slots of
+     * the active mode (3, 6, 9 or 15 depending on the port tier). One real item
+     * is moved as a filter entry (never the whole stack, never a copy) and an
+     * item already present in the visible list is not duplicated. If the
+     * visible list is full nothing moves.
      */
     private ItemStack moveIntoFilter(Player player, Slot source, ItemStack stack) {
         if (stack.isEmpty()) {
             return ItemStack.EMPTY;
         }
+        int filterSlots = filterSlots();
         PipeBlockEntity pipe = player.level() instanceof ServerLevel level
             && level.getBlockEntity(pipePos) instanceof PipeBlockEntity be ? be : null;
         PortFilter filter = pipe == null ? null
             : (extracting ? pipe.extractFilter(face) : pipe.insertFilter(face));
         if (filter != null) {
-            for (int slot = 0; slot < PortFilter.SIZE; slot++) {
+            for (int slot = 0; slot < filterSlots; slot++) {
                 ItemStack entry = filter.getItem(slot);
                 if (entry.isEmpty()) {
                     continue;
@@ -321,7 +380,7 @@ public class PortMenu extends AbstractContainerMenu {
                 }
             }
         } else {
-            for (int slot = 0; slot < FILTER_SLOTS; slot++) {
+            for (int slot = 0; slot < filterSlots; slot++) {
                 ItemStack entry = slots.get(slot).getItem();
                 if (!entry.isEmpty() && ItemStack.isSameItemSameTags(entry, stack)) {
                     return ItemStack.EMPTY;
@@ -329,7 +388,7 @@ public class PortMenu extends AbstractContainerMenu {
             }
         }
         int empty = -1;
-        for (int slot = 0; slot < FILTER_SLOTS; slot++) {
+        for (int slot = 0; slot < filterSlots; slot++) {
             if (!slots.get(slot).hasItem()) {
                 empty = slot;
                 break;

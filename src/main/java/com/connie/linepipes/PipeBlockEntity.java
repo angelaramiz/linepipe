@@ -29,6 +29,8 @@ import net.minecraft.world.level.block.state.BlockState;
 public class PipeBlockEntity extends BlockEntity {
     private final PortMode[] modes = new PortMode[6];
     private final boolean[] ports = new boolean[6];
+    /** Material tier of the port installed on each face (COPPER when none). */
+    private final PipeTier[] portTiers = new PipeTier[6];
     /** Visual state per face (no port / extract / insert / both / off), synced to clients. */
     private final PortVisual[] visuals = new PortVisual[6];
     private final int[] priorities = new int[6];
@@ -52,14 +54,15 @@ public class PipeBlockEntity extends BlockEntity {
         super(LinePipes.PIPE_ENTITY.get(), pos, state);
         for (int i = 0; i < 6; i++) {
             modes[i] = PortMode.AUTO;
+            portTiers[i] = PipeTier.COPPER;
             priorities[i] = 0;
             orders[i] = i;
             visuals[i] = PortVisual.NONE;
         }
         for (Direction direction : Direction.values()) {
             rules.put(direction, new ArrayList<>());
-            extractFilters.put(direction, new PortFilter(this::setChanged));
-            insertFilters.put(direction, new PortFilter(this::setChanged));
+            extractFilters.put(direction, new PortFilter(this::setChanged, PipeTier.COPPER.filterSlots()));
+            insertFilters.put(direction, new PortFilter(this::setChanged, PipeTier.COPPER.filterSlots()));
         }
     }
 
@@ -103,16 +106,57 @@ public class PipeBlockEntity extends BlockEntity {
         return ports[direction.ordinal()];
     }
 
-    /** Installs or removes the connection port of one face. */
-    public void setPort(Direction direction, boolean installed) {
-        if (ports[direction.ordinal()] == installed) {
-            return;
+    /** Tier of the port installed on this face; COPPER when none is installed. */
+    public PipeTier portTier(Direction direction) {
+        PipeTier tier = portTiers[direction.ordinal()];
+        return tier == null ? PipeTier.COPPER : tier;
+    }
+
+    /**
+     * Installs one port of the given tier on a face. A face that already has
+     * a port is left untouched and this returns false (replacement is
+     * rejected so filters and the installed tier are never lost by accident).
+     */
+    public boolean installPort(Direction direction, PipeTier tier) {
+        int index = direction.ordinal();
+        if (ports[index]) {
+            return false;
         }
-        ports[direction.ordinal()] = installed;
-        if (installed && modes[direction.ordinal()] != PortMode.OFF) {
-            modes[direction.ordinal()] = arrowMode(direction);
+        PipeTier installed = tier == null ? PipeTier.COPPER : tier;
+        ports[index] = true;
+        portTiers[index] = installed;
+        int slots = installed.filterSlots();
+        extractFilters.get(direction).setActiveSlots(slots);
+        insertFilters.get(direction).setActiveSlots(slots);
+        if (modes[index] != PortMode.OFF) {
+            modes[index] = arrowMode(direction);
         }
         refreshVisualState();
+        return true;
+    }
+
+    /** Removes the port flag and resets the face tier/filters to copper defaults. */
+    private void removePort(Direction direction) {
+        int index = direction.ordinal();
+        if (!ports[index]) {
+            return;
+        }
+        ports[index] = false;
+        portTiers[index] = PipeTier.COPPER;
+        extractFilters.get(direction).setActiveSlots(PipeTier.COPPER.filterSlots());
+        insertFilters.get(direction).setActiveSlots(PipeTier.COPPER.filterSlots());
+        refreshVisualState();
+    }
+
+    /** Installs or removes the connection port of one face (legacy API, copper). */
+    public void setPort(Direction direction, boolean installed) {
+        if (installed) {
+            if (!ports[direction.ordinal()]) {
+                installPort(direction, PipeTier.COPPER);
+            }
+            return;
+        }
+        removePort(direction);
     }
 
     /** Arrow painted on the arm of this face. */
@@ -255,9 +299,13 @@ public class PipeBlockEntity extends BlockEntity {
      * before (commands and other non-player removals).
      */
     public void uninstallPort(Level level, Direction direction, @Nullable Player player) {
-        setPort(direction, false);
+        if (!hasPort(direction)) {
+            return;
+        }
+        PipeTier tier = portTier(direction);
+        removePort(direction);
         dropFaceFilters(level, worldPosition, direction);
-        ItemStack portStack = new ItemStack(LinePipes.PORT.get());
+        ItemStack portStack = new ItemStack(LinePipes.portItemFor(tier));
         if (player != null && !level.isClientSide) {
             boolean stored = player.getInventory().add(portStack);
             if (!stored && !portStack.isEmpty()) {
@@ -415,6 +463,12 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.putByteArray("Ports", portBytes);
 
+        byte[] portTierBytes = new byte[6];
+        for (Direction direction : Direction.values()) {
+            portTierBytes[direction.ordinal()] = (byte) portTier(direction).ordinal();
+        }
+        tag.putByteArray("PortTiers", portTierBytes);
+
         byte[] visualBytes = new byte[6];
         for (int i = 0; i < 6; i++) {
             PortVisual visual = visuals[i] == null ? PortVisual.NONE : visuals[i];
@@ -453,12 +507,26 @@ public class PipeBlockEntity extends BlockEntity {
         }
         for (int i = 0; i < 6; i++) {
             ports[i] = false;
+            portTiers[i] = PipeTier.COPPER;
         }
         if (tag.contains("Ports", Tag.TAG_BYTE_ARRAY)) {
             byte[] portBytes = tag.getByteArray("Ports");
             for (int i = 0; i < Math.min(6, portBytes.length); i++) {
                 ports[i] = portBytes[i] != 0;
             }
+        }
+        // Migration from 0.6.0: worlds with Ports[i] == 1 but no PortTiers entry
+        // (or an unknown ordinal) load as copper ports.
+        if (tag.contains("PortTiers", Tag.TAG_BYTE_ARRAY)) {
+            byte[] tierBytes = tag.getByteArray("PortTiers");
+            for (int i = 0; i < Math.min(6, tierBytes.length); i++) {
+                portTiers[i] = PipeTier.fromOrdinal(tierBytes[i] & 0xFF);
+            }
+        }
+        for (Direction direction : Direction.values()) {
+            int slots = portTier(direction).filterSlots();
+            extractFilters.get(direction).setActiveSlots(slots);
+            insertFilters.get(direction).setActiveSlots(slots);
         }
         PortVisual[] allVisuals = PortVisual.values();
         for (int i = 0; i < 6; i++) {

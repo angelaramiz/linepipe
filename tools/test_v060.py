@@ -153,24 +153,36 @@ def test_single_view_layout_and_ellipsis(check):
     screen_src = read(PORT_SCREEN_JAVA)
     consts = {name: int(value) for name, value in
               re.findall(r"public static final int (\w+) = (\d+);", menu_src)}
-    filter_slots = 9 if re.search(r"FILTER_SLOTS = PortFilter\.SIZE", menu_src) else 0
-    player_start = 9 if re.search(r"PLAYER_START = FILTER_SLOTS", menu_src) else -1
     margin = int(re.search(r"HEADER_MARGIN\s*=\s*(\d+)", screen_src).group(1))
     W, H = consts["PANEL_W"], consts["PANEL_H"]
 
-    # Una sola columna de filtro, 3x3 centrada; sin columnas viejas.
-    grid_w = 2 * 18 + 16
-    grid_left = consts["FILTER_X"]
-    grid_right = grid_left + grid_w
-    centered = abs((grid_left + grid_right) / 2.0 - W / 2.0) <= 1.0
-    single_column = ("EXTRACT_X" not in consts and "INSERT_X" not in consts
-                     and "Container active = extracting ? extract : insert;" in menu_src
-                     and filter_slots == 9 and player_start == 9)
+    # Rejilla dinamica por tier: 1x3, 2x3, 3x3 y 3x5 (filas x columnas).
+    tier_shapes = {"copper": (1, 3), "iron": (2, 3), "gold": (3, 3), "diamond": (3, 5)}
+    slot_fit = []
+    grid_ok = ("EXTRACT_X" not in consts and "INSERT_X" not in consts
+               and "Container active = extracting ? extract : insert;" in menu_src
+               and "portTier.filterSlots()" in menu_src
+               and "portTier.filterCols()" in menu_src
+               and "filterGridX()" in menu_src)
+    for tier, (rows, cols) in tier_shapes.items():
+        slots = rows * cols
+        grid_w = cols * 18 - 2
+        grid_left = (W - grid_w) // 2
+        grid_right = grid_left + grid_w
+        grid_bottom = consts["FILTER_Y"] + (rows - 1) * 18 + 16
+        if not (grid_left >= margin and grid_right <= W - margin
+                and abs((grid_left + grid_right) / 2.0 - W / 2.0) <= 1.0
+                and grid_bottom <= consts["CONTROL_PRIORITY_Y"]):
+            slot_fit.append(tier)
+        grid_ok = grid_ok and slots in (3, 6, 9, 15)
     main_controls, priority_controls = screen_src.split("if (!extracting)", 1)
     screen_single = ("if (!extracting)" in screen_src
                      and main_controls.count("addRenderableWidget(Button.builder") == 3
                      and priority_controls.count("addRenderableWidget(Button.builder") == 4
-                     and "CONTROL_PRIORITY_Y" in priority_controls)
+                     and "CONTROL_PRIORITY_Y" in priority_controls
+                     and "linepipes.port.tier_line" in screen_src
+                     and "menu.effectiveSpeed()" in screen_src
+                     and "menu.portTier().label()" in screen_src)
 
     # Rectangulos: todos dentro del panel con margen >= 8 px y sin solaparse.
     button_left = consts["BUTTON_X"]
@@ -178,12 +190,14 @@ def test_single_view_layout_and_ellipsis(check):
     inv_right = consts["INV_X"] + 8 * 18 + 16
     controls_right = consts["CONTROL_PLUS_X"] + consts["CONTROL_BUTTON_SIZE"]
     inside = (button_left >= margin and button_right <= W - margin
-              and grid_left >= margin and grid_right <= W - margin
+              and consts["FILTER_Y"] >= margin
               and consts["INV_X"] >= margin and inv_right <= W - margin
               and consts["CONTROL_PLUS_X"] >= margin and controls_right <= W - margin
-              and consts["HOTBAR_Y"] + 16 <= H - margin
-              and centered)
+              and consts["HOTBAR_Y"] + 16 <= H - margin)
     rows = [
+        ("titulo", 6, 14),
+        ("tier", consts["TIER_Y"], consts["TIER_Y"] + 8),
+        ("contexto", consts["CONTEXT_Y"], consts["CONTEXT_Y"] + 8),
         ("modo", consts["MODE_Y"], consts["MODE_Y"] + 8),
         ("boton1", consts["ROW1_Y"], consts["ROW1_Y"] + consts["BUTTON_HEIGHT"]),
         ("boton2", consts["ROW2_Y"], consts["ROW2_Y"] + consts["BUTTON_HEIGHT"]),
@@ -199,7 +213,7 @@ def test_single_view_layout_and_ellipsis(check):
     ]
     overlap = [name for index, (name, start, end) in enumerate(rows[1:], start=1)
                if start < rows[index - 1][2]]
-    footer = rows[-1][2] <= H
+    footer = rows[-1][2] <= H - margin
 
     # Textos de las 3 traducciones: caben en botones/etiquetas con margen.
     langs = {name: load_json(os.path.join(LANG_DIR, name + ".json"))
@@ -222,6 +236,13 @@ def test_single_view_layout_and_ellipsis(check):
         for key in control_keys:
             if text_width(lang[key]) > consts["CONTROL_MINUS_X"] - consts["BUTTON_X"] - 6:
                 too_wide.append(f"{lang_name}:{key}")
+        tier_line = lang["linepipes.port.tier_line"]
+        for tier_key in ("linepipes.tier.copper", "linepipes.tier.iron",
+                         "linepipes.tier.gold", "linepipes.tier.diamond"):
+            for speed in (2, 8, 32, 64):
+                text = tier_line % (lang[tier_key], speed)
+                if text_width(text) > W - 2 * margin:
+                    too_wide.append(f"{lang_name}:{key}")
     texts_fit = not too_wide
 
     # Encabezado con elipsis: el texto largo se recorta con "..." y cabe.
@@ -238,9 +259,10 @@ def test_single_view_layout_and_ellipsis(check):
                    and all(ellipsize(text, header_max).endswith("...")
                            and text_width(ellipsize(text, header_max)) <= header_max
                            for text in samples.values()))
-    ok = single_column and screen_single and inside and not overlap and footer and texts_fit and ellipsis_ok
-    check("GUI de vista unica: layout dentro de margenes en en_us/es_es/es_mx, sin solapes y encabezado con elipsis '...'",
-          ok, f"columna={single_column} pantalla={screen_single} dentro={inside} "
+    ok = (grid_ok and not slot_fit and screen_single and inside and not overlap
+          and footer and texts_fit and ellipsis_ok)
+    check("GUI de vista unica: rejillas por tier centradas, layout dentro de margenes en en_us/es_es/es_mx, sin solapes y encabezado con elipsis '...'",
+          ok, f"rejilla={grid_ok} fuera={slot_fit} pantalla={screen_single} dentro={inside} "
               f"solapes={overlap} pie={footer} anchos={too_wide} elipsis={ellipsis_ok}")
 
 
@@ -268,25 +290,29 @@ def test_translations_v060(check):
 def test_version_and_docs(check):
     problems = []
     props = read(os.path.join(ROOT, "gradle.properties"))
-    if "mod_version=0.6.0" not in props:
-        problems.append("gradle.properties sin mod_version=0.6.0")
+    match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
+    version = match.group(1) if match else None
+    if version is None:
+        problems.append("gradle.properties sin mod_version SemVer valido")
     changelog = read(CHANGELOG_PATH)
+    if version and f"## [{version}]" not in changelog:
+        problems.append(f"CHANGELOG sin [{version}]")
     if "## [0.6.0]" not in changelog:
-        problems.append("CHANGELOG sin [0.6.0]")
+        problems.append("CHANGELOG perdio [0.6.0]")
     if "## [0.5.1]" not in changelog:
         problems.append("CHANGELOG perdio [0.5.1]")
-    if "0.6.0" not in read(README_PATH):
-        problems.append("README sin 0.6.0")
+    if version and version not in read(README_PATH):
+        problems.append(f"README sin {version}")
     for name in ("COMPILAR.md", "CONTEXTO.md", "LINE PIPES - DISENO.md", "LINE PIPES - PRUEBA.md"):
         path = os.path.join(DOCS_DIR, name)
-        if not os.path.isfile(path) or "0.6.0" not in read(path):
-            problems.append(f"docs/{name} sin 0.6.0")
+        if not os.path.isfile(path) or (version and version not in read(path)):
+            problems.append(f"docs/{name} sin {version}")
     compilar = read(os.path.join(DOCS_DIR, "COMPILAR.md"))
     if "test_v060.py" not in compilar:
         problems.append("COMPILAR.md no lista test_v060.py")
     if "<RCON_PASSWORD>" not in compilar:
         problems.append("COMPILAR.md sin <RCON_PASSWORD>")
-    check("Version y documentacion 0.6.0: gradle.properties, CHANGELOG [0.6.0], README y docs actualizados",
+    check("Version y documentacion vigente: gradle.properties, CHANGELOG con historial [0.5.1]/[0.6.0], README y docs actualizados",
           not problems, "; ".join(problems))
 
 
@@ -379,7 +405,7 @@ def test_gui_extraction_single_view(rc, bot, check):
     extract_items = filter_items(rc, PIPE, "west", "Extract")
     insert_items = filter_items(rc, PIPE, "west", "Insert")
     bot.cmd("CLOSE")
-    ok = (opened.get("ok") and opened.get("slotCount") == 45
+    ok = (opened.get("ok") and opened.get("slotCount") == 39
           and data.get("0") == 1 and data.get("1") == 0
           and slots == {"0": "iron_ingot x1"}
           and toggle_off.get("ok") and data_off.get("0") == 0 and v_paused == OFF
@@ -389,7 +415,7 @@ def test_gui_extraction_single_view(rc, bot, check):
           and cross_visual == EXTRACT and cross_prio == 0
           and extract_items == [("minecraft:iron_ingot", 1)]
           and insert_items == [("minecraft:gold_ingot", 1)])
-    check("GUI extraccion: solo vista Extraccion (45 casillas, filtro extraccion visible), botones 0/2/3 y rechazo de controles de insercion",
+    check("GUI extraccion: solo vista Extraccion (39 casillas con el puerto de cobre, filtro extraccion visible), botones 0/2/3 y rechazo de controles de insercion",
           ok, f"slotCount={opened.get('slotCount')} data={data} slots={slots} "
               f"pausa={data_off.get('0')}/{v_paused} activo={data_on.get('0')}/{v_active} "
               f"white={extract_white}/{insert_white} meta={extract_meta}/{insert_meta} "
@@ -442,13 +468,13 @@ def test_gui_insertion_single_view(rc, bot, check):
     v_active = visuals(rc)[WEST]
     data_on = bot.cmd("STATE").get("data", {})
     bot.cmd("CLOSE")
-    ok = (opened.get("ok") and opened.get("slotCount") == 45
+    ok = (opened.get("ok") and opened.get("slotCount") == 39
           and data.get("0") == 0 and data.get("1") == 1
           and data.get("6") == 5 and data.get("7") == 7
           and slots.get("0") == "gold_ingot x1" and "1" not in slots
-          and slots.get("9") == "diamond x3"
+          and slots.get("3") == "diamond x3"
           and shifted.get("ok") and shifted.get("changed")
-          and slots_shift.get("1") == "diamond x1" and slots_shift.get("9") == "diamond x2"
+          and slots_shift.get("1") == "diamond x1" and slots_shift.get("3") == "diamond x2"
           and insert_after == [("minecraft:gold_ingot", 1), ("minecraft:diamond", 1)]
           and extract_after == [("minecraft:iron_ingot", 1)]
           and back.get("ok") and insert_back == [("minecraft:gold_ingot", 1)]
@@ -469,10 +495,8 @@ def test_gui_insertion_single_view(rc, bot, check):
 
 def test_quickmove_visible_filter_full(rc, bot, check):
     setup_single_port(rc, mode="pull")
-    nine = ("minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot",
-            "minecraft:diamond", "minecraft:emerald", "minecraft:lapis_lazuli",
-            "minecraft:coal", "minecraft:redstone", "minecraft:quartz")
-    for item in nine:
+    three = ("minecraft:iron_ingot", "minecraft:gold_ingot", "minecraft:copper_ingot")
+    for item in three:
         rc.cmd(f"linepipes port {pos(PIPE)} west extract add {item}")
     bot_reset(rc, bot)
     give_bot(rc, "minecraft:netherite_ingot", 2, 9)
@@ -490,14 +514,14 @@ def test_quickmove_visible_filter_full(rc, bot, check):
     extract_after2 = filter_items(rc, PIPE, "west", "Extract")
     inv_after2 = player_items(rc)
     bot.cmd("CLOSE")
-    ok = (not shifted.get("changed") and slots.get("9") == "netherite_ingot x2"
-          and len(extract_after) == 9 and insert_after == []
+    ok = (not shifted.get("changed") and slots.get("3") == "netherite_ingot x2"
+          and len(extract_after) == 3 and insert_after == []
           and opened2.get("ok") and shifted2.get("changed")
           and shifted2.get("slots", {}).get("0") == "netherite_ingot x1"
           and insert_after2 == [("minecraft:netherite_ingot", 1)]
-          and len(extract_after2) == 9
+          and len(extract_after2) == 3
           and inv_after2.get("minecraft:netherite_ingot") == 1)
-    check("Filtro visible lleno (9/9) no usa el filtro oculto; al girar la flecha a insercion el mismo shift-clic usa la casilla 0 y conserva extraccion",
+    check("Filtro visible lleno (3/3) no usa el filtro oculto; al girar la flecha a insercion el mismo shift-clic usa la casilla 0 y conserva extraccion",
           ok, f"extraccion_llena={len(extract_after)} insert1={insert_after} slots={slots} "
               f"insert2={insert_after2} extract2={len(extract_after2)} inv={inv_after2}")
 
@@ -642,10 +666,13 @@ def test_drops_both_filters_after_switch(rc, bot, check):
     ports = port_bytes(rc, PIPE)
     left_extract = filter_items(rc, PIPE, "west", "Extract")
     left_insert = filter_items(rc, PIPE, "west", "Insert")
+    def total(sources, item):
+        return sum(source.get(item, 0) for source in sources)
     ok_remove = (removed.get("ok") and ports[WEST] == "0b"
                  and player.get("linepipes:port") == 1
-                 and ground.get("minecraft:iron_ingot") == 1
-                 and ground.get("minecraft:gold_ingot") == 1
+                 and total([player, ground], "minecraft:iron_ingot") == 1
+                 and total([player, ground], "minecraft:gold_ingot") == 1
+                 and total([player, ground], "linepipes:port") == 1
                  and "linepipes:port" not in ground
                  and left_extract == [] and left_insert == [])
     # Reinstalar, volver a llenar ambos filtros, alternar y romper el tubo.
@@ -654,16 +681,22 @@ def test_drops_both_filters_after_switch(rc, bot, check):
     rc.cmd(f"linepipes port {pos(PIPE)} west insert add minecraft:gold_ingot")
     rc.cmd(f"linepipes arrow {pos(PIPE)} west out")
     rc.cmd(f"linepipes arrow {pos(PIPE)} west in")
+    before_break_player = player_items(rc)
     kill_drops(rc)
     rc.cmd(f"setblock {pos(PIPE)} minecraft:air")
     time.sleep(0.3)
     ground2 = drops(rc, PIPE, radius=5)
     player2 = player_items(rc)
-    ok_break = (ground2 == {"linepipes:port": 1, "minecraft:iron_ingot": 1,
-                            "minecraft:gold_ingot": 1}
-                and player2.get("linepipes:port") == 1
-                and ground2.get("minecraft:iron_ingot") == 1
-                and ground2.get("minecraft:gold_ingot") == 1)
+    # Lo que cae al romper puede quedar en el suelo o ser recogido por el bot
+    # cercano: se mide el delta de inventario para exigir exactamente 1 de cada
+    # objeto (sin duplicar ni perder). El puerto del primer retiro sigue en el
+    # inventario y no cuenta como parte de esta rotura.
+    gained = {key: player2.get(key, 0) - before_break_player.get(key, 0)
+              for key in set(player2) | set(before_break_player)}
+    ok_break = all(ground2.get(key, 0) + gained.get(key, 0) == 1
+                   and gained.get(key, 0) >= 0
+                   for key in ("linepipes:port", "minecraft:iron_ingot", "minecraft:gold_ingot"))
+    ok_break = ok_break and player2.get("linepipes:port") == 1
     ok = ok_remove and ok_break
     check("Drops tras alternar modo: quitar puerto devuelve el puerto y tira ambos filtros; romper el tubo tira puerto y ambos filtros sin duplicar",
           ok, f"quitar=({ports[WEST]},{player},{ground},{left_extract},{left_insert}) "
@@ -702,9 +735,9 @@ def main():
         else:
             skipped = [
                 "Llave en cara con puerto: in<->out cambia Visuals al instante (ambar<->azul); pausado sigue off",
-                "GUI extraccion: solo vista Extraccion (45 casillas, filtro extraccion visible), botones 0/2/3 y rechazo de controles de insercion",
+                "GUI extraccion: solo vista Extraccion (39 casillas con el puerto de cobre, filtro extraccion visible), botones 0/2/3 y rechazo de controles de insercion",
                 "GUI insercion: unica columna, botones 1/4/5 y prioridad/orden 8..11, rechazo de extraccion, shift-clic a casilla visible y vuelta",
-                "Filtro visible lleno (9/9) no usa el filtro oculto; al girar la flecha a insercion el mismo shift-clic usa la casilla 0 y conserva extraccion",
+                "Filtro visible lleno (3/3) no usa el filtro oculto; al girar la flecha a insercion el mismo shift-clic usa la casilla 0 y conserva extraccion",
                 "Despacho por modo de flecha con la llave: oeste in saca de SRC a DST; ambas out no mueven; este in devuelve todo a SRC",
                 "Puerto pausado (off) sigue gris al girar la flecha; al reactivar manda la flecha nueva y el despacho cambia",
                 "Drops tras alternar modo: quitar puerto devuelve el puerto y tira ambos filtros; romper el tubo tira puerto y ambos filtros sin duplicar",

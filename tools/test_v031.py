@@ -172,9 +172,9 @@ def main():
     insert_after = port(rc, P2, "south", "insert list")
     ports_after = port_bytes(rc, P2)
     expected = {"minecraft:iron_ingot": 1, "minecraft:gold_ingot": 1}
-    # La lista de extraccion queda vacia (0/9); la de insercion y el puerto siguen.
+    # La lista de extraccion queda vacia (0/3); la de insercion y el puerto siguen.
     ok = (got == expected and "borrado" in cleared
-          and "0/9" in extract_after and "1/9" in insert_after
+          and "0/3" in extract_after and "1/3" in insert_after
           and "minecraft:copper_ingot" in insert_after
           and ports_after == ["0b", "0b", "0b", "1b", "0b", "0b"])
     results.append(("Comando port ... clear: los objetos del filtro caen al suelo y el puerto sigue",

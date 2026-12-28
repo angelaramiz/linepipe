@@ -10,13 +10,16 @@ import net.minecraft.world.inventory.Slot;
 
 /**
  * Screen of the connection port. It shows a single view for the active mode of
- * the face: extraction (arrow in) or insertion (arrow out), never both.
+ * the face: extraction (arrow in) or insertion (arrow out), never both. The
+ * subtitle shows the installed port tier and effective speed, and the filter
+ * grid has the exact tier shape: 1x3, 2x3, 3x3 or 3x5.
  */
 public class PortScreen extends AbstractContainerScreen<PortMenu> {
     private static final int TEXT_COLOR = 0x404040;
+    private static final int TIER_COLOR = 0x1F4E8C;
     private static final int MODE_EXTRACT_COLOR = 0x7A4A00;
     private static final int MODE_INSERT_COLOR = 0x1F4E8C;
-    /** Free margin kept at both sides of the header line. */
+    /** Free margin kept at both sides of the header lines. */
     public static final int HEADER_MARGIN = 8;
     private static final String ELLIPSIS = "...";
 
@@ -161,10 +164,17 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
         graphics.fill(x + 1, y + imageHeight - 1, x + imageWidth, y + imageHeight, 0xFF555555);
         graphics.fill(x + imageWidth - 1, y + 1, x + imageWidth, y + imageHeight - 1, 0xFF555555);
 
+        int maxTextWidth = imageWidth - 2 * HEADER_MARGIN;
+        String tierLine = Component.translatable("linepipes.port.tier_line",
+            menu.portTier().label(), menu.effectiveSpeed()).getString();
+        String fittedTier = ellipsize(tierLine, maxTextWidth, font::width);
+        graphics.drawCenteredString(font, Component.literal(fittedTier), x + imageWidth / 2,
+            y + PortMenu.TIER_Y, TIER_COLOR);
+
         String context = Component.translatable("linepipes.port.header",
             Component.translatable("linepipes.face." + menu.face().getName()),
             menu.inventoryName()).getString();
-        String fitted = ellipsize(context, imageWidth - 2 * HEADER_MARGIN, font::width);
+        String fitted = ellipsize(context, maxTextWidth, font::width);
         graphics.drawCenteredString(font, Component.literal(fitted), x + imageWidth / 2,
             y + PortMenu.CONTEXT_Y, TEXT_COLOR);
 

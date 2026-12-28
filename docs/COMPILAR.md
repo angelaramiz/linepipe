@@ -20,7 +20,7 @@ En un clon normal del repo, con Java 17 y Gradle 8.14.3 instalados:
 gradle build --no-daemon --console=plain
 ```
 
-Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.6.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
+Salen `build\libs\linepipes-<version>.jar` y `build\libs\linepipes-<version>-sources.jar`. La version se define en `gradle.properties` (`mod_version`, ahora `0.7.0`); `build.gradle` valida que sea SemVer y la pasa al nombre del jar, al manifiesto y a `mods.toml`. El historial esta en `CHANGELOG.md` y el procedimiento para subir de version en el `README.md`, seccion `Version e historial`.
 
 Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean build --no-daemon --console=plain`.
 
@@ -30,7 +30,7 @@ Para una compilacion limpia que borre jars viejos de `build\libs`: `gradle clean
 python tools\check_models.py
 ```
 
-No necesita servidor ni Java: valida blockstate, modelos, direccion de las flechas, texturas de items y del puerto instalado, recetas e idiomas (incluye el puerto `linepipes:port`).
+No necesita servidor ni Java: valida los 4 tiers de tuberias y puertos (blockstates, modelos, direccion de las flechas, texturas de bloque/item/collar por tier, loot tables, recetas, las 6 direcciones de `PipePortRenderer` y los idiomas `en_us`/`es_es`/`es_mx`).
 
 ## Probar con el servidor de prueba
 
@@ -60,6 +60,7 @@ python tools\test_v042.py
 python tools\test_v050.py
 python tools\test_v051.py
 python tools\test_v060.py
+python tools\test_v070.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -71,7 +72,7 @@ python tools\test_v060.py
 - `test_v040.py` (7): estado visual sincronizado (`Visuals`/`Ports`) al instalar, quitar, cambiar modo (pull/push/off/auto por flecha), marcar puertos y girar la flecha.
 - `test_v041.py` (10): distancia desde la fuente, invalidación inmediata de la caché de red, red con bucle y ramas y resiliencia con un chunk descargado.
 - `test_v042.py` (13): cofres dobles (extracción, inserción, capacidad de 54 casillas y dos puertos sin auto-transferencia), hornos (fundible por `UP`, combustible por lado, resultado por `DOWN` y rechazo de ítems inválidos sin pérdida), tolvas (inserción con backpressure y extracción) y drops al romper/quitar/limpiar puertos con bot mineflayer en supervivencia y creativo.
-- `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a las 9 casillas visibles del modo activo, quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
+- `test_v050.py` (14): prioridad y orden (persistencia, invalidación de caché, despacho y botones de la GUI), encabezado con cara e inventario, shift-clic del inventario a las casillas visibles del modo activo (3 en cobre), quitar puerto agachado al inventario (último hueco con 35/36 casillas) y caída al suelo por comando sin jugador.
 - `test_v051.py` (9): traducción `es_mx` y `mods.toml` (`check_models.py` y comprobaciones estáticas), contraseña RCON fuera de la documentación, versión vigente en `gradle.properties`/`CHANGELOG.md` y limpieza de marcas huérfanas al romper o reemplazar un inventario marcado y colocar uno nuevo en la misma posición.
 - `test_v060.py` (13): validación del renderizador por `Direction` y `check_models.py`, layout de la GUI única y elipsis en `en_us`/`es_es`/`es_mx`, traducciones y versión/documentación, modo por flecha, giro con la llave actualizando `Visuals`, GUI de Extracción y GUI de Inserción con rechazo de controles de la otra vista, shift-clic al filtro visible lleno, despacho al girar flechas, puerto pausado y drops de ambos filtros tras alternar modos.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
@@ -87,6 +88,7 @@ python tools\gen_port.py
 python tools\gen_port_visual_textures.py
 python tools\gen_assets.py
 python tools\gen_port_marker.py
+python tools\gen_tiers.py
 ```
 
-Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cada brazo (normal e `_in`), el blockstate con `<cara>_arrow`, la loot table y el modelo del item de la tuberia; `gen_port_marker.py` dibuja `item/port_marker.png`.
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_tiers.py` genera las texturas, modelos, blockstates, loot tables y recetas de hierro, oro y diamante, ademas de los collares de puerto, bocas de inventario e iconos de los 3 puertos nuevos.

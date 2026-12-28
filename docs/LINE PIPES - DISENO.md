@@ -4,7 +4,7 @@ Mod de tuberías para **Forge 1.20.1** donde la tubería no solo transporta: **r
 La idea es la de una línea de ensamblaje tipo Create, pero con el reparto en el tubo:
 un mismo ramal alimenta varias estaciones y cada item va a la que le toca.
 
-La versión actual es la **0.6.0** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
+La versión actual es la **0.7.0** (ver `CHANGELOG.md`). Contexto y comparación con otros mods de
 tuberías en `CONTEXTO.md` y `REFERENCIAS.md`.
 
 ## Qué resuelve
@@ -18,9 +18,18 @@ tuberías en `CONTEXTO.md` y `REFERENCIAS.md`.
 
 ## Piezas
 
-- **Bloque:** `linepipes:line_pipe` (Tubería de línea). Por sí sola no intercambia objetos con cofres ni máquinas.
-- **Red:** todos los tubos conectados entre sí.
-- **Puerto de conexión:** item `linepipes:port` que se instala en una cara del tubo junto a un inventario (cofre, barril, máquina). Sin puerto instalado en esa cara, el inventario no es fuente ni destino. Tiene interfaz propia de una sola vista según el modo de la flecha: extracción (objetos que salen del inventario) o inserción (objetos que entran en él).
+- **Bloques de tubería (4 tiers):** `linepipes:line_pipe` (cobre), `linepipes:iron_line_pipe` (hierro), `linepipes:gold_line_pipe` (oro) y `linepipes:diamond_line_pipe` (diamante). Por sí solos no intercambian objetos con cofres ni máquinas. Dos tuberías adyacentes solo se conectan si son del mismo tier.
+- **Red:** todos los tubos conectados entre sí (mismo tier obligatorio); cada red comparte el presupuesto de su tier en round-robin entre sus fuentes activas.
+- **Puertos de conexión (4 tiers):** items `linepipes:port` (cobre), `iron_port` (hierro), `gold_port` (oro) y `diamond_port` (diamante). Se instalan en una cara del tubo junto a un inventario (cofre, barril, máquina) de cualquier tier de tubería. Sin puerto instalado en esa cara, el inventario no es fuente ni destino. Tiene interfaz propia de una sola vista según el modo de la flecha: extracción (objetos que salen del inventario) o inserción (objetos que entran en él).
+
+| Tier | Velocidad por red y puerto | Filtro (cuadrícula) | Tubería / Puerto |
+|---|---:|---:|---|
+| Cobre | 1 ítem/ciclo = 2/s | 3 slots (1×3) | `linepipes:line_pipe` / `linepipes:port` |
+| Hierro | 4 ítems/ciclo = 8/s | 6 slots (2×3) | `linepipes:iron_line_pipe` / `linepipes:iron_port` |
+| Oro | 16 ítems/ciclo = 32/s | 9 slots (3×3) | `linepipes:gold_line_pipe` / `linepipes:gold_port` |
+| Diamante | 32 ítems/ciclo = 64/s | 15 slots (3×5) | `linepipes:diamond_line_pipe` / `linepipes:diamond_port` |
+
+- **Regla de velocidad:** cada ciclo de 10 ticks la red dispone de `networkTier.itemsPerCycle()` y cada puerto fuente/destino de `portTier.itemsPerCycle()`. La transferencia nunca supera `min(presupuesto restante de red, tier del fuente, tier del destino, tier de la tubería)`. Un puerto de cobre en tubería de diamante mueve como máximo 1/ciclo; uno de diamante en tubería de cobre, 1/ciclo; uno de hierro en tubería de oro, 4/ciclo. Un fuente con capacidad >1 puede mover todo su lote aunque use varios stacks del cofre o reparta entre varios destinos en el mismo ciclo.
 - **Flechas:** cada brazo conectado lleva una flecha que fija el sentido del flujo (entra o sale de la unión) y, en caras con puerto, el modo del puerto.
 - **Llave de tubería:** item `linepipes:pipe_wrench` que gira a mano la flecha de cada brazo y cambia el puerto entre extracción e inserción.
 - **Marcador de puerto:** atajo opcional `linepipes:port_marker` sobre un inventario para dejarlo solo en extraer (Entrada) o solo en insertar (Salida).
@@ -50,15 +59,15 @@ Se fabrican 4 con 4 lingotes de cobre alrededor de 1 vidrio.
 - **Abrir la interfaz:** con la mano vacía, clic derecho sobre una tubería con puerto instalado. Si el tubo tiene varios, se abre el puerto instalado más cercano al punto pulsado (o el de la cara pulsada si esa cara tiene puerto).
 - **Quitar:** agachado y clic derecho con la mano vacía sobre una tubería con puerto. Devuelve 1 puerto al suelo y hace caer los objetos de sus filtros; el filtro de esa cara queda vacío.
 - **Romper la tubería:** caen al suelo sus puertos instalados y los objetos de todos sus filtros. Si la rompe un jugador en **creativo**, no cae nada (ni puertos ni filtros). Las roturas que no hace un jugador (comandos, explosiones) siguen tirando todo.
-- **Guardado:** los puertos instalados se guardan en el NBT `Ports` del bloque (un byte por las seis caras); los filtros, en `PortFilters`. Ambos sobreviven a reiniciar el mundo.
+- **Guardado y migración:** los puertos instalados se guardan en el NBT `Ports` (un byte por las seis caras) y su tier en `PortTiers`; los filtros, en `PortFilters`. Un mundo 0.6.0 con `Ports[i] == 1` sin `PortTiers` carga esa cara como cobre. Ambos sobreviven a reiniciar el mundo.
 - **Si desaparece el inventario** de una cara con puerto, el puerto queda instalado pero inerte: no mueve nada y, al intentar abrirlo, avisa de que ya no toca ningún inventario. Si se coloca otro inventario al lado, vuelve a funcionar.
 
 La pantalla `Puerto de conexión` muestra **una sola vista**, la del modo activo de la cara según su flecha: nunca mezcla columnas de Extracción e Inserción.
 
 | Vista | Controles |
 |---|---|
-| **Extracción** (flecha `in`) | Indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No` y 9 casillas del filtro de extracción |
-| **Inserción** (flecha `out`) | Indicador «Modo: Inserción», botón `Insertar: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No`, controles `-`/`+` de **Prioridad** y **Orden** y 9 casillas del filtro de inserción |
+| **Extracción** (flecha `in`) | Subtítulo con tier y velocidad efectiva, indicador «Modo: Extracción», botón `Extraer: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No` y la cuadrícula del filtro de extracción (1×3, 2×3, 3×3 o 3×5 según el tier) |
+| **Inserción** (flecha `out`) | Subtítulo con tier y velocidad efectiva, indicador «Modo: Inserción», botón `Insertar: Sí/No`, `Lista blanca`/`Lista negra`, `Metadatos: Sí/No`, controles `-`/`+` de **Prioridad** y **Orden** y la cuadrícula del filtro de inserción (1×3, 2×3, 3×3 o 3×5) |
 
 | Control | Qué hace |
 |---|---|
@@ -66,14 +75,14 @@ La pantalla `Puerto de conexión` muestra **una sola vista**, la del modo activo
 | `Lista blanca` / `Lista negra` | Con lista blanca solo pasan los objetos de la lista; con lista negra se bloquean los de la lista |
 | `Metadatos: No/Sí` | En No se compara solo el tipo de objeto; en Sí se exige también el mismo NBT (nombre, encantamientos, daño...) |
 | `-` / `+` de Prioridad y Orden | Solo en la vista de Inserción; ajustan el valor de esa cara entre 0 y 99, igual que `/linepipes priority` y `/linepipes order` |
-| 9 casillas de filtro | El objeto que pones en una casilla es una entrada del filtro del modo visible; clic en la casilla lo devuelve |
+| Casillas de filtro (3/6/9/15) | Solo se muestran y usan los primeros `portTier.filterSlots()` slots activos; el objeto que pones en una casilla es una entrada del filtro del modo visible y clic en la casilla lo devuelve |
 
 - Lista vacía = sin filtro: pasa cualquier objeto.
 - El filtro de **extracción** decide qué puede salir del inventario; el de **inserción**, qué puede entrar en él. Ambos se guardan por separado en el NBT `PortFilters` (`Extract` e `Insert`) del bloque: al alternar el modo con la llave y volver atrás no se pierde ninguno.
 - Las casillas son reales: el objeto que metes queda guardado en el puerto como plantilla de filtro y te lo devuelve al sacarlo. Si rompes el tubo, quitas el puerto (a mano o con `/linepipes port ... remove`) o vacías un filtro con `/linepipes port ... clear`, los objetos de ambos filtros caen al suelo en vez de perderse o duplicarse.
-- **Shift-clic:** desde el inventario del jugador mueve **1 objeto real** a la primera casilla libre de las 9 visibles del modo activo (sin duplicar ni perder nada; si esas 9 están llenas no usa el filtro oculto del otro modo). Shift-clic desde una casilla de filtro devuelve el objeto al inventario.
-- **Encabezado con contexto y elipsis:** la línea superior muestra la cara del tubo y el inventario conectado; si supera el ancho útil del panel (184 px), se recorta con `...` en vez de cortar a mitad de palabra.
-- **Layout:** con una sola vista se aprovecha el ancho completo del panel (200 px): botones de 176 px, rejilla de filtro 3x3 centrada y controles de prioridad/orden solo en Inserción, con márgenes libres en `en_us`, `es_es` y `es_mx`.
+- **Shift-clic:** desde el inventario del jugador mueve **1 objeto real** a la primera casilla libre de la cuadrícula visible del modo activo (3, 6, 9 o 15 según el tier; sin duplicar ni perder nada; si están llenas no usa el filtro oculto del otro modo ni slots fuera del tier). Shift-clic desde una casilla de filtro devuelve el objeto al inventario.
+- **Encabezado, tier y elipsis:** el subtítulo muestra el tier del puerto y la velocidad efectiva (`min(tier de la tubería, tier del puerto)` en ítems/s); la línea de contexto muestra la cara del tubo y el inventario conectado. Si superan el ancho útil del panel (184 px), se recortan con `...` en vez de cortar a mitad de palabra, sin solapes en `en_us`, `es_es` ni `es_mx`.
+- **Layout:** con una sola vista se aprovecha el ancho completo del panel (200 px): botones de 176 px, cuadrícula del tier centrada (cobre 1×3, hierro 2×3, oro 3×3, diamante 3×5) y controles de prioridad/orden solo en Inserción, con márgenes libres en `en_us`, `es_es` y `es_mx`.
 - Cambiar el modo (activar/pausar con la interfaz) quita la marca antigua del marcador de puerto en ese inventario, porque la interfaz manda.
 - Los botones y los objetos de las casillas se guardan en el bloque del tubo (NBT `PortFilters`) y se sincronizan con el cliente. Los controles de la otra vista no existen en la pantalla y el servidor rechaza sus identificadores si llegan.
 
@@ -231,7 +240,7 @@ La fuente entrega, por ejemplo, hierro y cobre mezclados:
 
 Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hierro.
 
-## Límites de la versión 0.6.0
+## Límites de la versión 0.7.0
 
 - No hay animación del item viajando por el tubo: el movimiento es instantáneo entre puertos.
 - Solo items. Sin fluidos ni energía.
@@ -243,11 +252,12 @@ Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hier
 - `auto` mantiene la cara activa y sigue la flecha: con `in` el puerto extrae y con `out` inserta; no nivela entre cofres.
 - El marcador no se dibuja pegado al bloque: se consulta con `/linepipes info` y el mensaje al marcarlo (sin holograma ni integración con Jade).
 - Las flechas no se mueven solas: fijan el camino y se giran a mano con la llave o con `/linepipes arrow`; si una unión no las tiene continuas, el flujo se corta ahí.
-- El render del puerto se comprobó en cliente real con `runClient` en la 0.5.1 (donde apareció el bug de caras por `ordinal()`); la 0.6.0 corrige el mapeo por `Direction` y la GUI única está cubierta por pruebas de servidor y layout, pendiente de la verificación visual en vivo con `runClient`.
+- El render del puerto se comprobó en cliente real con `runClient` en la 0.5.1 (donde apareció el bug de caras por `ordinal()`); la 0.6.0 corrigió el mapeo por `Direction` y la GUI única. La 0.7.0 añade texturas, modelos y collares por tier, subtítulo de tier/velocidad y cuadrículas 1×3/2×3/3×3/3×5; las pruebas de servidor, layout y bot están en verde, pero la verificación visual en vivo con `runClient` de la 0.7.0 queda pendiente para QA.
+- Los tiers no cambian el transporte instantáneo entre puertos ni añaden animación: solo escalan presupuesto por ciclo, límite por puerto y slots de filtro. Las tuberías de distinto tier colocadas juntas no se conectan ni comparten red.
 
 ## Siguientes pasos
 
-1. Verificación visual en cliente real con `runClient` de la GUI única y del render por `Direction` en la 0.6.0.
+1. Verificación visual en cliente real con `runClient` de los 4 tiers (texturas, collares por tier, subtítulo y cuadrículas 1×3/2×3/3×3/3×5) en la 0.7.0.
 2. Copiar/pegar filtros entre puertos o guardar plantillas.
 3. Reglas por etiqueta/mod también en la pantalla del puerto.
 4. Sensor de estación: señal de redstone cuando falta un item concreto.

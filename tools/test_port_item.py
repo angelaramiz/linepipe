@@ -139,10 +139,10 @@ def main():
     fill(rc, SRC, "minecraft:iron_ingot", 4, 1)
     run_cycles(rc, 90)
     back = counts(rc)
-    ok = ("1/9" in before and "Puerto quitado" in removed
+    ok = ("1/3" in before and "Puerto quitado" in removed
           and "no tiene ningun puerto instalado" in missing
           and bypass == (0, 0, 4) and "Puerto instalado" in reinstalled
-          and "0/9" in after and back == (0, 4, 0))
+          and "0/3" in after and back == (0, 4, 0))
     results.append(("Quitar el puerto de A deriva los 4 objetos a B y limpia su filtro; reinstalarlo lo reactiva",
                     ok, f"antes={before!r} sinA={bypass} tras={back} filtro={after!r}"))
 

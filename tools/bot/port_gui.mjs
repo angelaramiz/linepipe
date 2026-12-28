@@ -273,8 +273,9 @@ async function handle(line) {
       index = Number(parts[1]);
     } else {
       const wanted = normalizeName(parts[1]);
-      // First 9 slots are the single visible filter grid; player inventory starts at 9.
-      for (let i = 9; i < state.slots.length; i++) {
+      // The first filterSlots slots are the visible tier grid (3/6/9/15);
+      // the player inventory always occupies the last 36 menu slots.
+      for (let i = Math.max(0, state.slots.length - 36); i < state.slots.length; i++) {
         if (normalizeName(slotName(state.slots[i])) === wanted) {
           index = i;
           break;

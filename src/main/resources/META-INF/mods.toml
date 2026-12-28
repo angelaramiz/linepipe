@@ -11,9 +11,10 @@ displayName="LinePipes"
 displayTest="MATCH_VERSION"
 description='''
 Despachador inteligente de objetos para lineas de produccion multiproposito.
-Tuberias con flechas que dirigen el flujo; puerto de conexion instalable con
-visual propio. La llave gira la flecha y cambia entre extraccion e insercion;
-la GUI muestra un solo modo con filtros, prioridad y orden por cara.
+Tuberias con flechas que dirigen el flujo en cuatro tiers (cobre, hierro, oro y
+diamante) y puerto de conexion instalable con visual propio del tier. La llave
+gira la flecha y cambia entre extraccion e insercion; la GUI muestra un solo
+modo con filtros por tier, prioridad y orden por cara.
 '''
 
 [[dependencies.linepipes]]
