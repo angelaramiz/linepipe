@@ -168,7 +168,9 @@ public final class LineNetwork {
                 return 0;
             }
             int free = 0;
-            int stackLimit = Math.min(stack.getMaxStackSize(), 64);
+            // Sin tope fijo de 64: se respeta el maximo real del stack (mods
+            // como Bigger Stacks) y el limite de cada slot del handler.
+            int stackLimit = stack.getMaxStackSize();
             for (int slot = 0; slot < handler.getSlots(); slot++) {
                 ItemStack current = handler.getStackInSlot(slot);
                 int limit = Math.min(handler.getSlotLimit(slot), stackLimit);
@@ -202,15 +204,31 @@ public final class LineNetwork {
         final long builtTick;
         /** Single material tier shared by every pipe of the connected network. */
         final PipeTier tier;
+        /** Etapa máxima de oxidación entre los tubos de Cobre de la red. */
+        final int oxidationStage;
 
         Component(BlockPos controller, BlockPos dispatcher, List<BlockPos> pipes,
                   boolean tooLarge, long builtTick, PipeTier tier) {
+            this(controller, dispatcher, pipes, tooLarge, builtTick, tier, 0);
+        }
+
+        Component(BlockPos controller, BlockPos dispatcher, List<BlockPos> pipes,
+                  boolean tooLarge, long builtTick, PipeTier tier, int oxidationStage) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
             this.tooLarge = tooLarge;
             this.builtTick = builtTick;
             this.tier = tier == null ? PipeTier.COPPER : tier;
+            this.oxidationStage = oxidationStage;
+        }
+
+        /** Ticks entre despachos naturales de esta red. */
+        int naturalIntervalTicks() {
+            if (tier == PipeTier.COPPER) {
+                return CopperOxidation.byStage(oxidationStage).cycleTicks();
+            }
+            return tier.naturalIntervalTicks();
         }
     }
 
@@ -231,6 +249,13 @@ public final class LineNetwork {
         if (!component.dispatcher.equals(start)) {
             return;
         }
+        long now = level.getGameTime();
+        long last = self.lastNaturalDispatchTick();
+        int interval = component.naturalIntervalTicks();
+        if (last != Long.MIN_VALUE && now - last < interval) {
+            return;
+        }
+        self.setLastNaturalDispatchTick(now);
         List<BlockPos> pipes = loadedPipes(level, component.pipes);
         if (pipes.isEmpty()) {
             return;
@@ -743,6 +768,7 @@ public final class LineNetwork {
         }
         List<BlockPos> pipes = new ArrayList<>();
         Set<BlockPos> seen = new HashSet<>();
+        int maxOxidation = 0;
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
         queue.add(start);
         seen.add(start);
@@ -761,6 +787,9 @@ public final class LineNetwork {
                 break;
             }
             pipes.add(current);
+            if (tier == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
+                maxOxidation = Math.max(maxOxidation, state.getValue(PipeBlock.OXIDATION).stage());
+            }
             for (Direction direction : Direction.values()) {
                 if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
                     continue;
@@ -791,7 +820,7 @@ public final class LineNetwork {
         if (dispatcher == null) {
             dispatcher = controller;
         }
-        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now, tier);
+        return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now, tier, maxOxidation);
     }
 
     /** True when the pipe is in a chunk whose block entities tick right now. */
@@ -964,6 +993,28 @@ public final class LineNetwork {
         return distances;
     }
 
+    private static int maxOxidation(ServerLevel level, List<BlockPos> pipes) {
+        int max = 0;
+        for (BlockPos pipe : pipes) {
+            if (!level.isLoaded(pipe)) {
+                continue;
+            }
+            BlockState state = level.getBlockState(pipe);
+            if (state.getBlock() instanceof PipeBlock block && block.tier() == PipeTier.COPPER
+                && state.hasProperty(PipeBlock.OXIDATION)) {
+                max = Math.max(max, state.getValue(PipeBlock.OXIDATION).stage());
+            }
+        }
+        return max;
+    }
+
+    private static String trimNumber(double value) {
+        if (Math.abs(value - Math.rint(value)) < 0.0001) {
+            return Long.toString(Math.round(value));
+        }
+        return String.format(java.util.Locale.ROOT, "%.2f", value);
+    }
+
     /** Human-readable network dump for /linepipes info. */
     public static List<String> describe(ServerLevel level, BlockPos origin) {
         Component component = componentAt(level, origin);
@@ -977,9 +1028,25 @@ public final class LineNetwork {
         PipeTier networkTier = component.tier;
         Map<BlockPos, Integer> distances = distances(level, controller, pipes, networkTier);
         List<Port> ports = collectPorts(level, pipes, distances);
+        String extra = "";
+        if (networkTier == PipeTier.COPPER) {
+            int stage = maxOxidation(level, pipes);
+            CopperOxidation oxidation = CopperOxidation.byStage(stage);
+            BlockState originState = level.getBlockState(origin);
+            boolean waxed = originState.getBlock() instanceof PipeBlock
+                && originState.hasProperty(PipeBlock.WAXED) && originState.getValue(PipeBlock.WAXED);
+            int ticks = oxidation.cycleTicks();
+            double effective = (double) networkTier.itemsPerCycle() * 20.0 / ticks;
+            extra = " · oxidacion " + oxidation.id() + (waxed ? " (encerada)" : "")
+                + ", ciclo " + ticks + " ticks, " + trimNumber(effective) + " items/s efectivos";
+        } else if (networkTier == PipeTier.GOLD) {
+            extra = " · impulso x" + (LinePipes.TRANSFER_INTERVAL / PipeTier.GOLD_IMPULSE_TICKS)
+                + ": ciclo " + PipeTier.GOLD_IMPULSE_TICKS + " ticks, "
+                + networkTier.itemsPerSecondAtThickness(1) + " items/s efectivos";
+        }
         lines.add("Red de " + pipes.size() + " tubos, controlador en " + controller.toShortString()
             + " (tier " + networkTier.id() + ", " + networkTier.itemsPerCycle() + " items/ciclo, "
-            + networkTier.itemsPerSecond() + " items/s)");
+            + networkTier.itemsPerSecond() + " items/s)" + extra);
         lines.add("Puertos: " + ports.size());
         if (networkTier == PipeTier.IRON
             && level.getBlockEntity(component.dispatcher) instanceof PipeBlockEntity dispatcher) {

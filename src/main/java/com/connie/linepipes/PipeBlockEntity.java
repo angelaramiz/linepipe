@@ -45,6 +45,10 @@ public class PipeBlockEntity extends BlockEntity {
     private int cursor;
     /** Turno Round-Robin de destinos de una red de Hierro; se guarda en NBT. */
     private int roundRobinTurn;
+    /** Ticks acumulados de oxidación del Cobre (se guarda en NBT). */
+    private int oxidationTicks;
+    /** Último tick de juego en que esta red despachó de forma natural (no se guarda). */
+    private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
     /** Set when a creative player breaks the pipe: the break must not drop ports or filters. */
     private boolean suppressDrops;
@@ -79,12 +83,62 @@ public class PipeBlockEntity extends BlockEntity {
             pipe.visualDirty = false;
             pipe.refreshVisualState();
         }
+        pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
-        int offset = Math.floorMod(pos.hashCode(), LinePipes.TRANSFER_INTERVAL);
-        if (time % LinePipes.TRANSFER_INTERVAL != offset) {
+        // Todas las redes se revisan cada 5 ticks: el Oro despacha cada 5, el
+        // resto cada 10 y el Cobre alarga su ciclo con la oxidación. El propio
+        // LineNetwork.serve aplica el intervalo efectivo de la red.
+        int quantum = PipeTier.GOLD_IMPULSE_TICKS;
+        int offset = Math.floorMod(pos.hashCode(), quantum);
+        if (time % quantum != offset) {
             return;
         }
         LineNetwork.serve(server, pos, pipe);
+    }
+
+    /**
+     * Avanza la oxidación del Cobre: una etapa cada
+     * {@link CopperOxidation#TICKS_PER_STAGE} ticks de juego cargados, salvo que
+     * la tubería esté encerada o ya oxidada. El cambio de etapa actualiza el
+     * blockstate (modelos y texturas de la etapa) y lo sincroniza al cliente.
+     */
+    private void tickOxidation(ServerLevel server, BlockPos pos) {
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+            return;
+        }
+        if (!state.hasProperty(PipeBlock.WAXED) || !state.hasProperty(PipeBlock.OXIDATION)) {
+            return;
+        }
+        if (state.getValue(PipeBlock.WAXED)) {
+            return;
+        }
+        CopperOxidation stage = state.getValue(PipeBlock.OXIDATION);
+        if (stage == CopperOxidation.OXIDIZED) {
+            return;
+        }
+        oxidationTicks++;
+        if (oxidationTicks % 200 == 0) {
+            super.setChanged();
+        }
+        if (oxidationTicks >= CopperOxidation.TICKS_PER_STAGE) {
+            oxidationTicks = 0;
+            server.setBlock(pos, state.setValue(PipeBlock.OXIDATION, stage.next()), Block.UPDATE_ALL);
+            LineNetwork.invalidate(server);
+            super.setChanged();
+        }
+    }
+
+    public int oxidationTicks() {
+        return oxidationTicks;
+    }
+
+    public long lastNaturalDispatchTick() {
+        return lastNaturalDispatchTick;
+    }
+
+    public void setLastNaturalDispatchTick(long tick) {
+        this.lastNaturalDispatchTick = tick;
     }
 
     public PortMode mode(Direction direction) {
@@ -521,6 +575,7 @@ public class PipeBlockEntity extends BlockEntity {
         tag.put("Rules", list);
         tag.putInt("Cursor", cursor);
         tag.putInt("RoundRobinTurn", roundRobinTurn);
+        tag.putInt("OxidationTicks", oxidationTicks);
 
         byte[] portBytes = new byte[6];
         for (int i = 0; i < 6; i++) {
@@ -654,5 +709,6 @@ public class PipeBlockEntity extends BlockEntity {
         }
         cursor = tag.getInt("Cursor");
         roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));
+        oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
     }
 }

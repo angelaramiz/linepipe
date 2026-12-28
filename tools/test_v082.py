@@ -206,8 +206,9 @@ def dir_vector(name):
 
 def check_models(check):
     names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
-    check("modelos: hay 52 JSON de bloque", len(names) == 52, f"hay {len(names)}")
+    check("modelos: hay 91 JSON de bloque (52 base + 39 de oxidacion del Cobre)", len(names) == 91, f"hay {len(names)}")
     tiers = ("line_pipe", "iron_line_pipe", "gold_line_pipe", "netherite_line_pipe")
+    prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
     cutout_missing = []
     core_bad = []
     arm_bad = []
@@ -254,20 +255,20 @@ def check_models(check):
                         arm_bad.append(f"{name}: marco en eje {lo}..{hi}")
             if seen_glass != 1:
                 arm_bad.append(f"{name}: {seen_glass} vidrios")
-    check("modelos: los 52 declaran render_type minecraft:cutout", not cutout_missing,
+    check("modelos: los 91 declaran render_type minecraft:cutout", not cutout_missing,
           f"sin cutout: {cutout_missing[:4]}")
     check("modelos: nucleo con vidrio [6,6,6]..[10,10,10] y marco dentro de 5.45..10.55 (4 tiers)",
           not core_bad, "; ".join(core_bad[:4]))
-    check("modelos: brazos con vidrio 6..10 perpendicular y 0..6 / 10..16 en su eje, marco 5.35..10.65 y 0.30..5.30 (48 modelos)",
+    check("modelos: brazos con vidrio 6..10 perpendicular y 0..6 / 10..16 en su eje, marco 5.35..10.65 y 0.30..5.30 (84 modelos)",
           not arm_bad, "; ".join(arm_bad[:4]))
     # Los 48 brazos existen para los 4 tiers y las 6 caras en out e in.
     expected_arms = {f"{prefix}line_pipe_arm_{face}{suffix}.json"
-                     for prefix in ("", "iron_", "gold_", "netherite_")
+                     for prefix in prefixes
                      for face in FACE_LOWER.values() for suffix in ("", "_in")}
-    check("modelos: 48 brazos (4 tiers x 6 caras x out/in) presentes",
+    check("modelos: 84 brazos (7 variantes x 6 caras x out/in) presentes",
           expected_arms <= set(names), f"faltan {sorted(expected_arms - set(names))[:4]}")
-    check("modelos: 4 nucleos presentes",
-          all(f"{prefix}line_pipe_core.json" in names for prefix in ("", "iron_", "gold_", "netherite_")),
+    check("modelos: 7 nucleos presentes",
+          all(f"{prefix}line_pipe_core.json" in names for prefix in prefixes),
           "falta algun nucleo")
     _ = tiers
 

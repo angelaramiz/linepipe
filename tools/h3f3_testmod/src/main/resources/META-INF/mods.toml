@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="h3test"
+version="1.0.0"
+displayName="LinePipes H3-F3 Test Mod"
+description='''
+Utilidades solo para las pruebas de servidor de H3-F3: bloque h3test:big_barrel
+con handler de slots de limite 1024 e item h3test:big_stack de stack maximo 1024.
+'''
+
+[[dependencies.h3test]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.h3test]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

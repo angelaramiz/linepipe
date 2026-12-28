@@ -12,21 +12,42 @@ _Cambios ya hechos en el proyecto que todavía no tienen número de versión asi
 
 ## [0.9.0] - 2026-12-28
 
-Hito 3 completo de LinePipes: «Metales reales y propiedades especiales». Los cuatro tiers son ahora Cobre, Hierro, Oro y Netherite, cada uno con su propiedad especial.
-
-### H3-F2 - Hierro: reparto Round-Robin
-
-- **Round-Robin de Hierro (`LineNetwork`):** en redes de `PipeTier.IRON`, cada objeto se entrega a la siguiente salida valida en turnos de un objeto. Las salidas validas son las de siempre: pueden insertar, son alcanzables por las flechas, los filtros y reglas lo permiten y tienen espacio real. Si una salida se llena, se desconecta o deja de aceptar el objeto, se omite y el turno sigue; al volver se reincorpora en su posicion del anillo sin acaparar (no se le dan turnos extra para "alcanzar" a las demas).
-- **Prioridad/Orden:** el anillo se ordena de forma canonica por prioridad descendente, orden ascendente y desempate por posicion de tuberia y cara; todas las salidas validas reciben el mismo numero de turnos (sin pesos). Los demas metales conservan el enrutamiento por puntaje.
-- **Persistencia:** `PipeBlockEntity` guarda `RoundRobinTurn` en NBT (se lee/guarda con el bloque) y lo marca con `super.setChanged()` sin invalidar la cache de red; `/linepipes info` de una red de Hierro muestra el turno actual.
-- **Pruebas:** nuevo `tools/test_h3f2.py` (5 comprobaciones: 1 estatica y 4 en servidor) con cruce de Hierro de 3 salidas: reparto 8/8/8, salida llena omitida y reincorporada sin acaparar, salida desconectada omitida y reincorporada, y persistencia de `RoundRobinTurn` tras descargar/recargar el chunk.
+Hito 3 completo de LinePipes: «Metales reales y propiedades especiales». Los cuatro tiers son ahora Cobre, Hierro, Oro y Netherite, cada uno con su propiedad especial. Entrega en tres commits atomicos: H3-F1 (`0bddd5368b34a80b939f17a58c2197d96bd5cf77b7ab452a3132faa6bb6334f8`), H3-F2 (`d590df4cda879b3906448ac688e4ccf6d31cd746b6ee6eade022e0302638992d`) y H3-F3 (este commit).
 
 ### H3-F1 - Netherite sustituye a Diamante
 
-- **Tier superior:** `PipeTier.NETHERITE` (`netherite`, `netherite_line_pipe`, `netherite_port`) conserva 32 ítems/ciclo = 64 ítems/s en grosor 1x y 15 filtros (cuadrícula 3×5). Alias de comando `netherite`/`netherita`.
-- **Recursos:** texturas de bloque, collar e iconos 16×16 con paleta de netherita (carbón con brillo violáceo), 13 modelos de bloque, modelos de item, blockstate, loot table, recetas con `minecraft:netherite_ingot` (4 alrededor de tubería de oro o vidrio) y tag `minecraft:mineable/pickaxe`. Nombres actualizados en `en_us`, `es_es` y `es_mx`.
-- **Migracion de mundos:** `LegacyRegistryAliases` escucha `MissingMappingsEvent` y reasigna `linepipes:diamond_line_pipe` y `linepipes:diamond_port` a los objetos de Netherite; los block entities no necesitan migracion porque el tier del puerto se guarda por ordinal y el ordinal 3 sigue siendo el tier superior (antes Diamante, ahora Netherite).
-- **Resistencia a explosiones:** la tubería de Netherite usa `strength(2.5F, 1200.0F)` (resistencia de obsidiana/netherita): la TNT no la rompe y el jugador sí puede romperla con pico.
+- **Tier superior:** `PipeTier.NETHERITE` (`netherite`, `netherite_line_pipe`, `netherite_port`) conserva 32 items/ciclo = 64 items/s en grosor 1x y 15 filtros (cuadricula 3x5). Alias de comando `netherite`/`netherita`; `diamond` deja de ser tier visible.
+- **Recursos:** texturas de bloque, collar e iconos 16x16 con paleta de netherita (carbon con brillo violaceo), 13 modelos de bloque, modelos de item, blockstate, loot table, recetas con `minecraft:netherite_ingot` (4 alrededor de tuberia de oro o vidrio) y tag `minecraft:mineable/pickaxe`. Nombres actualizados en `en_us`, `es_es` y `es_mx`.
+- **Migracion de mundos:** `LegacyRegistryAliases` escucha `MissingMappingsEvent` y reasigna `linepipes:diamond_line_pipe` (bloque e item) y `linepipes:diamond_port` (item) a los objetos de Netherite; los block entities no necesitan migracion porque el tier del puerto se guarda por ordinal y el ordinal 3 sigue siendo el tier superior (antes Diamante, ahora Netherite).
+- **Resistencia a explosiones:** la tuberia de Netherite usa `strength(2.5F, 1200.0F)` (resistencia tipo obsidiana/netherita): una TNT adyacente destruye el Cobre pero no la Netherite; el jugador si puede romperla con pico.
+- **Pruebas:** nuevo `tools/test_h3f1.py` (7 comprobaciones: 3 estaticas y 4 en servidor/bot): recursos/recetas/tags/idiomas, `MissingMappingsEvent`, `check_models`, registro y recetas cargadas con 32 items/ciclo, migracion del ordinal 3 de `PortTiers`, explosion de TNT y rotura por jugador.
+
+### H3-F2 - Hierro: reparto Round-Robin
+
+- **Round-Robin de Hierro (`LineNetwork`):** en redes de `PipeTier.IRON`, cada objeto se entrega a la siguiente salida valida en turnos de un objeto. Las salidas validas son las de siempre: pueden insertar, son alcanzables por las flechas, los filtros y reglas lo permiten y tienen espacio real. Si una salida se llena, se desconecta o deja de aceptar el objeto, se omite y el turno sigue; al volver se reincorpora en su posicion del anillo sin acaparar (no recibe turnos extra para "alcanzar" a las demas).
+- **Prioridad/Orden:** el anillo se ordena de forma canonica por prioridad descendente, orden ascendente y desempate por posicion de tuberia y cara; todas las salidas validas reciben el mismo numero de turnos (sin pesos). Los demas metales conservan el enrutamiento por puntaje (llenar una estacion antes de pasar a la siguiente).
+- **Persistencia:** `PipeBlockEntity` guarda `RoundRobinTurn` en NBT (se lee/guarda con el bloque) y lo marca con `super.setChanged()` sin invalidar la cache de red; `/linepipes info` de una red de Hierro muestra el turno actual.
+- **Pruebas:** nuevo `tools/test_h3f2.py` (5 comprobaciones: 1 estatica y 4 en servidor) con cruce de Hierro de 3 salidas: reparto 8/8/8, salida llena omitida y reincorporada sin acaparar (8/8/8), salida desconectada omitida y reincorporada (4/4/4), y persistencia de `RoundRobinTurn` tras descargar/recargar el chunk.
+
+### H3-F3 - Propiedades especiales de Cobre, Oro y Netherite
+
+- **Cobre - oxidacion y encerado:** `CopperOxidation` define `none`, `exposed`, `weathered` y `oxidized`; `PipeBlock` anade las propiedades de blockstate `oxidation` (enum) y `waxed` (boolean). Cada etapa tiene 4 texturas propias (core, arm, cap, frame) y 13 modelos (nucleo + 6 brazos x out/in), 39 modelos nuevos en total; el blockstate de Cobre pasa a 52 entradas multipart (4 etapas x 13). La oxidacion avanza cada 12000 ticks (10 min a 20 ticks/s) en una tuberia cargada y sin encerar (`OxidationTicks` en NBT), y se sincroniza al cliente al cambiar el blockstate. El ciclo de despacho crece 10 -> 20 -> 40 -> 80 ticks (2 -> 1 -> 0.5 -> 0.25 items/s en 1x). Clic derecho con panal de abeja (`minecraft:honeycomb`) pone `waxed=true` (consume 1 panal en supervivencia), suena `HONEYCOMB_WAX_ON` y congela la oxidacion en la etapa actual. La red de Cobre usa la etapa maxima entre sus tubos cargados. Capacidad preparada para H4: 1x=1, 2x=4, 4x=16 y 8x topado a 16 items/ciclo = **32 items/s** en 8x.
+- **Oro - impulso de velocidad:** el presupuesto sigue siendo 16 items/ciclo (32 items/s nominales), pero la red de Oro despacha en regimen natural cada **5 ticks** en lugar de 10: impulso x2 = **64 items/s** (4 ciclos/s). Los ciclos forzados con `/linepipes run` siguen moviendo 16 items por ciclo. `/linepipes info` muestra el impulso y `/linepipes capacity gold 1` confirma 64 items/s efectivos.
+- **Netherite - indestructible y capacidad dinamica:** resistencia a explosiones 1200 y `strength(2.5F, 1200.0F)`. Capacidad por grosor: `itemsPerCycleAtThickness` da 32, 64, 128 y 256 items/ciclo, equivalentes a **64, 128, 256 y 512 items/s** en 1x, 2x, 4x y 8x (en v0.9.0 todo es 1x = 64 items/s; queda preparado para H4). `LineNetwork.Port.freeSpaceFor` elimina el tope fijo `Math.min(stack.getMaxStackSize(), 64)` y usa `stack.getMaxStackSize()` y `handler.getSlotLimit(slot)` dinamicos, compatible con Bigger Stacks.
+- **Comando de diagnostico:** `/linepipes capacity <tier> <grosor>` (1..8, normalizado a 1x/2x/4x/8x) devuelve items/ciclo e items/s efectivos en regimen natural.
+- **Pruebas:** nuevo `tools/test_h3f3.py` (7 comprobaciones): contrato estatico y `check_models.py` (4629 OK), 4 etapas de oxidacion y ciclo 10/20/40/80, avance real por ticks y encerado con panal (bot) que congela, ralentizacion natural, impulso del Oro (>=64 en ~1.3 s frente a Hierro), capacidad Netherite 1x/2x/4x/8x y Cobre 8x=32, y prueba con el mod auxiliar `tools/h3f3_testmod` (no entra en el jar): handler de slots con limite 1024 y stack maximo 1024, destino con stack previo de 100 que acepta 32 (el viejo tope 64 lo habria visto lleno) y barril vanilla limitado a 64 aunque el stack maximo sea 1024.
+
+### Supuestos elegidos donde Angel no fijó número
+
+- **Oxidacion del Cobre:** 12000 ticks (10 min) por etapa; mezcla visual de patina 35% expuesto, 65% desgastado y 100% oxidado; ciclo 10/20/40/80 ticks; capacidad de Cobre por grosor `grosor^2` con tope duro de 32 items/s (1x=2, 2x=8, 4x=32, 8x=32 items/s). Todas las cifras son constantes documentadas en `CopperOxidation` y `PipeTier`.
+- **Velocidad del Oro:** impulso x2 mediante cadencia natural de 5 ticks (4 ciclos/s) manteniendo 16 items/ciclo; 64 items/s efectivos frente a los 32 items/s nominales de la tabla de tiers. No altera el presupuesto por ciclo ni los tests de velocidad forzada.
+
+### Pruebas y empaquetado
+
+- `python3 tools/check_models.py`: **4629 comprobaciones OK** (4 tiers, 91 modelos de bloque: 52 base + 39 de oxidacion del Cobre).
+- Suites nuevas: `test_h3f1.py` **7/7**, `test_h3f2.py` **5/5**, `test_h3f3.py` **7/7** (19 comprobaciones, 0 omitidas con node/mineflayer y h3test en el servidor de pruebas).
+- Regresion (20 suites, 0 fallidas, 0 omitidas): `test_linepipes.py` 8, `test_arrows.py` 6, `test_port_filters.py` 10, `test_port_item.py` 7, `test_port_marks.py` 10, `test_wrench.py` 5, `test_v031.py` 8, `test_v040.py` 7, `test_v041.py` 10, `test_v042.py` 13, `test_v050.py` 14, `test_v051.py` 9, `test_v060.py` 13, `test_v070.py` 16, `test_v082.py` 23, `test_v083.py` 18, `test_v084.py` 8; total **185/185** en suites historicas + **19/19** nuevas = **204/204** comprobaciones de servidor/bot.
+- `gradle test --no-daemon --console=plain`: BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle build --no-daemon --console=plain`: BUILD SUCCESSFUL. Jar `linepipes-0.9.0.jar` (225960 bytes, SHA-256 `2936d44297beab17434cc6577ee1b9bc56b148d9986b85c01d6c99f14d0dc0de`); bundle `linepipe-0.9.0.bundle` (rango `3252045..HEAD`, ref `main`) generado tras el commit H3-F3.
 
 ## [0.8.4] - 2026-12-28
 

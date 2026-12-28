@@ -69,6 +69,13 @@ public final class LinePipesCommand {
 
         root.then(Commands.literal("recipes").executes(LinePipesCommand::recipes));
 
+        root.then(Commands.literal("capacity")
+            .then(Commands.argument("tier", StringArgumentType.word())
+                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                    new String[]{"copper", "iron", "gold", "netherite"}, builder))
+                .then(Commands.argument("thickness", IntegerArgumentType.integer(1, 8))
+                    .executes(LinePipesCommand::capacity))));
+
         root.then(Commands.literal("mode")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .then(Commands.argument("face", StringArgumentType.word())
@@ -183,6 +190,18 @@ public final class LinePipesCommand {
         context.getSource().sendSuccess(
             () -> Component.literal("Ciclo de despacho: " + moved + " items movidos."), false);
         return moved;
+    }
+
+    /** Consulta la capacidad preparada para H4: tier, grosor 1x/2x/4x/8x. */
+    private static int capacity(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        PipeTier tier = parseTier(StringArgumentType.getString(context, "tier"));
+        int thickness = PipeTier.normalizeThickness(IntegerArgumentType.getInteger(context, "thickness"));
+        int perCycle = tier.itemsPerCycleAtThickness(thickness);
+        int perSecond = tier.itemsPerSecondAtThickness(thickness);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Capacidad " + tier.id() + " " + thickness + "x: " + perCycle + " items/ciclo, "
+                + perSecond + " items/s efectivos en regimen natural."), false);
+        return 1;
     }
 
     /** Tells whether the mod recipes are loaded, for JEI and crafting checks. */

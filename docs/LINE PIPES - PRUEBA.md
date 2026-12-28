@@ -4,10 +4,15 @@ La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; l
 
 ## Pruebas 0.9.0 (28 de diciembre de 2026)
 
-- `mod_version=0.9.0`. H3-F1: Netherite sustituye a Diamante en tuberias, puertos, texturas, iconos, loot, recetas, tags, nombres y migracion de mundos.
-- H3-F2: reparto Round-Robin del Hierro entre salidas validas, persistente en NBT.
-- H3-F3: oxidacion y encerado del Cobre, impulso de velocidad del Oro y capacidad de Netherita sin tope fijo de 64.
-- Detalle completo de resultados en `CHANGELOG.md` [0.9.0].
+- **Version:** `mod_version=0.9.0`; commits H3-F1 `0bddd5368b34a80b939f17a58c2197d96bd5cf77b7ab452a3132faa6bb6334f8`, H3-F2 `d590df4cda879b3906448ac688e4ccf6d31cd746b6ee6eade022e0302638992d` y H3-F3 (commit final del hito).
+- **`python3 tools/check_models.py`:** **4629 comprobaciones OK** (4 tiers, 91 modelos: 52 base + 39 de oxidacion del Cobre; blockstate de Cobre con 52 entradas; texturas y alpha validados).
+- **H3-F1 `python3 tools/test_h3f1.py`:** **7/7 OK** (3 estaticas + 4 en servidor/bot): recursos y nombres de Netherite en 3 idiomas, recetas con `netherite_ingot`, tag `mineable/pickaxe`, ausencia de recursos Diamond, `MissingMappingsEvent` para `diamond_line_pipe`/`diamond_port`, `check_models`, bloque/item/recetas cargadas, 32 items/ciclo y 64 items/s, alias `netherite`/`netherita`, migracion del ordinal 3 de `PortTiers` devolviendo `netherite_port`, TNT que destruye Cobre y no Netherite, y rotura en supervivencia con bot.
+- **H3-F2 `python3 tools/test_h3f2.py`:** **5/5 OK** (1 estatica + 4 en servidor): cruce de Hierro con 3 salidas y 24 objetos -> 8/8/8; salida llena omitida (12/0/12) y al vaciarse reincorporada sin acaparar (8/8/8); salida sin puerto omitida (6/0/6) y al reinstalarla recibe 4 de 12 como las demas; `RoundRobinTurn` persiste al descargar/recargar el chunk y el siguiente objeto va a la salida B (turno 4 % 3 = 1), no reinicia en A.
+- **H3-F3 `python3 tools/test_h3f3.py`:** **7/7 OK**: contrato estatico; 4 etapas de oxidacion con ciclo 10/20/40/80 ticks y velocidad efectiva 2/1/0.50/0.25; avance real con `OxidationTicks=11995` -> exposed en ~0.6 s; encerado con panal via bot (`waxed=true`, consume 1 panal) y congelacion de la oxidacion; ralentizacion natural (sin oxidar >=3 objetos en ~2.3 s, oxidado <=1); Oro con impulso x2 (info y `capacity`, >=64 objetos en ~1.3 s frente a Hierro); capacidad Netherite 1x/2x/4x/8x = 64/128/256/512 items/s y Cobre 8x=32; handler de prueba con limite de slot 1024 y stack maximo 1024 (`tools/h3f3_testmod`, jar `h3test-1.0.0.jar` fuera del jar del mod): destino con 100 big_stack preexistente acepta 32 (sin tope fijo 64) y barril vanilla limita a 64 por slot.
+- **Regresion historica (17 suites, 185/185 OK, 0 omitidas):** `test_linepipes.py` 8, `test_arrows.py` 6, `test_port_filters.py` 10, `test_port_item.py` 7, `test_port_marks.py` 10, `test_wrench.py` 5, `test_v031.py` 8, `test_v040.py` 7, `test_v041.py` 10, `test_v042.py` 13, `test_v050.py` 14, `test_v051.py` 9, `test_v060.py` 13, `test_v070.py` 16, `test_v082.py` 23, `test_v083.py` 18, `test_v084.py` 8. Total Hito 3: **204/204** comprobaciones en 20 suites.
+- **Compilacion:** `gradle test --no-daemon --console=plain` BUILD SUCCESSFUL (`:test NO-SOURCE`); `gradle clean build --no-daemon --console=plain` BUILD SUCCESSFUL; `linepipes-0.9.0.jar` (225960 bytes, SHA-256 `2936d44297beab17434cc6577ee1b9bc56b148d9986b85c01d6c99f14d0dc0de`).
+- **Supuestos documentados:** oxidacion del Cobre 12000 ticks por etapa, mezcla de patina 35/65/100%, ciclo 10/20/40/80 ticks y tope de 32 items/s en 8x; impulso del Oro x2 con ciclo natural de 5 ticks (64 items/s efectivos) manteniendo 16 por ciclo forzado.
+- **Pendiente:** QA visual en `runClient` (capturas de las 4 etapas de oxidacion, encerado, Oro y Netherite) a cargo de mine.
 
 ## Pruebas 0.8.4 (28 de diciembre de 2026)
 

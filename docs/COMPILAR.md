@@ -66,6 +66,9 @@ python tools\test_v070.py
 python tools\test_v082.py
 python tools\test_v083.py
 python tools\test_v084.py
+python tools\test_h3f1.py
+python tools\test_h3f2.py
+python tools\test_h3f3.py
 ```
 
 - `test_linepipes.py` (8 pruebas): secuencia de estaciones, filtros por item, backpressure, prioridad, etiqueta, overflow e info.
@@ -85,6 +88,9 @@ python tools\test_v084.py
 - `test_v083.py` (18; 9 estaticas sin servidor y 9 con servidor y bot, actualizadas a la regla de puertos 0.8.4): los 6 PNG de triangulos 0.8.3 con su SHA-256 y alpha, `getStateForPlacement` (cofre -> tuberia -> tuberia -> tuberia, `west_arrow=in`/`east_arrow=out`, junto al cofre sin puerto `west=false,east=true`; barril sin puerto al lado `south=false`; todo `out` contra piedra), `Shift + clic derecho` con llave que desconecta/reconecta la union entre tuberias (`CONNECTIONS=false`, sin flujo), persistencia NBT de `Disconnected` al descargar/recargar el chunk y tras `neighborChanged`, precedencia del puerto (con puerto solo al oeste `west=true,east=false`; tras quitarlo `west=false,east=false`; los Shift siguientes no reconectan) y clic derecho normal `in <-> out`.
 - `test_v084.py` (8; 2 estaticas sin servidor y 6 con servidor y bot): contrato de la regla nueva (`hasPort` obligatorio hacia inventarios, `installPort`/`uninstallPort` recalculan por un camino comun, limpieza de `Disconnected`, placement conserva `IN`, `collectPorts` exige puerto+`CONNECTIONS`), version/documentacion 0.8.4, y los 5 casos de servidor: sin puerto no hay conexion ni transferencia; instalar con item o comando conecta y mueve los 4 objetos; quitar con `Shift + llave` desconecta y deja de transferir; tuberia-tuberia del mismo tier y desconexion manual siguen funcionando; colocar contra un cofre deja `west=false` con `west_arrow=in` y al instalar el puerto aparece el brazo `west=true`; carga de chunk de un mundo 0.8.3 con `west=true` guardado y sin puerto en el BlockEntity lo recalcula a `west=false` sin romper la tuberia ni tocar flechas.
 - `test_v031.py` (8): drops al romper en creativo/supervivencia, `port ... remove/clear` y destino alternativo.
+- `test_h3f1.py` (7): H3-F1 Netherite (recursos, registro, recetas, tags, idiomas, alias, migracion `MissingMappingsEvent`/ordinal 3, explosion TNT y rotura por jugador).
+- `test_h3f2.py` (5): H3-F2 Round-Robin del Hierro (reparto parejo, salida llena/desconectada omitida y reincorporada sin acaparar, `RoundRobinTurn` persistente).
+- `test_h3f3.py` (7): H3-F3 oxidacion/encerado del Cobre, impulso del Oro, capacidad de Netherite por grosor y handler de limite 1024 (`tools/h3f3_testmod`, jar auxiliar `h3test-1.0.0.jar` que no forma parte del mod; se compila con `gradle build` dentro de `tools/h3f3_testmod` y solo hace falta para la ultima comprobacion).
 
 Cada montaje de prueba coloca los bloques y instala los puertos con `/linepipes port <pos> <cara> install` antes de llenar cofres.
 
@@ -100,4 +106,4 @@ python tools\gen_port_marker.py
 python tools\gen_tiers.py
 ```
 
-Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_tiers.py` genera las texturas, modelos, blockstates, loot tables y recetas de hierro, oro y diamante, ademas de los collares de puerto, bocas de inventario e iconos de los 3 puertos nuevos.
+Ninguno usa librerias externas. `gen-textures.mjs` dibuja `pipe_core.png`, `pipe_arm.png` y `pipe_cap.png`; `gen_pipe_wrench.py` dibuja `item/pipe_wrench.png`; `gen_port.py` dibuja `item/port.png`; `gen_port_visual_textures.py` dibuja `pipe_socket.png`, `port_collar.png` y `port_indicator_extract/insert/both/off.png`; `gen_assets.py` escribe los modelos de cobre (cada brazo normal e `_in`), su blockstate con `<cara>_arrow`, la loot table y el modelo del item; `gen_port_marker.py` dibuja `item/port_marker.png`; `gen_netherite.py` genera los recursos de Netherite desde las plantillas de Diamante (paleta carbon/violaceo, recetas con `netherite_ingot`); `gen_copper_oxidation.py` genera las 12 texturas y 39 modelos de las etapas de oxidacion del Cobre y el blockstate de 52 entradas. Los generadores historicos `gen_tiers.py`/`gen_assets.py` se conservan como referencia de la 0.7-0.8; para 0.9.0 los recursos vigentes son los del repo.

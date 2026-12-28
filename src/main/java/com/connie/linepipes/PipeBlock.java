@@ -14,6 +14,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -63,6 +64,12 @@ public class PipeBlock extends BaseEntityBlock {
         Direction.DOWN, EnumProperty.create("down_arrow", FlowArrow.class)
     );
 
+    /** Etapa visual y funcional de oxidación del Cobre (0..3). */
+    public static final EnumProperty<CopperOxidation> OXIDATION =
+        EnumProperty.create("oxidation", CopperOxidation.class);
+    /** Encerada con panal de abeja: la oxidación no avanza. */
+    public static final BooleanProperty WAXED = BooleanProperty.create("waxed");
+
     private static final VoxelShape CORE = Block.box(5.45, 5.45, 5.45, 10.55, 10.55, 10.55);
     private static final VoxelShape ARM_NORTH = Block.box(5.45, 5.45, 0, 10.55, 10.55, 5.45);
     private static final VoxelShape ARM_SOUTH = Block.box(5.45, 5.45, 10.55, 10.55, 10.55, 16);
@@ -88,6 +95,7 @@ public class PipeBlock extends BaseEntityBlock {
         for (EnumProperty<FlowArrow> property : ARROWS.values()) {
             state = state.setValue(property, FlowArrow.OUT);
         }
+        state = state.setValue(OXIDATION, CopperOxidation.NONE).setValue(WAXED, Boolean.FALSE);
         this.registerDefaultState(state);
     }
 
@@ -99,6 +107,8 @@ public class PipeBlock extends BaseEntityBlock {
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         CONNECTIONS.values().forEach(builder::add);
         ARROWS.values().forEach(builder::add);
+        builder.add(OXIDATION);
+        builder.add(WAXED);
     }
 
     @Override
@@ -386,6 +396,9 @@ public class PipeBlock extends BaseEntityBlock {
                                  InteractionHand hand, BlockHitResult hit) {
         ItemStack held = player.getItemInHand(hand);
         if (!held.isEmpty()) {
+            if (tier == PipeTier.COPPER && held.is(Items.HONEYCOMB)) {
+                return waxCopper(state, level, pos, player, hand, held);
+            }
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {
@@ -419,6 +432,35 @@ public class PipeBlock extends BaseEntityBlock {
             openPortScreen(serverPlayer, pos, port);
         }
         return InteractionResult.CONSUME;
+    }
+
+    /**
+     * Encera una tubería de Cobre con panal de abeja: detiene la oxidación en
+     * la etapa actual (y conserva el blockstate `waxed=true`). Consume un panal
+     * en supervivencia; en creativo no lo gasta.
+     */
+    private static InteractionResult waxCopper(BlockState state, Level level, BlockPos pos,
+                                               Player player, InteractionHand hand, ItemStack held) {
+        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+            return InteractionResult.PASS;
+        }
+        if (state.getValue(WAXED)) {
+            if (!level.isClientSide && player != null) {
+                player.displayClientMessage(Component.translatable("linepipes.message.already_waxed"), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (!level.isClientSide) {
+            level.setBlock(pos, state.setValue(WAXED, Boolean.TRUE), Block.UPDATE_ALL);
+            level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (player != null) {
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+                player.displayClientMessage(Component.translatable("linepipes.message.waxed"), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /**

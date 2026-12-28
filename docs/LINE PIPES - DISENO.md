@@ -265,3 +265,10 @@ Cada item toma su ramal. Si la estación 2 se llena, el cobre no bloquea al hier
 3. Reglas por etiqueta/mod también en la pantalla del puerto.
 4. Sensor de estación: señal de redstone cuando falta un item concreto.
 5. Animación del item viajando y sonido.
+
+## Propiedades especiales por metal (0.9.0)
+
+- **Cobre:** oxidación visual y funcional por etapas (`none`, `exposed`, `weathered`, `oxidized`) con blockstate `oxidation` y 39 modelos/texturas nuevos. El ciclo de despacho crece 10 → 20 → 40 → 80 ticks (2 → 1 → 0.5 → 0.25 ítems/s en 1x). Se encera con panal de abeja (clic derecho con `minecraft:honeycomb`): `waxed=true` congela la oxidación en la etapa actual. Cada etapa tarda 12000 ticks (10 min) en una tubería cargada. La capacidad futura por grosor tiene tope de 32 ítems/s en 8x.
+- **Hierro:** Round-Robin de un objeto por turno entre las salidas válidas del cruce. El anillo se ordena por prioridad descendente, orden ascendente y desempate por posición/cara; todas las salidas válidas reciben turnos iguales, sin pesos. Las salidas llenas, desconectadas o filtradas se omiten y se reincorporan sin acaparar. El turno se persiste en NBT (`RoundRobinTurn`) en la tubería despachadora. El resto de tiers conserva el enrutamiento por puntaje.
+- **Oro:** impulso de velocidad: presupuesto de 16 ítems/ciclo (32 ítems/s nominales) con cadencia natural de 5 ticks en vez de 10, es decir, 64 ítems/s reales; los ciclos forzados siguen siendo de 16.
+- **Netherite:** resistencia a explosiones 1200; capacidad por grosor 1x=64, 2x=128, 4x=256 y 8x=512 ítems/s (32 × grosor ítems por ciclo). `LineNetwork.freeSpaceFor` usa `IItemHandler.getSlotLimit(slot)` e `ItemStack.getMaxStackSize()` sin tope fijo de 64, compatible con Bigger Stacks.

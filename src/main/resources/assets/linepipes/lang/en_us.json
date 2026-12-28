@@ -71,5 +71,7 @@
   "linepipes.tier.netherite": "Netherite",
   "linepipes.port.tier_line": "Tier: %s · %s items/s",
   "linepipes.tooltip.port.stats": "Tier: %s · %s filter slots · up to %s items/s",
-  "linepipes.message.port_already_installed": "The %s face already has a %s port installed. Remove it first to change it."
+  "linepipes.message.port_already_installed": "The %s face already has a %s port installed. Remove it first to change it.",
+  "linepipes.message.waxed": "Copper pipe waxed: oxidation is stopped at this stage.",
+  "linepipes.message.already_waxed": "That copper pipe is already waxed."
 }

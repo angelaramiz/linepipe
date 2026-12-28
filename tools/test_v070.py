@@ -567,7 +567,7 @@ def test_info_and_recipes_all_tiers(rc, check):
                and "puerto copper (3 slots)" in info
                and "puerto iron (6 slots)" in info
                and "puerto gold (9 slots)" in info
-               and "puerto diamond (15 slots)" in info
+               and "puerto netherite (15 slots)" in info
                and "Puertos: 4" in info)
     recipes = rc.cmd("linepipes recipes")
     expected_recipes = [
@@ -815,7 +815,7 @@ def test_nbt_migration_and_persistence(rc, check):
     reload_ok = (saved_tiers[WEST] == 3 and loaded_tiers[WEST] == 3
                  and port_bytes(rc, FAR_PIPE)[WEST] == "1b"
                  and "tier netherite, 32 items/ciclo, 64 items/s" in info_reload
-                 and "puerto diamond (15 slots)" in info_reload
+                 and "puerto netherite (15 slots)" in info_reload
                  and "4/15" in listing_reload)
 
     rc.cmd(f"data remove block {pos(FAR_PIPE)} PortTiers")

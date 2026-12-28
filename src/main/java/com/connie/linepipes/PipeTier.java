@@ -18,6 +18,11 @@ public enum PipeTier {
     GOLD("gold", "gold_line_pipe", "gold_port", 16, 9, 3, 3, 0xE0B23E),
     NETHERITE("netherite", "netherite_line_pipe", "netherite_port", 32, 15, 3, 5, 0x7A627A);
 
+    /** Ticks del impulso natural del Oro (x2: 5 ticks en vez de 10). */
+    public static final int GOLD_IMPULSE_TICKS = 5;
+    /** Tope de capacidad del Cobre en grosor 8x (32 ítems/s). */
+    public static final int COPPER_CAP_PER_SECOND = 32;
+
     private final String id;
     private final String pipeId;
     private final String portId;
@@ -77,6 +82,55 @@ public enum PipeTier {
     /** Columns of the filter grid shown in the port screen. */
     public int filterCols() {
         return filterCols;
+    }
+
+    /**
+     * Normaliza el grosor de H4 a los cuatro escalones oficiales 1x, 2x, 4x y 8x.
+     * En v0.9.0 todo es 1x; estas funciones dejan preparada la capacidad sin
+     * bloquear el Hito 4.
+     */
+    public static int normalizeThickness(int thickness) {
+        if (thickness <= 1) {
+            return 1;
+        }
+        if (thickness <= 2) {
+            return 2;
+        }
+        if (thickness <= 4) {
+            return 4;
+        }
+        return 8;
+    }
+
+    /**
+     * Capacidad de un ciclo (10 ticks) según el grosor. Netherite escala
+     * 32/64/128/256 por ciclo (64/128/256/512 ítems/s en 1x/2x/4x/8x); Cobre
+     * tiene tope duro de 32 ítems/s (16/ciclo) y conserva 2 ítems/s en 1x.
+     * Hierro y Oro escalan linealmente con el grosor.
+     */
+    public int itemsPerCycleAtThickness(int thickness) {
+        int factor = normalizeThickness(thickness);
+        return switch (this) {
+            case COPPER -> Math.min((COPPER_CAP_PER_SECOND * LinePipes.TRANSFER_INTERVAL) / 20, factor * factor);
+            case IRON -> itemsPerCycle * factor;
+            case GOLD -> itemsPerCycle * factor;
+            case NETHERITE -> itemsPerCycle * factor;
+        };
+    }
+
+    /**
+     * Ítems/s efectivos en régimen natural: el Oro usa su ciclo de 5 ticks
+     * (impulso x2); el resto usa el ciclo base de 10 ticks. El Cobre oxidado
+     * aplica además el alargamiento de {@link CopperOxidation#cycleTicks()}.
+     */
+    public int itemsPerSecondAtThickness(int thickness) {
+        int cycleTicks = this == GOLD ? GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+        return itemsPerCycleAtThickness(thickness) * 20 / cycleTicks;
+    }
+
+    /** Ticks entre despachos naturales de la red (Oro 5; Cobre según oxidación). */
+    public int naturalIntervalTicks() {
+        return this == GOLD ? GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
     }
 
     /** Base RGB colour of the tier material, used by loaders and previews. */

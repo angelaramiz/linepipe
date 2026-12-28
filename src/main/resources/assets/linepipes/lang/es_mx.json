@@ -71,5 +71,7 @@
   "linepipes.tier.netherite": "Netherita",
   "linepipes.port.tier_line": "Nivel: %s · %s ítems/s",
   "linepipes.tooltip.port.stats": "Nivel: %s · %s casillas de filtro · hasta %s ítems/s",
-  "linepipes.message.port_already_installed": "La cara %s ya tiene instalado un puerto %s. Quítalo primero para cambiarlo."
+  "linepipes.message.port_already_installed": "La cara %s ya tiene instalado un puerto %s. Quítalo primero para cambiarlo.",
+  "linepipes.message.waxed": "Tubería de cobre encerada: la oxidación se detiene en esta etapa.",
+  "linepipes.message.already_waxed": "Esa tubería de cobre ya está encerada."
 }
