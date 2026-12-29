@@ -199,15 +199,30 @@ function waitForUpdate(previous, timeoutMs = 1200) {
 
 let sequence = 0;
 
+// Cursor en el centro de la cara pulsada (coordenadas locales 0..1): reproduce
+// el impacto real de un cliente sobre la forma de seleccion (puerto/brazo/nucleo).
+function faceCursor(dir) {
+  switch (dir) {
+    case 0: return [0.5, 0.001, 0.5]; // DOWN
+    case 1: return [0.5, 0.999, 0.5]; // UP
+    case 2: return [0.5, 0.5, 0.001]; // NORTH
+    case 3: return [0.5, 0.5, 0.999]; // SOUTH
+    case 4: return [0.001, 0.5, 0.5]; // WEST
+    case 5: return [0.999, 0.5, 0.5]; // EAST
+    default: return [0.5, 0.5, 0.5];
+  }
+}
+
 function useBlock(x, y, z, dir, hand = 0) {
   if (process.env.BOT_DEBUG) process.stderr.write(`useBlock ${x} ${y} ${z} dir=${dir} hand=${hand} pos=${bot.entity.position}\n`);
+  const [cx, cy, cz] = faceCursor(dir);
   bot._client.write("block_place", {
     hand,
     location: new Vec3(x, y, z),
     direction: dir,
-    cursorX: 0.9,
-    cursorY: 0.5,
-    cursorZ: 0.5,
+    cursorX: cx,
+    cursorY: cy,
+    cursorZ: cz,
     insideBlock: false,
     sequence: sequence++,
   });

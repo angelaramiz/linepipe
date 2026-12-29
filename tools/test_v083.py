@@ -192,7 +192,7 @@ def test_static_java(check):
     toggle_ok = (
         "!entity.isDisconnected(direction)" in toggle
         and "entity.setDisconnected(direction, disconnected)" in toggle
-        and "other.tier() == pipe.tier()" in toggle
+        and "physicallyCompatible(state, pipe, neighbourState, other)" in toggle
         and "neighbourEntity.setDisconnected(direction.getOpposite(), disconnected)" in toggle
         and "refreshManualConnection(level, pos, entity)" in toggle
         and "refreshManualConnection(level, neighbourPos, neighbourEntity)" in toggle
@@ -222,31 +222,37 @@ def test_static_java(check):
           fields_ok and bool(accessors) and nbt_ok and sync_ok,
           f"campo={fields_ok} accesores={bool(accessors)} nbt={nbt_ok} sync={sync_ok}")
 
-    shift_block = re.search(r"if \(player != null && player\.isShiftKeyDown\(\)\) \{(.*?)\n            \}\n            if \(arm == null\)",
-                            wrench, re.S)
-    shift_src = shift_block.group(1) if shift_block else ""
     port_target = method_body(wrench, "portTarget")
     target_arm = method_body(wrench, "targetArm")
     is_arm = method_body(wrench, "isArm")
     wrench_checks = {
-        "puerto primero": ("Direction port = portTarget(pipe::hasPort, pos, clickedFace, arm, hit);" in shift_src
-                           and "pipe.uninstallPort(level, port, player)" in shift_src
-                           and "linepipes.message.port_removed" in shift_src),
-        "desconectar": ("PipeBlock.toggleManualConnection(level, pos, arm)" in shift_src
-                       and "linepipes.message.face_disconnected" in shift_src
-                       and "linepipes.message.face_reconnected" in shift_src
-                       and "SoundEvents." in shift_src),
-        "puerto en cara pulsada": ("if (hasPort.test(clickedFace))" in port_target
-                                   and "return hasPort.test(arm) ? arm : null;" in port_target
-                                   and "return nearestPort(hasPort, pos, hit);" in port_target),
+        "hit-test por parte apuntada": ("PipeHitTest.test(state, level, pos, hit, clickedFace)" in wrench
+                                       and "pointed.isPort()" in wrench
+                                       and "pointed.isArm()" in wrench
+                                       and "pointed.isCore()" in wrench),
+        "puerto: girar modo / quitar": ("toggleItemPort(" in wrench
+                                       and "pipe.uninstallPort(level, port, player)" in wrench
+                                       and "linepipes.message.port_removed" in wrench
+                                       and "PortMarks.get(server).setRole(pos.relative(port), null)" in wrench
+                                       and "pipe.effectiveMode(server, port)" in wrench
+                                       and "PipeBlock.setArrow(level, pos, port, next)" in wrench),
+        "desconectar/reconectar brazo": ("PipeBlock.toggleManualConnection(level, pos, arm)" in wrench
+                                       and "linepipes.message.face_disconnected" in wrench
+                                       and "linepipes.message.face_reconnected" in wrench
+                                       and "SoundEvents." in wrench),
+        "reconectar cara del nucleo sin brazo": ("pipe.isDisconnected(pointed.direction())" in wrench
+                                                and "arm = pointed.direction();" in wrench),
         "targetArm con desconectadas": ("isArm(connected, disconnected, clickedFace)" in target_arm
                                         and "isArm(connected, disconnected, direction)" in target_arm
                                         and "connected.test(direction) || disconnected.test(direction)" in is_arm
                                         and "pipe::isDisconnected" in wrench),
         "clic normal alterna flecha": ("state.getValue(property).next()" in wrench
                                        and "PipeBlock.setArrow(level, pos, arm, next)" in wrench),
+        "liquidos": ("useOnLiquid" in wrench and "toggleLiquidPort(" in wrench
+                     and "LiquidPipeBlock.setArrow(level, pos, port, next)" in wrench
+                     and "LiquidPipeBlock.toggleManualConnection(level, pos, arm)" in wrench),
     }
-    check("PipeWrenchItem: Shift+clic quita el puerto si la cara/brazo objetivo lo tiene y si no alterna desconexion con mensaje y sonido; targetArm incluye caras desconectadas; clic normal sigue alternando in<->out",
+    check("PipeWrenchItem (H7-F4): decide por PipeHitTest; en puerto girar alterna Extraccion/Insercion por setArrow limpiando PortMarks y Shift lo quita; en brazo Shift desconecta/reconecta; en nucleo permite reconectar la cara desconectada y conserva el resto",
           all(wrench_checks.values()), str({k: v for k, v in wrench_checks.items() if not v}))
 
 
@@ -446,9 +452,9 @@ def test_wrench_manual_disconnect_flow(rc, bot, check):
           f"bytes={bytes_a}/{bytes_b} estados={states} puertos={ports_kept} flechas={arrows_kept} "
           f"movidos={moved_off} origen={count_items(rc, (0, 100, 0))} destino={count_items(rc, (4, 100, 0))}")
 
-    # Reconectar pulsando una cara que no es brazo (abajo): targetArm debe elegir
-    # el brazo desconectado mas cercano al punto pulsado (el este).
-    bot.cmd(f"REMOVE {pos((1, 100, 0))} {DOWN}")
+    # Reconectar una cara sin brazo: Shift + llave sobre la cara este del nucleo
+    # (la direccion desconectada), H7-F4.
+    bot.cmd(f"REMOVE {pos((1, 100, 0))} {EAST}")
     time.sleep(0.35)
     bytes_a2 = disconnected_bytes(rc, (1, 100, 0))
     bytes_b2 = disconnected_bytes(rc, (2, 100, 0))
@@ -457,7 +463,7 @@ def test_wrench_manual_disconnect_flow(rc, bot, check):
         and block_is(rc, (2, 100, 0), "line_pipe", "west=true,east=true")
     )
     moved_on = run_cycles(rc, (1, 100, 0), 8)
-    check("Repetir Shift+clic (desde una cara no-brazo) reconecta ambas caras simetricamente, y la cadena vuelve a mover los 4 objetos",
+    check("Repetir Shift+clic sobre la cara este del nucleo (cara sin brazo) reconecta ambas caras simetricamente, y la cadena vuelve a mover los 4 objetos",
           bytes_a2 == [0, 0, 0, 0, 0, 0] and bytes_b2 == [0, 0, 0, 0, 0, 0]
           and states2 and moved_on >= 1
           and count_items(rc, (0, 100, 0)) == {}

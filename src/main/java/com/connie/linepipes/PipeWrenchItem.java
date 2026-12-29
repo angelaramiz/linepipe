@@ -7,6 +7,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -16,20 +17,28 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Copper wrench: right-click a pipe arm to turn its arrow by hand.
+ * Copper wrench.
  *
- * <p>The clicked arm flips between pointing away from the junction (out:
- * items leave the junction through it) and pointing towards it (in: items
- * enter the junction through it). Items follow the arrows, so the wrench
- * steers where the line sends things. On liquid pipes (H6-F1) the same wrench
- * turns the arrow, which switches the port between extraction (in) and
- * insertion (out); Shift + right-click removes the port or disconnects the face.
+ * <p>H7-F4 decides by the pointed part using {@link PipeHitTest}:
+ * <ul>
+ *   <li>On an installed port: right-click toggles its effective mode between
+ *       Extraction (in) and Insertion (out) via {@code setArrow}, clearing any
+ *       legacy {@link PortMarks} role first because the marker has priority
+ *       over the arrow; Shift + right-click removes the port (legacy item
+ *       return). A paused (off) port keeps the old behaviour: the wrench turns
+ *       its arrow without activating it.</li>
+ *   <li>On a connected arm: right-click turns its arrow, Shift + right-click
+ *       disconnects or reconnects that face (same as before).</li>
+ *   <li>On the core/body: the previous nearest-arm behaviour is kept; for a
+ *       face that has no arm because it was manually disconnected, Shift +
+ *       right-click on the core face in that direction reconnects it.</li>
+ * </ul>
+ * The same rules apply to item/Ender pipes and to liquid pipes.
  */
 public class PipeWrenchItem extends Item {
     public PipeWrenchItem(Properties properties) {
@@ -59,21 +68,24 @@ public class PipeWrenchItem extends Item {
             Direction clickedFace = context.getClickedFace();
             Vec3 center = Vec3.atCenterOf(pos);
             Vec3 hit = context.getClickLocation();
-            Direction arm = targetArm(state,
-                dir -> state.getValue(PipeBlock.CONNECTIONS.get(dir)),
-                pipe::isDisconnected, center, hit, clickedFace);
+            PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, clickedFace);
+            if (pointed.isPort()) {
+                Direction port = pointed.direction();
+                if (player != null && player.isShiftKeyDown()) {
+                    return removeItemPort(level, pos, pipe, port, player);
+                }
+                return toggleItemPort(level, pos, state, pipe, port, player);
+            }
+            Direction arm = pointed.isArm() ? pointed.direction()
+                : targetArm(state,
+                    dir -> state.getValue(PipeBlock.CONNECTIONS.get(dir)),
+                    pipe::isDisconnected, center, hit, clickedFace);
             if (player != null && player.isShiftKeyDown()) {
-                // Sneak + wrench: an installed port on the target face still comes
-                // off first (legacy behaviour and item return); without a port it
-                // toggles the manual disconnection of that face.
-                Direction port = portTarget(pipe::hasPort, pos, clickedFace, arm, hit);
-                if (port != null) {
-                    pipe.uninstallPort(level, port, player);
-                    level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
-                        SoundSource.BLOCKS, 0.7F, 1.0F);
-                    player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
-                        Component.translatable("linepipes.face." + port.getName())), true);
-                    return InteractionResult.CONSUME;
+                // Shift + llave sobre la cara del nucleo de una cara sin brazo
+                // (desconectada a mano): reconecta esa misma direccion.
+                if (pointed.isCore() && pointed.direction() != null
+                    && pipe.isDisconnected(pointed.direction())) {
+                    arm = pointed.direction();
                 }
                 if (arm == null) {
                     player.displayClientMessage(
@@ -102,20 +114,78 @@ public class PipeWrenchItem extends Item {
             level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
                 SoundSource.BLOCKS, 0.6F, 1.35F);
             if (player != null) {
-                Component message = Component.translatable("linepipes.message.arrow",
-                    Component.translatable("linepipes.face." + arm.getName()),
-                    next.label());
-                if (pipe.hasPort(arm)) {
-                    Component mode = Component.translatable(next == FlowArrow.IN
-                        ? "linepipes.mode.pull" : "linepipes.mode.push");
-                    message = Component.translatable("linepipes.message.arrow_mode",
-                        Component.translatable("linepipes.face." + arm.getName()),
-                        next.label(), mode);
-                }
-                player.displayClientMessage(message, true);
+                player.displayClientMessage(arrowMessage(pipe, arm, next), true);
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static InteractionResult removeItemPort(Level level, BlockPos pos, PipeBlockEntity pipe,
+                                                    Direction port, Player player) {
+        pipe.uninstallPort(level, port, player);
+        level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+            SoundSource.BLOCKS, 0.7F, 1.0F);
+        player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
+            Component.translatable("linepipes.face." + port.getName())), true);
+        return InteractionResult.CONSUME;
+    }
+
+    /**
+     * Clic derecho con la llave sobre un puerto de items/Ender: alterna el modo
+     * efectivo Extraccion (in) <-> Insercion (out). Si hay marca de puerto en el
+     * inventario vecino, tiene prioridad en effectiveMode, asi que se limpia
+     * antes de girar la flecha. Un puerto pausado (off) conserva el
+     * comportamiento anterior: gira la flecha sin reactivarlo.
+     */
+    private static InteractionResult toggleItemPort(Level level, BlockPos pos, BlockState state,
+                                                     PipeBlockEntity pipe, Direction port,
+                                                     @Nullable Player player) {
+        FlowArrow next;
+        if (pipe.isPaused(port)) {
+            next = state.getValue(PipeBlock.ARROWS.get(port)).next();
+        } else {
+            PortMode current = level instanceof ServerLevel server
+                ? pipe.effectiveMode(server, port) : pipe.mode(port);
+            next = current.canPull() ? FlowArrow.OUT : FlowArrow.IN;
+        }
+        if (level instanceof ServerLevel server) {
+            PortMarks.get(server).setRole(pos.relative(port), null);
+        }
+        PipeBlock.setArrow(level, pos, port, next);
+        level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
+            SoundSource.BLOCKS, 0.6F, 1.35F);
+        if (player != null) {
+            player.displayClientMessage(arrowMessage(pipe, port, next), true);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    private static Component arrowMessage(PipeBlockEntity pipe, Direction face, FlowArrow next) {
+        Component message = Component.translatable("linepipes.message.arrow",
+            Component.translatable("linepipes.face." + face.getName()),
+            next.label());
+        if (pipe.hasPort(face)) {
+            Component mode = Component.translatable(next == FlowArrow.IN
+                ? "linepipes.mode.pull" : "linepipes.mode.push");
+            message = Component.translatable("linepipes.message.arrow_mode",
+                Component.translatable("linepipes.face." + face.getName()),
+                next.label(), mode);
+        }
+        return message;
+    }
+
+    private static Component arrowMessage(LiquidPipeBlockEntity pipe, Direction face, FlowArrow next) {
+        Component message = Component.translatable("linepipes.message.arrow",
+            Component.translatable("linepipes.face." + face.getName()),
+            next.label());
+        if (pipe.hasPort(face)) {
+            Component mode = Component.translatable(next == FlowArrow.IN
+                ? "linepipes.mode.pull" : "linepipes.mode.push");
+            message = Component.translatable("linepipes.message.arrow_mode",
+                Component.translatable("linepipes.face." + face.getName()),
+                next.label(), mode);
+        }
+        return message;
     }
 
     private InteractionResult useOnLiquid(Level level, BlockPos pos, BlockState state,
@@ -124,18 +194,27 @@ public class PipeWrenchItem extends Item {
         Direction clickedFace = context.getClickedFace();
         Vec3 center = Vec3.atCenterOf(pos);
         Vec3 hit = context.getClickLocation();
-        Direction arm = targetArm(state,
-            dir -> state.getValue(LiquidPipeBlock.ARMS.get(dir)).connected(),
-            pipe::isDisconnected, center, hit, clickedFace);
-        if (player != null && player.isShiftKeyDown()) {
-            Direction port = portTarget(pipe::hasPort, pos, clickedFace, arm, hit);
-            if (port != null) {
+        PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, clickedFace);
+        if (pointed.isPort()) {
+            Direction port = pointed.direction();
+            if (player != null && player.isShiftKeyDown()) {
                 pipe.uninstallPort(level, port, player);
                 level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
                     SoundSource.BLOCKS, 0.7F, 1.0F);
                 player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
                     Component.translatable("linepipes.face." + port.getName())), true);
                 return InteractionResult.CONSUME;
+            }
+            return toggleLiquidPort(level, pos, state, pipe, port, player);
+        }
+        Direction arm = pointed.isArm() ? pointed.direction()
+            : targetArm(state,
+                dir -> state.getValue(LiquidPipeBlock.ARMS.get(dir)).connected(),
+                pipe::isDisconnected, center, hit, clickedFace);
+        if (player != null && player.isShiftKeyDown()) {
+            if (pointed.isCore() && pointed.direction() != null
+                && pipe.isDisconnected(pointed.direction())) {
+                arm = pointed.direction();
             }
             if (arm == null) {
                 player.displayClientMessage(
@@ -164,16 +243,30 @@ public class PipeWrenchItem extends Item {
         level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
             SoundSource.BLOCKS, 0.6F, 1.35F);
         if (player != null) {
-            Component message = Component.translatable("linepipes.message.arrow",
-                Component.translatable("linepipes.face." + arm.getName()), next.label());
-            if (pipe.hasPort(arm)) {
-                Component mode = Component.translatable(next == FlowArrow.IN
-                    ? "linepipes.mode.pull" : "linepipes.mode.push");
-                message = Component.translatable("linepipes.message.arrow_mode",
-                    Component.translatable("linepipes.face." + arm.getName()),
-                    next.label(), mode);
-            }
-            player.displayClientMessage(message, true);
+            player.displayClientMessage(arrowMessage(pipe, arm, next), true);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    private static InteractionResult toggleLiquidPort(Level level, BlockPos pos, BlockState state,
+                                                       LiquidPipeBlockEntity pipe, Direction port,
+                                                       @Nullable Player player) {
+        FlowArrow next;
+        if (pipe.mode(port) == PortMode.OFF) {
+            next = state.getValue(LiquidPipeBlock.ARMS.get(port)).arrow().next();
+        } else {
+            PortMode current = level instanceof ServerLevel server
+                ? pipe.effectiveMode(server, port) : pipe.mode(port);
+            next = current.canPull() ? FlowArrow.OUT : FlowArrow.IN;
+        }
+        if (level instanceof ServerLevel server) {
+            PortMarks.get(server).setRole(pos.relative(port), null);
+        }
+        LiquidPipeBlock.setArrow(level, pos, port, next);
+        level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
+            SoundSource.BLOCKS, 0.6F, 1.35F);
+        if (player != null) {
+            player.displayClientMessage(arrowMessage(pipe, port, next), true);
         }
         return InteractionResult.CONSUME;
     }
@@ -226,10 +319,11 @@ public class PipeWrenchItem extends Item {
     }
 
     /**
-     * Arm the wrench should act on: the clicked face when it is a connected arm
-     * or a face manually disconnected with the wrench, otherwise the closest of
-     * those arms to the point that was clicked. Including manually disconnected
-     * faces lets a second Shift + click find and reconnect them.
+     * Arm the wrench should act on on the core fallback: the clicked face when
+     * it is a connected arm or a face manually disconnected with the wrench,
+     * otherwise the closest of those arms to the point that was clicked.
+     * Including manually disconnected faces lets a second Shift + click find
+     * and reconnect them.
      */
     @Nullable
     private static Direction targetArm(BlockState state, Predicate<Direction> connected,
