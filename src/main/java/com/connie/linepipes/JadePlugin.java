@@ -27,5 +27,10 @@ public final class JadePlugin implements IWailaPlugin {
     public void registerClient(IWailaClientRegistration registration) {
         registration.registerBlockComponent(PipeJadeProvider.INSTANCE, PipeBlock.class);
         registration.registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class);
+        // El icono del puerto apuntado solo se consulta si el proveedor esta
+        // registrado como proveedor de icono; WirelessPipeBlock hereda de
+        // PipeBlock y queda cubierto por el registro de PipeBlock.
+        registration.registerBlockIcon(PipeJadeProvider.INSTANCE, PipeBlock.class);
+        registration.registerBlockIcon(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class);
     }
 }

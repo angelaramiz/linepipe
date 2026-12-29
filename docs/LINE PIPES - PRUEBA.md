@@ -394,7 +394,7 @@ No había construcciones hechas a mano ahí; el mundo queda reutilizable.
 ### Suite completa
 
 - **30 suites existentes: 260/260 OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_filters` 10, `test_port_item` 7, `test_port_marks` 10, `test_wrench` 5, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14, `test_v051` 9, `test_v060` 13, `test_v070` 16, `test_v082` 23, `test_v083` 18, `test_v084` 8, `test_h3f1` 7, `test_h3f2` 5, `test_h3f3` 7, `test_h4f1` 5, `test_h4f2` 3, `test_h4f3` 6, `test_h5f1` 10, `test_h6f1` 9, `test_h7f1` 4, `test_h7f2` 5, `test_h7f3` 5, `test_h7f4` 5, `test_h7f5` 4).
-- **Parche v1.2.5:** `test_v125_jade_puerto.py` 3/3: contrato estatico (accessor.getHitResult + PipeHitTest + buildPort + SubTextElement + icono + claves en 3 idiomas), items (titulo/metal/tier, ▲ Extraccion / ▼ Insercion, cara y bloque destino, filtros 1/6 whitelist Iron Ingot, limite efectivo 1/4/16/32 items/ciclo, pie `in Iron Pipe (1x)`, nucleo y brazo conservan tooltip normal, varios filtros listados), liquidos y Ender (250 mB/ciclo en cobre 1x, canal 1 y 2, 4000 mB/ciclo y pie `(16x)`, Ender con limite 16 items/ciclo).
+- **Parche v1.2.5:** `test_v125_jade_puerto.py` 3/3: contrato estatico (accessor.getHitResult + PipeHitTest + buildPort + reemplazo de `Identifiers.CORE_OBJECT_NAME` + pie `Component` gris sin `SubTextElement` + `registerBlockIcon` para `PipeBlock`/`LiquidPipeBlock`/Ender + claves en 3 idiomas), items (titulo/metal/tier, ▲ Extraccion / ▼ Insercion, cara y bloque destino, filtros 1/6 whitelist Iron Ingot, limite efectivo 1/4/16/32 items/ciclo, pie `in Iron Pipe (1x)`, nucleo y brazo conservan tooltip normal, varios filtros listados), liquidos y Ender (250 mB/ciclo en cobre 1x, canal 1 y 2, 4000 mB/ciclo y pie `(16x)`, Ender con limite 16 items/ciclo).
 - **H8:** `test_h8f1.py` 6/6, `test_h8f2.py` 5/5, `test_h8f3.py` 3/3, `test_h8f4.py` 3/3 = 17/17, con bot mineflayer real para instalar, quitar y transferir en items y liquidos, rechazos sin consumir, retencion de canales sobrantes, formas/hit/rotura/NBT recargado, limites reales por lado menor, recetas en cadena, textos en 3 idiomas, Jade de acoples y documentacion.
 - **Total:** **35 suites, 280/280 comprobaciones OK, 0 fallidas, 0 omitidas**, ejecutadas en serie contra el servidor Forge 1.20.1-47.4.10 con RCON y bot mineflayer. Logs por suite en `/var/tmp/opencode/final-tests3/`.
 
@@ -410,3 +410,23 @@ No había construcciones hechas a mano ahí; el mundo queda reutilizable.
 - **`-Xmx4G`** (`/var/tmp/opencode/h8-client-4g.log`): llega a pantalla de titulo; log `LinePipes cliente: 42 bloques dinamicos, 559412 estados enlazados, 96 plantillas de geometria, 0 sin hornear`, carga `JadePlugin` y atlas de texturas; 0 `OutOfMemory`; solo errores de entorno (narrador `flite`, OpenAL).
 - **`-Xmx3G`** (`/var/tmp/opencode/h8-client-3g.log`): mismo arranque y mismas lineas (`42 bloques dinamicos, 559412 estados enlazados, 96 plantillas, 0 sin hornear`, `JadePlugin`, atlas); 0 `OutOfMemory`, 0 errores de modelos/texturas.
 - No se fijo apariencia final de liquidos: por indicacion de Angel quedan con geometria parametrizable y placeholder metalico simple (`couplings.liquid.tiers`, `placeholder_metal: true`).
+
+
+### Correccion QA visual v1.2.5 en cliente real con Jade (commit de correccion encima de `b01bf25`)
+
+La QA visual de mine con Forge 1.20.1-47.4.10 + Jade 11.13.1+forge detecto tres fallos de render que el contrato servidor de `test_v125_jade_puerto.py` no cubria:
+
+- **Pie encimado:** `SubTextElement` devuelve tamano `(0,0)` en Jade 11 (es para overlays sobre iconos), asi que el pie se pintaba sobre `LinePipes`. Corregido: el pie es un `Component` normal con estilo gris (`ChatFormatting.GRAY`), que ocupa su propia linea.
+- **Titulo sin reemplazar:** el encabezado seguia siendo el nombre de la tuberia y el del puerto salia como segunda linea. Corregido en `PipeJadeProvider.appendTooltip`: si `PORT_POINTED`, `tooltip.remove(Identifiers.CORE_OBJECT_NAME)`, `tooltip.add(0, lines.get(0), Identifiers.CORE_OBJECT_NAME)` y las demas lineas van despues; en nucleo/brazo no se toca.
+- **Icono sin reemplazar:** `JadePlugin.registerClient` no llamaba a `registerBlockIcon`; ahora registra `PipeJadeProvider.INSTANCE` para `PipeBlock.class` y `LiquidPipeBlock.class` (`WirelessPipeBlock` hereda de `PipeBlock`). `getIcon` devuelve el item del puerto cuando se apunta a `PORT` y conserva el icono de la tuberia en nucleo/brazo.
+
+**Verificacion real en cliente (capturas 1280x720, Xvfb llvmpipe, `-Xmx3G`):**
+
+| Captura | Objetivo apuntado | Resultado observado |
+|---|---|---|
+| `jade-v125-items.png` | Puerto oeste de `iron_line_pipe` (Tier 2) junto a cofre | Titulo `Iron Port (Tier 2)`, icono de puerto de hierro, `▲ Extraction`, `Face: west · Block: Chest`, `Filters: 1/6 · whitelist · Iron Ingot`, `Effective limit: 4 items/cycle`, pie gris `in Iron Pipe (1x)` en linea propia |
+| `jade-v125-liquidos16x.png` | Puerto oeste de `liquid_line_pipe_16x` (Tier 3) junto a tanque | Titulo `Gold Port (Tier 3)`, icono de puerto de oro, `Face: west · Block: Test Tank (4 tanks · 16,000 mB each)`, `Filters: 1/9 · whitelist · Water`, `Effective limit: 4000 mB/cycle`, `Assigned channel: 1`, pie `in Copper Liquid Pipe (16x)` |
+| `jade-v125-ender.png` | Puerto oeste de `wireless_line_pipe_t2` (Tier 3) junto a cofre | Titulo `Gold Port (Tier 3)`, icono de puerto de oro, `Face: west · Block: Chest`, `Filters: 1/9 · whitelist · Gold Ingot`, `Effective limit: 16 items/cycle`, pie `in Ender Pipe (1x)` |
+| `jade-v125-nucleo-item.png` | Nucleo de la misma `iron_line_pipe` | Tooltip normal de tuberia: `Iron Line Pipe (1x Normal)`, icono de tuberia, `Metal: Iron · Thickness: Normal (1x)`, etc., sin lineas de puerto |
+
+Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencode/qa-liquid16.log`, `/var/tmp/opencode/qa-ender.log`, `/var/tmp/opencode/qa-core-item.log` (`JadePlugin` cargado, 42 bloques dinamicos, 559412 estados, 96 plantillas, 0 sin hornear, sin OOM). Las capturas se copian tambien a la carpeta de la tarea `tarea-c-my8livz0-3633`. Tras la correccion: `gradlew clean build` BUILD SUCCESSFUL, `check_models.py` OK (21.072 comprobaciones, presupuesto 98/1.214/329.923 bytes) y **35 suites, 280/280 comprobaciones OK** (30 existentes 260/260 + `test_v125_jade_puerto` 3/3 + H8 17/17), con logs en `/var/tmp/opencode/fixqa-tests/`.

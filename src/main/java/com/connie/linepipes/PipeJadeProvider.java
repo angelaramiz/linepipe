@@ -7,7 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import snownee.jade.api.ui.IElement;
 import snownee.jade.api.ui.IElementHelper;
-import snownee.jade.impl.ui.SubTextElement;
+import snownee.jade.api.Identifiers;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -90,10 +90,13 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         CompoundTag data = accessor.getServerData();
         if (data.getBoolean(PipeDisplayData.PORT_POINTED)) {
             java.util.List<Component> lines = PipeDisplayData.portTooltip(data);
-            for (int i = 0; i < lines.size(); i++) {
-                if (i == lines.size() - 1) {
-                    tooltip.add(new SubTextElement(lines.get(i)));
-                } else {
+            if (!lines.isEmpty()) {
+                // Jade ya inserto el nombre de la tuberia como titulo con la
+                // etiqueta CORE_OBJECT_NAME; se reemplaza por el del puerto y
+                // el resto de lineas (incluido el pie gris normal) va debajo.
+                tooltip.remove(Identifiers.CORE_OBJECT_NAME);
+                tooltip.add(0, lines.get(0), Identifiers.CORE_OBJECT_NAME);
+                for (int i = 1; i < lines.size(); i++) {
                     tooltip.add(lines.get(i));
                 }
             }

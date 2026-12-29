@@ -3,7 +3,9 @@
 Cubre:
   1. Estatico: PipeJadeProvider usa accessor.getHitResult() + PipeHitTest.test,
      envia/lee PipeDisplayData.buildPort y muestra titulo/modo/cara/bloque/
-     filtros/limite/canal/pie con SubTextElement; getIcon devuelve el item del
+     filtros/limite/canal/pie con Components normales (pie gris); reemplaza el
+     titulo CORE_OBJECT_NAME de Jade y registra registerBlockIcon para items,
+     liquidos y Ender (hereda de PipeBlock); getIcon devuelve el item del
      puerto; claves nuevas en en_us, es_es y es_mx.
   2. Servidor: el comando /linepipes jade <pos> <x> <y> <z> <cara> usa el mismo
      buildPort + hit-test que el proveedor de Jade:
@@ -59,10 +61,31 @@ def static_checks(check):
     provider = read("PipeJadeProvider.java")
     for needle in ("accessor.getHitResult()", "PipeHitTest.test(accessor.getBlockState()",
                    "PipeDisplayData.buildPort(liquid", "PipeDisplayData.buildPort(pipe",
-                   "PORT_POINTED", "PipeDisplayData.portTooltip(data)", "new SubTextElement(",
+                   "PORT_POINTED", "PipeDisplayData.portTooltip(data)",
+                   "tooltip.remove(Identifiers.CORE_OBJECT_NAME)",
+                   "tooltip.add(0, lines.get(0), Identifiers.CORE_OBJECT_NAME)",
+                   "for (int i = 1; i < lines.size(); i++)",
                    "getIcon(BlockAccessor", "IElementHelper.get().item(new ItemStack(LinePipes.portItemFor(tier)))"):
         if needle not in provider:
             problems.append(f"PipeJadeProvider sin {needle}")
+    for bad in ("SubTextElement", "new SubTextElement"):
+        if bad in provider:
+            problems.append(f"PipeJadeProvider no debe usar {bad}: en Jade 11 mide (0,0)")
+    plugin = read("JadePlugin.java")
+    for needle in ("registerBlockIcon(PipeJadeProvider.INSTANCE, PipeBlock.class)",
+                   "registerBlockIcon(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class)",
+                   "registerBlockComponent(PipeJadeProvider.INSTANCE, PipeBlock.class)",
+                   "registerBlockComponent(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class)"):
+        if needle not in plugin:
+            problems.append(f"JadePlugin sin {needle}")
+    wireless = read("WirelessPipeBlock.java")
+    if "class WirelessPipeBlock extends PipeBlock" not in wireless:
+        problems.append("WirelessPipeBlock no hereda de PipeBlock: falta registro de icono propio")
+    disp = read("PipeDisplayData.java")
+    for needle in ("lines.add(footer.copy().withStyle(ChatFormatting.GRAY));",
+                   "portFooter(CompoundTag"):
+        if needle not in disp:
+            problems.append(f"PipeDisplayData sin {needle}")
     disp = read("PipeDisplayData.java")
     for needle in ("PORT_POINTED", "PORT_TIER", "PORT_MODE", "PORT_FACE", "PORT_BLOCK",
                    "PORT_SLOTS_USED", "PORT_SLOTS_TOTAL", "PORT_FILTER_ENTRIES",
@@ -103,7 +126,7 @@ def static_checks(check):
         problems.append(f"titulo es_mx inesperado: {langs['es_mx'].get('linepipes.jade.port.title')!r}")
     if "en Tubería de %s (%s)" != langs["es_mx"].get("linepipes.jade.port.footer.item"):
         problems.append(f"pie es_mx inesperado: {langs['es_mx'].get('linepipes.jade.port.footer.item')!r}")
-    check("v1.2.5 estatico: Jade usa accessor.getHitResult()+PipeHitTest para enviar datos del PUERTO via PipeDisplayData.buildPort, muestra titulo/modo/cara/bloque/filtros/limite/canal/pie, icono item puerto y claves en 3 idiomas",
+    check("v1.2.5 estatico: Jade usa accessor.getHitResult()+PipeHitTest para enviar datos del PUERTO via PipeDisplayData.buildPort, reemplaza el titulo CORE_OBJECT_NAME y usa pie Component gris normal (sin SubTextElement), registra registerBlockIcon para PipeBlock/LiquidPipeBlock (Ender hereda) y devuelve el icono del item puerto; claves en 3 idiomas",
           not problems, "; ".join(problems[:8]))
 
 
