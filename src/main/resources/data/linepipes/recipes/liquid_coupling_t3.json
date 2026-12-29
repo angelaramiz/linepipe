@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "DSD",
+    "DWD",
+    "DSD"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "S": {
+      "item": "minecraft:slime_ball"
+    },
+    "W": {
+      "item": "linepipes:liquid_coupling_t2"
+    }
+  },
+  "result": {
+    "item": "linepipes:liquid_coupling_t3",
+    "count": 1
+  }
+}

@@ -89,6 +89,56 @@ def icon(liquid, tier):
     return width, height, px
 
 
+def generate_recipes():
+    """Escribe las recetas H8-F4: una cadena de 3 para items y otra de 4 para
+    liquidos (con slime ball en todos los tiers liquidos)."""
+    recipes_dir = os.path.join(RES, "data", "linepipes", "recipes")
+    os.makedirs(recipes_dir, exist_ok=True)
+    item_chain = [
+        ("item_coupling_t1", ["IRI", "RGR", "IRI"],
+         {"I": {"item": "minecraft:iron_ingot"},
+          "R": {"item": "minecraft:redstone"},
+          "G": {"item": "minecraft:glass"}}),
+        ("item_coupling_t2", ["GGG", "GWG", "GGG"],
+         {"G": {"item": "minecraft:gold_ingot"},
+          "W": {"item": "linepipes:item_coupling_t1"}}),
+        ("item_coupling_t3", ["DDD", "DWD", "DDD"],
+         {"D": {"item": "minecraft:diamond"},
+          "W": {"item": "linepipes:item_coupling_t2"}}),
+    ]
+    liquid_chain = [
+        ("liquid_coupling_t1", ["IRI", "RSR", "IRI"],
+         {"I": {"item": "minecraft:iron_ingot"},
+          "R": {"item": "minecraft:redstone"},
+          "S": {"item": "minecraft:slime_ball"}}),
+        ("liquid_coupling_t2", ["GSG", "GWG", "GSG"],
+         {"G": {"item": "minecraft:gold_ingot"},
+          "S": {"item": "minecraft:slime_ball"},
+          "W": {"item": "linepipes:liquid_coupling_t1"}}),
+        ("liquid_coupling_t3", ["DSD", "DWD", "DSD"],
+         {"D": {"item": "minecraft:diamond"},
+          "S": {"item": "minecraft:slime_ball"},
+          "W": {"item": "linepipes:liquid_coupling_t2"}}),
+        ("liquid_coupling_t4", ["NSN", "NWN", "NSN"],
+         {"N": {"item": "minecraft:netherite_ingot"},
+          "S": {"item": "minecraft:slime_ball"},
+          "W": {"item": "linepipes:liquid_coupling_t3"}}),
+    ]
+    count = 0
+    for name, pattern, key in item_chain + liquid_chain:
+        data = {
+            "type": "minecraft:crafting_shaped",
+            "pattern": pattern,
+            "key": key,
+            "result": {"item": f"linepipes:{name}", "count": 1},
+        }
+        with open(os.path.join(recipes_dir, name + ".json"), "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2, ensure_ascii=False)
+            handle.write("\n")
+        count += 1
+    return count
+
+
 def update_coupling_bindings():
     """Anade a model_bindings.json la paleta por tier y la geometria parametrizable
     de los acoples (H8-F3). Los liquidos quedan como placeholder metalico simple
@@ -149,5 +199,6 @@ def generate_assets():
 
 if __name__ == "__main__":
     n = generate_assets()
+    r = generate_recipes()
     update_coupling_bindings()
-    print(f"LinePipes: {n} iconos/modelos de item de acoples generados; paletas y geometria parametrizable en model_bindings.json")
+    print(f"LinePipes: {n} iconos/modelos de item y {r} recetas de acoples generados; paletas y geometria parametrizable en model_bindings.json")

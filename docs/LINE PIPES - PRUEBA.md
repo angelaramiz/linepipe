@@ -381,3 +381,32 @@ No había construcciones hechas a mano ahí; el mundo queda reutilizable.
 - **F4:** `test_h7f4.py` 5/5 con bot: puerto alterna Extracción(in/pull) ↔ Inserción(out/push) limpiando marcas INPUT/OUTPUT con prioridad; Shift+llave quita el puerto y devuelve `linepipes:port`; brazo desconecta/reconecta; cara este del núcleo sin brazo reconecta esa dirección; cuerpo conserva el respaldo de brazo más cercano; líquidos replican las reglas. Se actualizó `test_v083.py` (estático al contrato H7-F4 y reconexión por cara del núcleo) y el cursor del bot de pruebas al centro de la cara pulsada; `test_v060`, `test_v070`, `test_v084`, `test_h6f1` siguen en verde.
 - **F5:** `test_h7f5.py` 4/4: 60 combinaciones (items 1x-8x, Ender y líquidos 1x-16x × 6 direcciones) con un solo brazo conectado verifican que selección == colisión, que solo aparece el brazo de esa dirección (sin el bug secuencial) y que hit-test devuelve ARM/CORE; forma compuesta con 6 brazos y 6 puertos; bot gira la flecha de cada uno de los 6 brazos y desconecta/reconecta cada cara desde brazo o cara del núcleo.
 - **Verificación global:** `./gradlew clean build` BUILD SUCCESSFUL; `python3 tools/check_models.py` OK (budget 98 JSON, 1.214 elements, 4.982 caras, 329,9 KB, 43 referencias); 30 suites en verde: 25 suites previas 237/237 (incluye `test_h6f1.py` 9/9) + 5 nuevas H7 23/23 = **260/260 comprobaciones OK, 0 fallos**. Artefactos `linepipe-1.2.0-hito7.bundle` y `linepipes-1.2.0.jar` en `tarea-c-my8dlg0z-5b4a/` y `/var/tmp/opencode/` con bytes y SHA-256 en el reporte de entrega.
+
+
+## Pruebas del Hito 8, parche v1.2.5 y verificacion global (29 de diciembre de 2026, mismo 1.2.0)
+
+### Contexto de historial
+
+`origin/main` ya estaba en `893b8e3` (H8-F1) cuando llego el encargo del parche v1.2.5 con base `32ee5df` y la instruccion expresa **sin force-push**. Por eso el historial publicado es fast-forward: `32ee5df` → H8-F1 (`893b8e3`) → correccion de regresiones de LineNetwork tras H8-F1 (`9f1f2ee`) → parche v1.2.5 en un commit propio (`83b4daf`) → H8-F2 (`40ada98`) → H8-F3 (`5d84ba4`) → H8-F4 (commit de cierre documental, SHA en el reporte). No se reescribio `main`.
+
+- **Correccion previa al parche (`9f1f2ee`):** restaura el cuello de botella de `LineNetwork` (inicializacion `null` del grosor minimo), las cifras nominales historicas (Oro 32 items/s + impulso x2 64; Cobre con oxidacion 2/1/0.50/0.25) y el presupuesto no acoplado por tier/grosor; conserva `Shapes.or(base, PORT_MASKS...)` en `PipePortShapes`; traduce `linepipes.coupling.tier` en es_es/es_mx; `PipeCouplings` solo consulta block entity/estado de la vecina si su chunk esta cargado (`isLoaded`), evitando forzar la carga de chunks ajenos que rompia `test_v041`.
+
+### Suite completa
+
+- **30 suites existentes: 260/260 OK** (`test_linepipes` 8, `test_arrows` 6, `test_port_filters` 10, `test_port_item` 7, `test_port_marks` 10, `test_wrench` 5, `test_v031` 8, `test_v040` 7, `test_v041` 10, `test_v042` 13, `test_v050` 14, `test_v051` 9, `test_v060` 13, `test_v070` 16, `test_v082` 23, `test_v083` 18, `test_v084` 8, `test_h3f1` 7, `test_h3f2` 5, `test_h3f3` 7, `test_h4f1` 5, `test_h4f2` 3, `test_h4f3` 6, `test_h5f1` 10, `test_h6f1` 9, `test_h7f1` 4, `test_h7f2` 5, `test_h7f3` 5, `test_h7f4` 5, `test_h7f5` 4).
+- **Parche v1.2.5:** `test_v125_jade_puerto.py` 3/3: contrato estatico (accessor.getHitResult + PipeHitTest + buildPort + SubTextElement + icono + claves en 3 idiomas), items (titulo/metal/tier, ▲ Extraccion / ▼ Insercion, cara y bloque destino, filtros 1/6 whitelist Iron Ingot, limite efectivo 1/4/16/32 items/ciclo, pie `in Iron Pipe (1x)`, nucleo y brazo conservan tooltip normal, varios filtros listados), liquidos y Ender (250 mB/ciclo en cobre 1x, canal 1 y 2, 4000 mB/ciclo y pie `(16x)`, Ender con limite 16 items/ciclo).
+- **H8:** `test_h8f1.py` 6/6, `test_h8f2.py` 5/5, `test_h8f3.py` 3/3, `test_h8f4.py` 3/3 = 17/17, con bot mineflayer real para instalar, quitar y transferir en items y liquidos, rechazos sin consumir, retencion de canales sobrantes, formas/hit/rotura/NBT recargado, limites reales por lado menor, recetas en cadena, textos en 3 idiomas, Jade de acoples y documentacion.
+- **Total:** **35 suites, 280/280 comprobaciones OK, 0 fallidas, 0 omitidas**, ejecutadas en serie contra el servidor Forge 1.20.1-47.4.10 con RCON y bot mineflayer. Logs por suite en `/var/tmp/opencode/final-tests3/`.
+
+### Modelos y build
+
+- `./gradlew clean build --no-daemon --console=plain`: **BUILD SUCCESSFUL**; jar `build/libs/linepipes-1.2.0.jar` sin clases `snownee/jade`.
+- `python3 tools/check_models.py`: **OK, 21.072 comprobaciones**; presupuesto **98 JSON en `models/block` (tope 140 del encargo, 98 del check), 1.214 elements, 4.982 caras, 329.923 bytes (329,9 KB), 43 referencias de blockstate, 42 bloques enlazados**; `models/item` **56** JSON (49 + 7 acoples); 7 recetas nuevas de acoples.
+- `model_bindings.json` anade la seccion `couplings` (paletas por tier para items T1-T3 y liquidos T1-T4 con `placeholder_metal: true`, y layouts de `liquid_geometry` 2x/4x/8x/16x) sin alterar `geometries` ni `blocks`.
+
+### Cliente real `-Xmx4G` y `-Xmx3G`
+
+- Arranque de Forge 1.20.1-47.4.10 + Jade 11.13.1+forge en `client-prod` con `linepipes-1.2.0.jar` final y render software llvmpipe (`xvfb-run`).
+- **`-Xmx4G`** (`/var/tmp/opencode/h8-client-4g.log`): llega a pantalla de titulo; log `LinePipes cliente: 42 bloques dinamicos, 559412 estados enlazados, 96 plantillas de geometria, 0 sin hornear`, carga `JadePlugin` y atlas de texturas; 0 `OutOfMemory`; solo errores de entorno (narrador `flite`, OpenAL).
+- **`-Xmx3G`** (`/var/tmp/opencode/h8-client-3g.log`): mismo arranque y mismas lineas (`42 bloques dinamicos, 559412 estados enlazados, 96 plantillas, 0 sin hornear`, `JadePlugin`, atlas); 0 `OutOfMemory`, 0 errores de modelos/texturas.
+- No se fijo apariencia final de liquidos: por indicacion de Angel quedan con geometria parametrizable y placeholder metalico simple (`couplings.liquid.tiers`, `placeholder_metal: true`).

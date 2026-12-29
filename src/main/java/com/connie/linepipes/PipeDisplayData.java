@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -23,6 +24,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -63,6 +65,8 @@ public final class PipeDisplayData {
     public static final String FLUID_PER_CYCLE = "FluidPerCycle";
     public static final String FLUID_PER_SECOND = "FluidPerSecond";
     public static final String CHANNELS = "Channels";
+    // H8-F4: acoples instalados en las caras de la tuberia para Jade.
+    public static final String COUPLINGS = "Couplings";
 
     private PipeDisplayData() {
     }
@@ -130,6 +134,7 @@ public final class PipeDisplayData {
         }
         data.putInt(USED_CHANNELS, used);
         data.put("Channels", channelList);
+        appendCouplings(data, pipe.getLevel(), pipe.getBlockPos(), block);
         return data;
     }
 
@@ -188,7 +193,165 @@ public final class PipeDisplayData {
                 data.putString(PEER, "");
             }
         }
+        appendCouplings(data, pipe.getLevel(), pipe.getBlockPos(), block, false);
         return data;
+    }
+
+    /** Variante liquida de {@link #appendCouplings} (H8-F4). */
+    private static void appendCouplings(CompoundTag data, @Nullable Level level, BlockPos pos,
+                                        LiquidPipeBlock block) {
+        if (level == null) {
+            return;
+        }
+        ListTag list = new ListTag();
+        for (Direction face : Direction.values()) {
+            int tier = PipeCouplings.activeLiquidTier(level, pos, face);
+            if (tier <= 0) {
+                continue;
+            }
+            CompoundTag entry = new CompoundTag();
+            entry.putString("Face", face.getName());
+            entry.putInt("Tier", tier);
+            BlockState neighborState = level.getBlockState(pos.relative(face));
+            double rateA = PipeCouplings.liquidPipePerSecond(block.tier(), block.thickness());
+            String metalB = "unknown";
+            String thicknessB = "?";
+            double limit = rateA;
+            int openChannels = 0;
+            int maxChannels = 0;
+            if (neighborState.getBlock() instanceof LiquidPipeBlock other) {
+                metalB = pipeMetal(other);
+                thicknessB = other.thickness().id();
+                limit = Math.min(rateA, PipeCouplings.liquidPipePerSecond(other.tier(), other.thickness()));
+                int ca = block.thickness().liquidChannels();
+                int cb = other.thickness().liquidChannels();
+                openChannels = Math.min(ca, cb);
+                maxChannels = Math.max(ca, cb);
+            }
+            entry.putString("SideAMetal", pipeMetal(block));
+            entry.putString("SideAThickness", block.thickness().id());
+            entry.putString("SideBMetal", metalB);
+            entry.putString("SideBThickness", thicknessB);
+            entry.putDouble("EffectiveLimit", limit);
+            entry.putBoolean("Liquid", true);
+            entry.putInt("OpenChannels", openChannels);
+            entry.putInt("MaxChannels", maxChannels);
+            list.add(entry);
+        }
+        if (!list.isEmpty()) {
+            data.put(COUPLINGS, list);
+        }
+    }
+
+    /** Anade la lista de acoples activos por cara (H8-F4) al NBT de Jade. */
+    private static void appendCouplings(CompoundTag data, @Nullable Level level, BlockPos pos,
+                                        PipeBlock block, boolean liquid) {
+        if (level == null) {
+            return;
+        }
+        ListTag list = new ListTag();
+        for (Direction face : Direction.values()) {
+            int tier = liquid ? PipeCouplings.activeLiquidTier(level, pos, face)
+                : PipeCouplings.activeItemTier(level, pos, face);
+            if (tier <= 0) {
+                continue;
+            }
+            CompoundTag entry = new CompoundTag();
+            entry.putString("Face", face.getName());
+            entry.putInt("Tier", tier);
+            BlockPos neighborPos = pos.relative(face);
+            BlockState neighborState = level.getBlockState(neighborPos);
+            String metalA = pipeMetal(block);
+            String metalB = "unknown";
+            String thicknessB = "?";
+            double limit;
+            int openChannels = 0;
+            int maxChannels = 0;
+            if (liquid) {
+                double rateA = PipeCouplings.liquidPipePerSecond(block.tier(), block.thickness());
+                if (neighborState.getBlock() instanceof LiquidPipeBlock other) {
+                    metalB = pipeMetal(other);
+                    thicknessB = other.thickness().id();
+                    limit = Math.min(rateA, PipeCouplings.liquidPipePerSecond(other.tier(), other.thickness()));
+                    int ca = block.thickness().liquidChannels();
+                    int cb = other.thickness().liquidChannels();
+                    openChannels = Math.min(ca, cb);
+                    maxChannels = Math.max(ca, cb);
+                } else {
+                    limit = rateA;
+                }
+            } else {
+                double rateA = PipeCouplings.itemPipePerSecond(level.getBlockState(pos),
+                    block.tier(), block.thickness());
+                if (neighborState.getBlock() instanceof PipeBlock other) {
+                    metalB = pipeMetal(other);
+                    thicknessB = other.thickness().id();
+                    limit = Math.min(rateA, PipeCouplings.itemPipePerSecond(neighborState,
+                        other.tier(), other.thickness()));
+                } else {
+                    limit = rateA;
+                }
+            }
+            entry.putString("SideAMetal", metalA);
+            entry.putString("SideAThickness", block.thickness().id());
+            entry.putString("SideBMetal", metalB);
+            entry.putString("SideBThickness", thicknessB);
+            entry.putDouble("EffectiveLimit", limit);
+            entry.putBoolean("Liquid", liquid);
+            if (liquid) {
+                entry.putInt("OpenChannels", openChannels);
+                entry.putInt("MaxChannels", maxChannels);
+            }
+            list.add(entry);
+        }
+        if (!list.isEmpty()) {
+            data.put(COUPLINGS, list);
+        }
+    }
+
+    private static String pipeMetal(PipeBlock block) {
+        if (block instanceof WirelessPipeBlock) {
+            return "ender";
+        }
+        return block.tier().id();
+    }
+
+    private static String pipeMetal(LiquidPipeBlock block) {
+        return block.tier().id();
+    }
+
+    private static Component metalLabel(String metal) {
+        if ("ender".equals(metal)) {
+            return Component.translatable("linepipes.jade.ender_name");
+        }
+        PipeTier tier = PipeTier.byName(metal);
+        return tier == null ? Component.literal(metal) : tier.label();
+    }
+
+    /** Lineas de Jade para cada acople: dos lados, tier, limite efectivo y canales abiertos. */
+    public static List<Component> couplingLines(CompoundTag data) {
+        List<Component> lines = new ArrayList<>();
+        ListTag list = data.getList(COUPLINGS, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            int tier = entry.getInt("Tier");
+            boolean liquid = entry.getBoolean("Liquid");
+            double limit = entry.getDouble("EffectiveLimit");
+            Component line = Component.translatable("linepipes.jade.coupling",
+                tier,
+                metalLabel(entry.getString("SideAMetal")), entry.getString("SideAThickness"),
+                metalLabel(entry.getString("SideBMetal")), entry.getString("SideBThickness"),
+                formatSpeed(limit), Component.translatable(liquid
+                    ? "linepipes.jade.coupling.unit.fluid"
+                    : "linepipes.jade.coupling.unit.items")).withStyle(ChatFormatting.GOLD);
+            lines.add(line);
+            if (liquid) {
+                lines.add(Component.translatable("linepipes.jade.coupling_liquid_channels",
+                    entry.getInt("OpenChannels"), entry.getInt("MaxChannels"))
+                    .withStyle(ChatFormatting.DARK_AQUA));
+            }
+        }
+        return lines;
     }
 
     /** Rendimiento efectivo en régimen natural según metal y oxidación. */
@@ -249,6 +412,9 @@ public final class PipeDisplayData {
         out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
             .append(data.getInt(BUFFER_CAPACITY)).append('\n');
         out.append("Puertos: ").append(data.getInt(PORTS));
+        for (Component line : couplingLines(data)) {
+            out.append('\n').append(line.getString());
+        }
         return out.toString();
     }
 
@@ -300,6 +466,9 @@ public final class PipeDisplayData {
             }
         }
         out.append("Puertos: ").append(data.getInt(PORTS));
+        for (Component line : couplingLines(data)) {
+            out.append('\n').append(line.getString());
+        }
         return out.toString();
     }
 

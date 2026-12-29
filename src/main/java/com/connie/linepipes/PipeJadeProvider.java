@@ -155,6 +155,9 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                     data.getInt(PipeDisplayData.CHANNEL_COUNT),
                     data.getInt(PipeDisplayData.PORTS))
                 .withStyle(ChatFormatting.YELLOW));
+            for (Component line : PipeDisplayData.couplingLines(data)) {
+                tooltip.add(line);
+            }
             return;
         }
         if (data.getBoolean(PipeDisplayData.WIRELESS)) {
@@ -183,6 +186,9 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             tooltip.add(Component.translatable("linepipes.jade.buffer",
                 data.getInt(PipeDisplayData.BUFFER_COUNT),
                 data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));
+            for (Component line : PipeDisplayData.couplingLines(data)) {
+                tooltip.add(line);
+            }
             return;
         }
         tooltip.add(Component.translatable("linepipes.jade.metal_thickness",
@@ -209,5 +215,8 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         tooltip.add(Component.translatable("linepipes.jade.buffer",
             data.getInt(PipeDisplayData.BUFFER_COUNT),
             data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));
+        for (Component line : PipeDisplayData.couplingLines(data)) {
+            tooltip.add(line);
+        }
     }
 }

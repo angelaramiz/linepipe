@@ -186,7 +186,7 @@
   "linepipes.message.coupling_removed": "Coupling removed from %s (tier %s).",
   "linepipes.message.coupling_not_found": "There is no coupling there to remove.",
   "linepipes.message.port_face_has_coupling": "That face has a coupling installed; remove it before installing a port.",
-  "linepipes.jade.coupling": "Coupling T%s: %s %s <-> %s %s · limit %s %s/s",
+  "linepipes.jade.coupling": "Coupling T%s: %s %s <-> %s %s · limit %s %s",
   "linepipes.jade.coupling_liquid_channels": "open channels %s/%s",
   "linepipes.jade.couplings": "Couplings: %s",
   "item.linepipes.item_coupling_t1": "Item Coupling T1 (up to 2x)",
@@ -218,5 +218,8 @@
   "linepipes.jade.port.channel": "Assigned channel: %s",
   "linepipes.jade.port.footer.item": "in %s Pipe (%s)",
   "linepipes.jade.port.footer.ender": "in Ender Pipe (%s)",
-  "linepipes.jade.port.footer.liquid": "in %s Liquid Pipe (%s)"
+  "linepipes.jade.port.footer.liquid": "in %s Liquid Pipe (%s)",
+  "linepipes.jade.coupling.unit.items": "items/s",
+  "linepipes.jade.coupling.unit.fluid": "mB/s",
+  "linepipes.jade.ender_name": "Ender"
 }

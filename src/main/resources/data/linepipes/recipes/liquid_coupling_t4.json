@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "NSN",
+    "NWN",
+    "NSN"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:netherite_ingot"
+    },
+    "S": {
+      "item": "minecraft:slime_ball"
+    },
+    "W": {
+      "item": "linepipes:liquid_coupling_t3"
+    }
+  },
+  "result": {
+    "item": "linepipes:liquid_coupling_t4",
+    "count": 1
+  }
+}
