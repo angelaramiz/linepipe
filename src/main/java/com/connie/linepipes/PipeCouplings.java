@@ -4,6 +4,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -47,26 +48,30 @@ public final class PipeCouplings {
         return "t" + Math.max(0, tier);
     }
 
+    /** True si la posicion puede consultarse sin forzar la carga de un chunk en servidor. */
+    private static boolean chunkLoaded(BlockGetter level, BlockPos pos) {
+        return !(level instanceof Level world) || world.isLoaded(pos);
+    }
+
     /** Tier activo del acople de items en la cara de una tuberia (0 si no hay). */
     public static int activeItemTier(@Nullable BlockGetter level, BlockPos pos, Direction face) {
         if (level == null || pos == null || face == null) {
             return 0;
         }
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)) {
+            return 0;
+        }
         BlockState state = level.getBlockState(pos);
         int own = 0;
-        if (level.getBlockEntity(pos) instanceof PipeBlockEntity ownBe) {
+        if (chunkLoaded(level, pos) && level.getBlockEntity(pos) instanceof PipeBlockEntity ownBe) {
             own = ownBe.couplingTier(face);
         }
         int neighborTier = 0;
-        BlockPos neighborPos = pos.relative(face);
-        BlockState neighborState = null;
-        if (own > 0 || true) {
-            // La vecina solo se consulta si esta cargada por el propio BlockGetter.
-            if (level.getBlockEntity(neighborPos) instanceof PipeBlockEntity otherBe) {
-                neighborTier = otherBe.couplingTier(face.getOpposite());
-            }
-            neighborState = level.getBlockState(neighborPos);
+        if (level.getBlockEntity(neighborPos) instanceof PipeBlockEntity otherBe) {
+            neighborTier = otherBe.couplingTier(face.getOpposite());
         }
+        BlockState neighborState = level.getBlockState(neighborPos);
         int tier = own > 0 ? own : neighborTier;
         if (!validTier(false, tier)) {
             return 0;
@@ -92,18 +97,20 @@ public final class PipeCouplings {
         if (level == null || pos == null || face == null) {
             return 0;
         }
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)) {
+            return 0;
+        }
         BlockState state = level.getBlockState(pos);
         int own = 0;
-        if (level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity ownBe) {
+        if (chunkLoaded(level, pos) && level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity ownBe) {
             own = ownBe.couplingTier(face);
         }
         int neighborTier = 0;
-        BlockPos neighborPos = pos.relative(face);
-        BlockState neighborState = null;
         if (level.getBlockEntity(neighborPos) instanceof LiquidPipeBlockEntity otherBe) {
             neighborTier = otherBe.couplingTier(face.getOpposite());
         }
-        neighborState = level.getBlockState(neighborPos);
+        BlockState neighborState = level.getBlockState(neighborPos);
         int tier = own > 0 ? own : neighborTier;
         if (!validTier(true, tier)) {
             return 0;
@@ -130,14 +137,24 @@ public final class PipeCouplings {
 
     /** True cuando la union entre dos tuberias de items esta acoplada y es valida. */
     public static boolean itemCoupled(@Nullable BlockGetter level, BlockPos pos, Direction face) {
-        if (level == null || !(level.getBlockState(pos.relative(face)).getBlock() instanceof PipeBlock)) {
+        if (level == null) {
+            return false;
+        }
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)
+            || !(level.getBlockState(neighborPos).getBlock() instanceof PipeBlock)) {
             return false;
         }
         return activeItemTier(level, pos, face) > 0;
     }
 
     public static boolean liquidCoupled(@Nullable BlockGetter level, BlockPos pos, Direction face) {
-        if (level == null || !(level.getBlockState(pos.relative(face)).getBlock() instanceof LiquidPipeBlock)) {
+        if (level == null) {
+            return false;
+        }
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)
+            || !(level.getBlockState(neighborPos).getBlock() instanceof LiquidPipeBlock)) {
             return false;
         }
         return activeLiquidTier(level, pos, face) > 0;
@@ -146,7 +163,11 @@ public final class PipeCouplings {
     /** Grosor de la tuberia vecina en esa cara, o null si no es de la misma familia. */
     @Nullable
     public static PipeThickness neighborItemThickness(BlockGetter level, BlockPos pos, Direction face) {
-        BlockState state = level.getBlockState(pos.relative(face));
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)) {
+            return null;
+        }
+        BlockState state = level.getBlockState(neighborPos);
         if (state.getBlock() instanceof PipeBlock pipe) {
             return pipe.thickness();
         }
@@ -155,7 +176,11 @@ public final class PipeCouplings {
 
     @Nullable
     public static PipeThickness neighborLiquidThickness(BlockGetter level, BlockPos pos, Direction face) {
-        BlockState state = level.getBlockState(pos.relative(face));
+        BlockPos neighborPos = pos.relative(face);
+        if (!chunkLoaded(level, neighborPos)) {
+            return null;
+        }
+        BlockState state = level.getBlockState(neighborPos);
         if (state.getBlock() instanceof LiquidPipeBlock pipe) {
             return pipe.thickness();
         }

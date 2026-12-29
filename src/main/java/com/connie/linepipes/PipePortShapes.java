@@ -176,7 +176,7 @@ public final class PipePortShapes {
             }
             VoxelShape combined = base;
             if (ports != 0) {
-                combined = Shapes.or(combined, PORT_MASKS[thickness.ordinal()][ports]);
+                combined = Shapes.or(base, PORT_MASKS[thickness.ordinal()][ports]);
             }
             if (couplings != 0) {
                 if (liquid) {

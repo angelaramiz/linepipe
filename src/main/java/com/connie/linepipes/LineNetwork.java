@@ -360,6 +360,7 @@ public final class LineNetwork {
     }
 
     private static int run(Component component, List<Node> pipes, PipeBlockEntity be) {
+        PipeTier networkTier = component.tier;
         int thickness = component.thickness.multiplier();
         Map<Node, Integer> distances = distances(component.controller, pipes, component);
         List<Port> ports = collectPorts(pipes, distances);
@@ -387,7 +388,10 @@ public final class LineNetwork {
                 sinkLeft[port.index] = port.portTier.itemsPerCycleAtThickness(thickness);
             }
         }
-        CycleBudget budget = new CycleBudget(component.effectivePerCycle, sourceLeft, sinkLeft);
+        int networkPerCycle = component.coupled
+            ? component.effectivePerCycle
+            : networkTier.itemsPerCycleAtThickness(thickness);
+        CycleBudget budget = new CycleBudget(networkPerCycle, sourceLeft, sinkLeft);
 
         // Items only reach outlets whose pipes can be reached following arrows.
         Map<Node, List<Node>> edges = directedEdges(pipes, component);
@@ -1183,7 +1187,7 @@ public final class LineNetwork {
             return new Component(start, start, List.of(), false, now,
                 WirelessPipeBlock.ENDER_TIER, 0, PipeThickness.NORMAL);
         }
-        PipeThickness bottleneck = PipeThickness.NORMAL;
+        PipeThickness bottleneck = null;
         List<Node> pipes = new ArrayList<>();
         Set<Node> seen = new HashSet<>();
         int maxOxidation = 0;
@@ -1217,7 +1221,7 @@ public final class LineNetwork {
             PipeTier nodeTier = pipeBlock.tier();
             PipeThickness nodeThickness = pipeBlock.thickness();
             anyNode = true;
-            if (!anyNode || nodeThickness.multiplier() < bottleneck.multiplier()) {
+            if (bottleneck == null || nodeThickness.multiplier() < bottleneck.multiplier()) {
                 bottleneck = nodeThickness;
             }
             int nodeInterval = PipeCouplings.naturalIntervalTicks(state, nodeTier);
@@ -1251,6 +1255,9 @@ public final class LineNetwork {
                     queue.add(next);
                 }
             }
+        }
+        if (bottleneck == null) {
+            bottleneck = PipeThickness.NORMAL;
         }
         if (!anyNode) {
             minRate = PipeTier.COPPER.itemsPerSecondAtThickness(1);
@@ -1504,8 +1511,12 @@ public final class LineNetwork {
         BlockPos controller = controllerNode.pos();
         PipeTier networkTier = component.tier;
         PipeThickness thickness = component.thickness;
-        int perCycle = component.effectivePerCycle;
-        int perSecondNominal = (int) Math.round(component.effectivePerSecond);
+        int perCycle = component.coupled
+            ? component.effectivePerCycle
+            : networkTier.itemsPerCycleAtThickness(thickness.multiplier());
+        int perSecondNominal = component.coupled
+            ? (int) Math.round(component.effectivePerSecond)
+            : perCycle * (20 / LinePipes.TRANSFER_INTERVAL);
         Map<Node, Integer> distances = distances(controllerNode, pipes, component);
         List<Port> ports = collectPorts(pipes, distances);
         String extra = "";

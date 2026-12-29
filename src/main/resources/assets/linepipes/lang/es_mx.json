@@ -176,7 +176,7 @@
   "linepipes.tooltip.item_coupling": "Acople de ítems: une dos tuberías de ítems vecinas de distinto metal y/o grosor (mismo límite de tier en ambos lados).",
   "linepipes.tooltip.liquid_coupling": "Acople de líquidos: une dos tuberías de líquidos vecinas con canales mapeados y el lado menor como límite de caudal.",
   "linepipes.tooltip.coupling_stats": "Tier %s · une hasta %s por lado · Shift + llave lo quita",
-  "linepipes.coupling.tier": "T%s",
+  "linepipes.coupling.tier": "Nv %s",
   "linepipes.message.coupling_needs_neighbor": "Esa cara no toca otra tubería de la misma familia.",
   "linepipes.message.coupling_duplicate": "Esa unión ya tiene un módulo de acople.",
   "linepipes.message.coupling_face_has_port": "Esa cara ya tiene un puerto instalado.",
