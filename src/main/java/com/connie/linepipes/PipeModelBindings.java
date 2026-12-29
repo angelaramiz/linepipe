@@ -1,0 +1,108 @@
+package com.connie.linepipes;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+
+/**
+ * Enlaces de bloque y plantillas de geometria de las tuberias (solo cliente).
+ *
+ * <p>Lee {@code assets/linepipes/model_bindings.json}: cada bloque declara su
+ * tipo de comportamiento, la geometria compartida, las ranuras de textura
+ * (sustituyendo a las texturas centinela de las plantillas) y sus paletas por
+ * metal, etapa de oxidacion o tier inalambrico. Asi no hay un modelo JSON por
+ * bloque/direccion/sentido y el cliente no hornea miles de multipart.
+ */
+@OnlyIn(Dist.CLIENT)
+final class PipeModelBindings {
+    record Geometry(Map<String, String> slots, Map<String, String> parts) {
+    }
+
+    record BlockDef(String kind, String geom, String paletteProperty,
+                    Map<String, Map<String, String>> palettes) {
+    }
+
+    private static Map<String, Geometry> geometries;
+    private static Map<String, BlockDef> blocks;
+
+    private PipeModelBindings() {
+    }
+
+    static synchronized void load() {
+        if (geometries != null && blocks != null) {
+            return;
+        }
+        try (InputStream in = PipeModelBindings.class.getResourceAsStream(
+                "/assets/linepipes/model_bindings.json")) {
+            if (in == null) {
+                throw new IllegalStateException("Falta assets/linepipes/model_bindings.json");
+            }
+            JsonObject root = JsonParser.parseReader(
+                    new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+            Map<String, Geometry> geomMap = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("geometries").entrySet()) {
+                JsonObject object = entry.getValue().getAsJsonObject();
+                Map<String, String> slots = new LinkedHashMap<>();
+                for (Map.Entry<String, JsonElement> slot : object.getAsJsonObject("slots").entrySet()) {
+                    slots.put(slot.getKey(), slot.getValue().getAsString());
+                }
+                Map<String, String> parts = new LinkedHashMap<>();
+                for (Map.Entry<String, JsonElement> part : object.getAsJsonObject("parts").entrySet()) {
+                    parts.put(part.getKey(), part.getValue().getAsString());
+                }
+                geomMap.put(entry.getKey(), new Geometry(
+                        Collections.unmodifiableMap(slots), Collections.unmodifiableMap(parts)));
+            }
+            Map<String, BlockDef> blockMap = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonElement> entry : root.getAsJsonObject("blocks").entrySet()) {
+                JsonObject object = entry.getValue().getAsJsonObject();
+                String paletteProperty = object.has("palette_property")
+                        ? object.get("palette_property").getAsString() : null;
+                Map<String, Map<String, String>> palettes = new LinkedHashMap<>();
+                for (Map.Entry<String, JsonElement> pal : object.getAsJsonObject("palettes").entrySet()) {
+                    Map<String, String> slots = new LinkedHashMap<>();
+                    for (Map.Entry<String, JsonElement> slot : pal.getValue().getAsJsonObject().entrySet()) {
+                        slots.put(slot.getKey(), slot.getValue().getAsString());
+                    }
+                    palettes.put(pal.getKey(), Collections.unmodifiableMap(slots));
+                }
+                blockMap.put(entry.getKey(), new BlockDef(
+                        object.get("kind").getAsString(), object.get("geom").getAsString(),
+                        paletteProperty, Collections.unmodifiableMap(palettes)));
+            }
+            geometries = Collections.unmodifiableMap(geomMap);
+            blocks = Collections.unmodifiableMap(blockMap);
+        } catch (Exception exception) {
+            throw new IllegalStateException("No se pudieron leer los enlaces de modelos de LinePipes", exception);
+        }
+    }
+
+    static Map<String, Geometry> geometries() {
+        load();
+        return geometries;
+    }
+
+    static Map<String, BlockDef> blocks() {
+        load();
+        return blocks;
+    }
+
+    /** Todas las ubicaciones de plantilla que el cliente debe hornear una sola vez. */
+    static Set<String> templateLocations() {
+        Set<String> result = new LinkedHashSet<>();
+        for (Geometry geometry : geometries().values()) {
+            result.addAll(geometry.parts().values());
+        }
+        return result;
+    }
+}

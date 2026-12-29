@@ -115,13 +115,13 @@ def setup_partial_dest(rc, source, pipe, dest, pipe_block, port_tier):
 
 def test_static_contract(check):
     problems = []
-    # Recursos: 364 modelos, 16 blockstates, 16 iconos/modelos de item, 16 recetas y loot.
-    models = sorted(name for name in os.listdir(os.path.join(ASSETS, "models", "block"))
-                    if name.endswith(".json") and not name.startswith("adapter_")
-                    and "wireless" not in name and "liquid_" not in name
-                    and name != "test_tank.json")
-    if len(models) != 364:
-        problems.append(f"modelos de bloque de tuberias={len(models)} (esperados 364)")
+    # Recursos: 28 plantillas de tuberias fisicas, 16 blockstates proxy, 16 items, recetas y loot.
+    geo_dir = os.path.join(ASSETS, "models", "block", "geo")
+    item_templates = sorted(name for name in os.listdir(geo_dir)
+                            if name.startswith("item_") and name.endswith(".json"))
+    if len(item_templates) != 28:
+        problems.append(f"plantillas de tuberias fisicas={len(item_templates)} (esperadas 28)")
+    bindings = load(os.path.join(ASSETS, "model_bindings.json")).get("blocks", {})
     for tier, base_pipe, _ in TIERS:
         for tag, suffix, mult, buffer_cap, *_ in THICKNESSES:
             pid = base_pipe + suffix
@@ -135,6 +135,12 @@ def test_static_contract(check):
                 full = os.path.join(ASSETS, rel) if not rel.startswith("data/") else os.path.join(RES, rel)
                 if not os.path.isfile(full):
                     problems.append(f"falta {rel}")
+            entry = bindings.get(pid, {})
+            if entry.get("kind") != "pipe" or entry.get("geom") != f"item_{tag}":
+                problems.append(f"enlace {pid} inesperado: {entry.get('kind')}/{entry.get('geom')}")
+            state = load(os.path.join(ASSETS, "blockstates", pid + ".json"))
+            if state != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
+                problems.append(f"blockstate {pid} no es la variante proxy unica")
             recipe = load(os.path.join(DATA, "recipes", pid + ".json"))
             if recipe.get("result", {}).get("item") != f"linepipes:{pid}":
                 problems.append(f"receta {pid}: resultado inesperado")

@@ -205,53 +205,62 @@ def dir_vector(name):
 
 
 def check_models(check):
-    all_names = sorted(name for name in os.listdir(MODELS) if name.endswith(".json"))
-    wireless_names = [name for name in all_names if "wireless" in name]
-    liquid_names = [name for name in all_names if name.startswith("liquid_")]
-    tank_names = [name for name in all_names if name == "test_tank.json"]
-    names = [name for name in all_names
-             if not name.startswith("adapter_") and "wireless" not in name
-             and not name.startswith("liquid_") and name != "test_tank.json"]
-    check("modelos: hay 1020 JSON de bloque (364 de tuberias fisicas 1x/2x/4x/8x + 7 del Adaptador + 260 de las 20 tuberias inalambricas T1-T5 + 388 de las 20 tuberias de liquidos 1x-16x con tapas de punta y overlays de flujo + 1 del tanque de prueba)",
-          len(all_names) == 1020 and len(names) == 364 and len(wireless_names) == 260
-          and len(liquid_names) == 388 and len(tank_names) == 1,
-          f"hay {len(all_names)} (fisicas {len(names)}, inalambricas {len(wireless_names)}, liquidos {len(liquid_names)}, tanque {len(tank_names)})")
-    prefixes = ("", "iron_", "gold_", "netherite_", "copper_exposed_", "copper_weathered_", "copper_oxidized_")
-    thickness_prefixes = []
-    for tag in ("2x", "4x", "8x"):
-        thickness_prefixes.append((tag, (
-            f"copper_{tag}_", f"iron_{tag}_", f"gold_{tag}_", f"netherite_{tag}_",
-            f"copper_exposed_{tag}_", f"copper_weathered_{tag}_", f"copper_oxidized_{tag}_")))
+    all_json = []
+    for folder, _, files in os.walk(MODELS):
+        for name in files:
+            if name.endswith(".json"):
+                all_json.append(os.path.join(folder, name))
+    all_names = sorted(os.path.basename(path) for path in all_json)
+    geo_names = [name for name in all_names if name in (
+        ["proxy.json", "test_tank.json", "wireless_core.json", "adapter_core.json"]
+        + [f"adapter_arm_{face}.json" for face in FACE_LOWER.values()])]
+    item_names = [name for name in all_names
+                  if name.startswith("item_") and "_arm_" in name or
+                  (name.startswith("item_") and name.endswith("_core.json"))]
+    liquid_names = [name for name in all_names if name.startswith("liq_")]
+    bindings_path = os.path.join(ASSETS, "model_bindings.json")
+    bindings = json.loads(read(bindings_path)) if os.path.exists(bindings_path) else {}
+    total_elements = sum(len(json.loads(read(path)).get("elements", [])) for path in all_json)
+    check("modelos: hay 98 JSON de bloque (95 plantillas de geometria geo/ + proxy + tanque) con 1214 elements y 57 bloques enlazados en model_bindings.json (sustituyen a los 1020 JSON por bloque/metal/direccion)",
+          len(all_names) == 98 and total_elements == 1214 and len(bindings.get("blocks", {})) == 57
+          and len(liquid_names) == 60 and len(item_names) == 28,
+          f"hay {len(all_names)} JSON (elements {total_elements}, enlaces {len(bindings.get('blocks', {}))}, "
+          f"items {len(item_names)}, liquidos {len(liquid_names)})")
     cutout_missing = []
+    for path in all_json:
+        model = json.loads(read(path))
+        if model.get("render_type") != "minecraft:cutout":
+            cutout_missing.append(os.path.basename(path))
+    check("modelos: las 98 plantillas declaran render_type minecraft:cutout",
+          not cutout_missing, f"sin cutout: {cutout_missing[:4]}")
     core_bad = []
     arm_bad = []
-    for name in names:
-        model = json.loads(read(os.path.join(MODELS, name)))
-        if model.get("render_type") != "minecraft:cutout":
-            cutout_missing.append(name)
-        elements = model.get("elements", [])
-        # Los modelos 1x conservan la geometria exacta original; los de grosor
-        # escalan su caja de vidrio/marco (se valida el cutout y el numero de elementos).
-        is_base = not any(f"_{tag}_line_pipe_" in name for tag in ("2x", "4x", "8x"))
-        if name.endswith("_core.json"):
-            if len(elements) != 13:
-                core_bad.append(f"{name}: {len(elements)} elementos")
-            if is_base:
-                for element in elements:
-                    lo, hi = element["from"], element["to"]
-                    refs = {data.get("texture") for data in element.get("faces", {}).values()}
-                    if "#glass" in refs:
-                        if lo != [6, 6, 6] or hi != [10, 10, 10]:
-                            core_bad.append(f"{name}: vidrio {lo}..{hi}")
-                    elif any(lo[k] < 5.45 - 1e-9 or hi[k] > 10.55 + 1e-9 for k in range(3)):
-                        core_bad.append(f"{name}: marco fuera de 5.45..10.55 {lo}..{hi}")
-        elif "_arm_" in name:
-            arm = name.split("_arm_")[1].replace("_in.json", "").replace(".json", "")
+    item_geo = os.path.join(MODELS, "geo")
+    for tag in ("1x", "2x", "4x", "8x"):
+        core_name = f"item_{tag}_core.json"
+        core_model = json.loads(read(os.path.join(item_geo, core_name)))
+        elements = core_model.get("elements", [])
+        is_base = tag == "1x"
+        if len(elements) != 13:
+            core_bad.append(f"{core_name}: {len(elements)} elementos")
+        if is_base:
+            for element in elements:
+                lo, hi = element["from"], element["to"]
+                refs = {data.get("texture") for data in element.get("faces", {}).values()}
+                if "#glass" in refs:
+                    if lo != [6, 6, 6] or hi != [10, 10, 10]:
+                        core_bad.append(f"{core_name}: vidrio {lo}..{hi}")
+                elif any(lo[k] < 5.45 - 1e-9 or hi[k] > 10.55 + 1e-9 for k in range(3)):
+                    core_bad.append(f"{core_name}: marco fuera de 5.45..10.55 {lo}..{hi}")
+        for arm in FACE_LOWER.values():
+            arm_name = f"item_{tag}_arm_{arm}.json"
+            arm_model = json.loads(read(os.path.join(item_geo, arm_name)))
+            arm_els = arm_model.get("elements", [])
             axis, side = DIR_AXIS[arm.upper()]
             seen_glass = 0
-            if len(elements) != 9:
-                arm_bad.append(f"{name}: {len(elements)} elementos")
-            for element in elements:
+            if len(arm_els) != 9:
+                arm_bad.append(f"{arm_name}: {len(arm_els)} elementos")
+            for element in arm_els:
                 lo, hi = element["from"], element["to"]
                 refs = {data.get("texture") for data in element.get("faces", {}).values()}
                 if "#side" in refs:
@@ -264,50 +273,55 @@ def check_models(check):
                         else:
                             want_lo[axis], want_hi[axis] = 10, 16
                         if lo != want_lo or hi != want_hi:
-                            arm_bad.append(f"{name}: vidrio {lo}..{hi} != {want_lo}..{want_hi}")
+                            arm_bad.append(f"{arm_name}: vidrio {lo}..{hi} != {want_lo}..{want_hi}")
                     else:
-                        # El vidrio nace en el borde exterior 0/16 del brazo.
-                        if side < 0 and (abs(lo[axis]) > 1e-6 or lo[axis] < -1e-6):
-                            arm_bad.append(f"{name}: vidrio no nace en 0 ({lo}..{hi})")
+                        if side < 0 and abs(lo[axis]) > 1e-6:
+                            arm_bad.append(f"{arm_name}: vidrio no nace en 0 ({lo}..{hi})")
                         if side > 0 and abs(hi[axis] - 16.0) > 1e-6:
-                            arm_bad.append(f"{name}: vidrio no nace en 16 ({lo}..{hi})")
+                            arm_bad.append(f"{arm_name}: vidrio no nace en 16 ({lo}..{hi})")
                 elif is_base:
                     for k in range(3):
                         if k == axis:
                             continue
                         if lo[k] < 5.35 - 1e-9 or hi[k] > 10.65 + 1e-9:
-                            arm_bad.append(f"{name}: marco perpendicular {lo}..{hi}")
-                    near = lo[axis] if side < 0 else 16 - hi[axis]
-                    far = hi[axis] if side < 0 else 16 - lo[axis]
+                            arm_bad.append(f"{arm_name}: marco perpendicular {lo}..{hi}")
+                    near = lo[axis] if side < 0 else 16.0 - hi[axis]
+                    far = hi[axis] if side < 0 else 16.0 - lo[axis]
                     if near < 0.30 - 1e-9 or far > 5.30 + 1e-9:
-                        arm_bad.append(f"{name}: marco en eje {lo}..{hi}")
+                        arm_bad.append(f"{arm_name}: marco en eje {lo}..{hi}")
             if seen_glass != 1:
-                arm_bad.append(f"{name}: {seen_glass} vidrios")
-    wireless_cutout_missing = [
-        name for name in wireless_names
-        if json.loads(read(os.path.join(MODELS, name))).get("render_type") != "minecraft:cutout"]
-    check("modelos: los 364 fisicos y las 260 inalambricas declaran render_type minecraft:cutout",
-          not cutout_missing and not wireless_cutout_missing,
-          f"sin cutout: {(cutout_missing + wireless_cutout_missing)[:4]}")
-    check("modelos: nucleos de 13 elementos y vidrio/marco 1x exactos (6..10 / 5.45..10.55) en los 4 tiers",
+                arm_bad.append(f"{arm_name}: {seen_glass} vidrios")
+    check("modelos: nucleos de 13 elementos y vidrio/marco 1x exactos (6..10 / 5.45..10.55) en la plantilla compartida",
           not core_bad, "; ".join(core_bad[:4]))
-    check("modelos: brazos de 9 elementos, vidrio/marco 1x exactos y nacen en el borde en todos los grosores",
+    check("modelos: brazos de 9 elementos, vidrio/marco 1x exactos y nacen en el borde en todas las plantillas de grosor",
           not arm_bad, "; ".join(arm_bad[:4]))
-    expected_arms = {f"{prefix}line_pipe_arm_{face}{suffix}.json"
-                     for prefix in prefixes
-                     for face in FACE_LOWER.values() for suffix in ("", "_in")}
-    for tag, tprefixes in thickness_prefixes:
-        expected_arms |= {f"{prefix}line_pipe_arm_{face}{suffix}.json"
-                          for prefix in tprefixes
-                          for face in FACE_LOWER.values() for suffix in ("", "_in")}
-    check("modelos: 336 brazos (7 variantes x 6 caras x out/in x 4 grosores) presentes",
-          expected_arms <= set(names), f"faltan {sorted(expected_arms - set(names))[:4]}")
-    all_cores = [f"{prefix}line_pipe_core.json" for prefix in prefixes]
-    for tag, tprefixes in thickness_prefixes:
-        all_cores += [f"{prefix}line_pipe_core.json" for prefix in tprefixes]
-    check("modelos: 28 nucleos presentes (7 variantes x 4 grosores)",
-          all(f"{name}" in names for name in all_cores),
-          "falta algun nucleo")
+    expected_parts = {"proxy.json", "test_tank.json", "wireless_core.json", "adapter_core.json"}
+    expected_parts |= {f"adapter_arm_{face}.json" for face in FACE_LOWER.values()}
+    expected_parts |= {f"item_{tag}_arm_{face}.json" for tag in ("1x", "2x", "4x", "8x")
+                       for face in FACE_LOWER.values()}
+    expected_parts |= {f"item_{tag}_core.json" for tag in ("1x", "2x", "4x", "8x")}
+    expected_parts |= {f"liq_{tag}_arm_{face}.json" for tag in ("2x", "4x", "8x", "16x")
+                       for face in FACE_LOWER.values()}
+    expected_parts |= {f"liq_{tag}_tip_{face}.json" for tag in ("2x", "4x", "8x", "16x")
+                       for face in FACE_LOWER.values()}
+    expected_parts |= {f"liq_{tag}_core.json" for tag in ("2x", "4x", "8x", "16x")}
+    expected_parts |= {f"liq_{tag}_flow_{kind}.json" for tag in ("2x", "4x", "8x", "16x")
+                       for kind in ("z", "y")}
+    check("modelos: 28 plantillas de tuberias fisicas + 60 de carcasas de liquidos + 7 del Adaptador + nucleo inalambrico + proxy + tanque",
+          set(all_names) == expected_parts,
+          f"faltan {sorted(expected_parts - set(all_names))[:4]}, sobran {sorted(set(all_names) - expected_parts)[:4]}")
+    state_dir = os.path.join(ASSETS, "blockstates")
+    refs = 0
+    for name in sorted(os.listdir(state_dir)):
+        if name.endswith(".json"):
+            state = json.loads(read(os.path.join(state_dir, name)))
+            if "multipart" in state:
+                refs += len(state["multipart"])
+            else:
+                refs += sum(len(v) if isinstance(v, list) else 1
+                            for v in state.get("variants", {}).values())
+    check("modelos: 58 referencias de blockstate (1 proxy por bloque dinamico + tanque)",
+          refs == 58, f"hay {refs} referencias")
 
 
 def check_pipe_block(check):

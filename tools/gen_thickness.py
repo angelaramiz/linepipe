@@ -25,6 +25,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 from check_models import decode_png  # noqa: E402
 from gen_netherite import encode_png  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 THICKNESSES = (
     ("2x", 1.4118, 1.18, "Wide", "Ancha"),
@@ -58,43 +59,15 @@ def write_json(path, data):
         handle.write("\n")
 
 
-def base_models():
-    models_dir = os.path.join(ASSETS, "models", "block")
-    return sorted(name[:-5] for name in os.listdir(models_dir)
-                  if name.endswith(".json") and not thickness_model_stem(name[:-5])
-                  and "wireless" not in name
-                  and "liquid_" not in name and name != "test_tank.json")
-
-
-def thickness_model_stem(stem):
-    """True si el nombre de modelo ya pertenece a un grosor 2x/4x/8x."""
-    return bool(re.search(r"_(2x|4x|8x)_line_pipe_", stem))
-
-
-def model_stem_for(stem, thickness):
-    tag = thickness[0]
-    match = re.match(r"^copper_(exposed|weathered|oxidized)_(line_pipe_.*)$", stem)
-    if match:
-        return f"copper_{match.group(1)}_{tag}_{match.group(2)}"
-    match = re.match(r"^(iron|gold|netherite)_(line_pipe_.*)$", stem)
-    if match:
-        return f"{match.group(1)}_{tag}_{match.group(2)}"
-    match = re.match(r"^(line_pipe_.*)$", stem)
-    if match:
-        return f"copper_{tag}_{match.group(1)}"
-    raise ValueError(f"modelo base no reconocido: {stem}")
-
-
 ARM_NEGATIVE = {"north", "west", "down"}
 
 
-def scaled_model(stem, factor):
-    model = read_json(os.path.join(ASSETS, "models", "block", stem + ".json"))
-    arm = re.search(r"_arm_(north|south|east|west|up|down)(?:_in)?$", stem)
-    if arm:
-        side = arm.group(1)
-        axis = ARM_AXIS[side]
-        negative = side in ARM_NEGATIVE
+def scaled_template(template, arm_side, factor):
+    """Escala la plantilla 1x (nucleo o brazo) alrededor del centro (8,8,8)."""
+    model = copy.deepcopy(template)
+    if arm_side is not None:
+        axis = ARM_AXIS[arm_side]
+        negative = arm_side in ARM_NEGATIVE
         inner = 8.0 - 2.0 * factor if negative else 8.0 + 2.0 * factor
     else:
         axis = None
@@ -109,8 +82,6 @@ def scaled_model(stem, factor):
             for index in range(3):
                 value = coords[index]
                 if axis is not None and index == axis:
-                    # El brazo nace en el borde 0/16 y se recorta hasta la cara
-                    # del nucleo escalado: 0..6 -> 0..inner o 10..16 -> inner..16.
                     if negative:
                         scaled = value * inner / 6.0
                     else:
@@ -194,43 +165,45 @@ def update_tags():
 
 
 def generate():
-    models_dir = os.path.join(ASSETS, "models", "block")
-    blockstates_dir = os.path.join(ASSETS, "blockstates")
     items_dir = os.path.join(ASSETS, "models", "item")
     textures_dir = os.path.join(ASSETS, "textures", "item")
     recipes_dir = os.path.join(DATA, "recipes")
     loot_dir = os.path.join(DATA, "loot_tables", "blocks")
     changed = []
-    base_stems = base_models()
 
-    # 1) Modelos de bloque escalados para cada grosor.
-    mappings = {}
+    # 1) Plantillas escaladas para 2x/4x/8x (7 por grosor: nucleo + 6 brazos).
+    base_core = read_json(os.path.join(MT.GEO_DIR, "item_1x_core.json"))
+    base_arms = {side: read_json(os.path.join(MT.GEO_DIR, f"item_1x_arm_{side}.json"))
+                 for side in MT.DIRECTIONS}
+    geometries = {}
     for tag, factor, _, _, _ in THICKNESSES:
-        mapping = {}
-        for stem in base_stems:
-            new_stem = model_stem_for(stem, (tag,))
-            mapping[stem] = new_stem
-            write_json(os.path.join(models_dir, new_stem + ".json"), scaled_model(stem, factor))
-            changed.append(f"models/block/{new_stem}.json")
-        mappings[tag] = mapping
+        MT.write_json_compact(
+            os.path.join(MT.GEO_DIR, f"item_{tag}_core.json"),
+            scaled_template(base_core, None, factor))
+        for side in MT.DIRECTIONS:
+            MT.write_json_compact(
+                os.path.join(MT.GEO_DIR, f"item_{tag}_arm_{side}.json"),
+                scaled_template(base_arms[side], side, factor))
+        geometries.update(MT.register_item_geometry(tag))
+        changed.append(f"plantillas geo/item_{tag}_* (7)")
 
-    # 2) Blockstates: se reemplazan las referencias de modelo base por las del grosor.
-    for _, pipe_id, _, _ in TIERS:
-        base_state = read_json(os.path.join(blockstates_dir, pipe_id + ".json"))
+    # 2) Blockstates proxy y enlaces de bloque para cada tier/grosor.
+    blocks_bindings = {}
+    for tier_key, pipe_id, _, _ in TIERS:
+        prefix = "" if tier_key == "copper" else tier_key + "_"
         for tag, _, _, _, _ in THICKNESSES:
             new_pipe = f"{pipe_id}_{tag}"
-            text = json.dumps(base_state, ensure_ascii=False)
-            for base_stem, new_stem in sorted(mappings[tag].items(), key=lambda kv: -len(kv[0])):
-                text = text.replace(f"linepipes:block/{base_stem}\"", f"linepipes:block/{new_stem}\"")
-            state = json.loads(text)
-            # Validación: ningún modelo debe quedar con nombre base.
-            for entry in state.get("multipart", []):
-                ref = entry.get("apply", {}).get("model", "")
-                stem = ref.split("/", 1)[-1]
-                if os.path.basename(stem) in base_stems:
-                    raise ValueError(f"blockstate {new_pipe} conserva modelo base {ref}")
-            write_json(os.path.join(blockstates_dir, new_pipe + ".json"), state)
+            MT.proxy_blockstate(new_pipe)
+            entry = {"kind": "pipe", "geom": f"item_{tag}"}
+            if tier_key == "copper":
+                entry["palette_property"] = "oxidation"
+                entry["palettes"] = MT.oxidation_item_palettes()
+            else:
+                entry["palettes"] = {"default": MT.item_palette(prefix)}
+            blocks_bindings[new_pipe] = entry
             changed.append(f"blockstates/{new_pipe}.json")
+    geometries.update(MT.register_item_geometry("1x"))
+    MT.update_bindings(geometries=geometries, blocks=blocks_bindings)
 
     # 3) Modelos de ítem, iconos, recetas y loot para cada tier/grosor nuevo.
     for tier_key, pipe_id, material, _ in TIERS:

@@ -20,6 +20,7 @@ DATA = os.path.join(RES, "data", "linepipes")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 from gen_netherite import encode_png  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 
 def write_json(path, data):
@@ -113,28 +114,22 @@ def main():
         "up": ((4.5, 13.44, 4.5), (11.5, 15.94, 11.5)),
     }
     all_faces = {side: {"texture": "#all", "uv": [0, 0, 16, 16]} for side in sides}
-    models = os.path.join(ASSETS, "models", "block")
-    write_json(os.path.join(models, "adapter_core.json"), {
-        "parent": "block/block",
-        "render_type": "minecraft:cutout",
-        "textures": {"particle": "linepipes:block/adapter", "all": "linepipes:block/adapter"},
-        "elements": [{"from": [2.5, 2.5, 2.5], "to": [13.5, 13.5, 13.5], "faces": all_faces}],
-    })
-    for side in sides:
-        start, end = faces[side]
-        write_json(os.path.join(models, f"adapter_arm_{side}.json"), {
-            "parent": "block/block",
-            "render_type": "minecraft:cutout",
-            "textures": {"particle": "linepipes:block/adapter", "all": "linepipes:block/adapter"},
-            "elements": [{"from": list(start), "to": list(end), "faces": all_faces}],
-        })
-    multipart = [{"apply": {"model": "linepipes:block/adapter_core"}}]
-    for side in sides:
-        multipart.append({
-            "when": {side: True},
-            "apply": {"model": f"linepipes:block/adapter_arm_{side}"},
-        })
-    write_json(os.path.join(ASSETS, "blockstates", "adapter.json"), {"multipart": multipart})
+    MT.write_proxy_model()
+    MT.write_template("adapter_core", {"all": "all"}, [
+        {"from": [2.5, 2.5, 2.5], "to": [13.5, 13.5, 13.5], "faces": all_faces}])
+    parts = {"core": "linepipes:block/geo/adapter_core"}
+    for side in MT.DIRECTIONS:
+        start_pt, end_pt = faces[side]
+        MT.write_template(f"adapter_arm_{side}", {"all": "all"}, [
+            {"from": list(start_pt), "to": list(end_pt), "faces": all_faces}])
+        parts[f"arm_{side}"] = f"linepipes:block/geo/adapter_arm_{side}"
+    MT.proxy_blockstate("adapter")
+    MT.update_bindings(
+        geometries={"adapter": {"slots": MT.ADAPTER_SLOTS, "parts": parts}},
+        blocks={"adapter": {
+            "kind": "adapter", "geom": "adapter",
+            "palettes": {"default": {"all": "linepipes:block/adapter"}},
+        }})
 
     write_json(os.path.join(ASSETS, "models", "item", "adapter.json"), {
         "parent": "minecraft:item/generated",
@@ -182,7 +177,7 @@ def main():
             "No mezcla metales ni conecta a inventarios sin puerto."
         )
         write_json(path, data)
-    print("LinePipes: recursos del Adaptador universal generados (texturas, 7 modelos, blockstate, item, receta, loot, tag, idiomas).")
+    print("LinePipes: recursos del Adaptador universal generados (texturas, 7 plantillas de geometria, blockstate proxy, item, receta, loot, tag, idiomas).")
 
 
 if __name__ == "__main__":

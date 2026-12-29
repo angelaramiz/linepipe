@@ -24,6 +24,7 @@ DATA = os.path.join(RES, "data", "linepipes")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 from check_models import decode_png  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 # Paleta Diamante -> Netherite (mismo rol visual: sombra, base, luz, brillo).
 COLOR_MAP = {
@@ -113,26 +114,37 @@ def generate():
     ):
         src = os.path.join(tex_dir, rel)
         dst = os.path.join(tex_dir, rel.replace("diamond", "netherite"))
+        if not os.path.exists(src) and os.path.exists(dst):
+            # Las texturas curadas de Netherite (p. ej. *_pipe_frame de 0.8.0)
+            # ya estan instaladas y no dependen de una fuente Diamond intermedia.
+            continue
         if rel.endswith("_pipe_arm.png"):
             # Los 4 brazos comparten el triangulo neutro sobre el vidrio (regla 0.8.3).
             shutil.copyfile(os.path.join(tex_dir, "block", "pipe_arm.png"), dst)
-        else:
+        elif os.path.exists(src):
             recolor(src, dst)
+        else:
+            raise FileNotFoundError(src)
         changed.append(os.path.relpath(dst, RES))
 
-    # Modelos de bloque (13) y modelos de item (2).
+    # Modelos de item 2D (la geometria de bloque es la plantilla 1x compartida).
     block_models = os.path.join(ASSETS, "models", "block")
-    for name in sorted(os.listdir(block_models)):
-        if name.startswith("diamond_line_pipe") and name.endswith(".json"):
-            convert_json_root(os.path.join(block_models, name),
-                              os.path.join(block_models, name.replace("diamond", "netherite")),
-                              [("diamond", "netherite")])
-            changed.append("models/block/" + name.replace("diamond", "netherite"))
     for name in ("diamond_line_pipe.json", "diamond_port.json"):
         path = os.path.join(ASSETS, "models", "item", name)
         convert_json_root(path, os.path.join(ASSETS, "models", "item", name.replace("diamond", "netherite")),
                           [("diamond", "netherite")])
         changed.append("models/item/" + name.replace("diamond", "netherite"))
+    bindings = MT.load_bindings()
+    blocks = bindings["blocks"]
+    for block_id in [key for key in blocks if key.startswith("diamond_")]:
+        new_id = block_id.replace("diamond", "netherite")
+        entry = blocks.pop(block_id)
+        for palette in entry.get("palettes", {}).values():
+            for slot, texture in list(palette.items()):
+                palette[slot] = texture.replace("diamond", "netherite")
+        blocks[new_id] = entry
+    MT.save_bindings(bindings)
+    changed.append("model_bindings.json (diamond_line_pipe -> netherite_line_pipe)")
 
     # Blockstate, loot y recetas.
     convert_json_root(os.path.join(ASSETS, "blockstates", "diamond_line_pipe.json"),

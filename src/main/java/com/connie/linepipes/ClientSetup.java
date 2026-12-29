@@ -1,8 +1,10 @@
 package com.connie.linepipes;
 
 import net.minecraft.client.gui.screens.MenuScreens;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -21,5 +23,19 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(LinePipes.PIPE_ENTITY.get(), PipePortRenderer::new);
+    }
+
+    /** Hornea una sola vez las 98 plantillas de geometria compartidas. */
+    @SubscribeEvent
+    public static void onRegisterAdditionalModels(ModelEvent.RegisterAdditional event) {
+        for (String location : PipeModelBindings.templateLocations()) {
+            event.register(new ResourceLocation(location));
+        }
+    }
+
+    /** Sustituye el modelo proxy de cada estado por el modelo dinamico del bloque. */
+    @SubscribeEvent
+    public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
+        DynamicPipeModels.install(event.getModels(), event.getModelBakery());
     }
 }

@@ -1,0 +1,226 @@
+"""Plantillas de geometria compartidas y enlaces de bloque (parche menor 1.2.0).
+
+Las tuberias ya no guardan un JSON por bloque, metal, direccion y sentido. En
+su lugar hay 98 plantillas de geometria bajo models/block/geo/ con texturas
+centinela (98 JSON y 1,214 elements en total) y un archivo de enlaces
+assets/linepipes/model_bindings.json que dice, para cada bloque, su tipo de
+comportamiento, la geometria compartida, las ranuras de textura y las paletas.
+
+El cliente (DynamicPipeBakedModel) hornea una vez cada plantilla, la retexturiza
+y compone los quads segun el BlockState. Los blockstates de los bloques
+dinamicos usan una unica variante por defecto que apunta a geo/proxy.json.
+"""
+
+import copy
+import json
+import os
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS)
+RES = os.path.join(ROOT, "src", "main", "resources")
+ASSETS = os.path.join(RES, "assets", "linepipes")
+MODELS_BLOCK = os.path.join(ASSETS, "models", "block")
+GEO_DIR = os.path.join(MODELS_BLOCK, "geo")
+BINDINGS_PATH = os.path.join(ASSETS, "model_bindings.json")
+MOD = "linepipes"
+
+DIRECTIONS = ("north", "south", "east", "west", "up", "down")
+OPPOSITE = {"north": "south", "south": "north", "west": "east", "east": "west",
+            "up": "down", "down": "up"}
+
+# Texturas reales del mod usadas como centinelas dentro de las plantillas.
+# Cada geometria declara su mapa ranura -> centinela; el cliente identifica el
+# quad por el nombre del sprite horneado y lo sustituye por la textura de la
+# paleta del bloque.
+SENTINEL = {
+    "frame": "linepipes:block/pipe_frame",
+    "glass": "linepipes:block/pipe_core",
+    "side": "linepipes:block/pipe_arm",
+    "cap": "linepipes:block/pipe_cap",
+    "window": "linepipes:block/pipe_core",
+    "channel": "linepipes:block/liquid_copper_pipe_channel",
+    "mouth": "linepipes:block/liquid_copper_pipe_mouth",
+    "pearl": "linepipes:block/wireless_pearl_t1",
+    "all": "linepipes:block/adapter",
+}
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def write_json_compact(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, separators=(",", ":"), ensure_ascii=False)
+        handle.write("\n")
+
+
+def write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+
+
+def onex_geometry():
+    """Elementos canonicos aprobados de las tuberias 1x (13 nucleo + 6x9 brazos)."""
+    return copy.deepcopy(read_json(os.path.join(TOOLS, "onex_geometry.json")))
+
+
+def template_model(slot_values, elements, sentinel=True):
+    """Modelo plantilla: block/block + cutout + texturas centinela + elements."""
+    textures = {}
+    for key, value in slot_values.items():
+        textures[key] = SENTINEL[value] if sentinel and value in SENTINEL else value
+    particle_key = "frame" if "frame" in textures else next(iter(textures))
+    result = {"particle": textures[particle_key]}
+    result.update(textures)
+    return {
+        "parent": "block/block",
+        "render_type": "minecraft:cutout",
+        "textures": result,
+        "elements": elements,
+    }
+
+
+def write_template(name, slot_values, elements, sentinel=True):
+    """Escribe models/block/geo/<name>.json en JSON compacto."""
+    write_json_compact(os.path.join(GEO_DIR, name + ".json"),
+                       template_model(slot_values, elements, sentinel=sentinel))
+
+
+def write_proxy_model():
+    """Modelo vacio compartido por todos los blockstates dinamicos."""
+    write_json_compact(os.path.join(GEO_DIR, "proxy.json"), {
+        "parent": "block/block",
+        "render_type": "minecraft:cutout",
+        "textures": {"particle": SENTINEL["frame"]},
+    })
+
+
+def proxy_blockstate(blockstate):
+    """Blockstate de variante unica: el cliente decide los quads por estado."""
+    write_json_compact(
+        os.path.join(ASSETS, "blockstates", blockstate + ".json"),
+        {"variants": {"": {"model": f"{MOD}:block/geo/proxy"}}})
+
+
+def load_bindings():
+    if os.path.exists(BINDINGS_PATH):
+        data = read_json(BINDINGS_PATH)
+    else:
+        data = {}
+    data.setdefault("geometries", {})
+    data.setdefault("blocks", {})
+    return data
+
+
+def save_bindings(data):
+    ordered = {
+        "geometries": {k: data["geometries"][k] for k in sorted(data["geometries"])},
+        "blocks": {k: data["blocks"][k] for k in sorted(data["blocks"])},
+    }
+    write_json(BINDINGS_PATH, ordered)
+
+
+def update_bindings(geometries=None, blocks=None):
+    data = load_bindings()
+    for name, spec in (geometries or {}).items():
+        data["geometries"][name] = {
+            "slots": dict(sorted(spec["slots"].items())),
+            "parts": dict(sorted(spec["parts"].items())),
+        }
+    for block_id, spec in (blocks or {}).items():
+        entry = {"kind": spec["kind"], "geom": spec["geom"],
+                 "palettes": {key: dict(sorted(value.items()))
+                              for key, value in sorted(spec["palettes"].items())}}
+        if spec.get("palette_property"):
+            entry["palette_property"] = spec["palette_property"]
+        data["blocks"][block_id] = entry
+    save_bindings(data)
+
+
+# --- Geometrias compartidas --------------------------------------------------
+
+ITEM_SLOTS = {key: SENTINEL[key] for key in ("frame", "glass", "side", "cap")}
+WIRELESS_SLOTS = {key: SENTINEL[key] for key in ("frame", "glass", "side", "cap", "pearl")}
+FLOW_SLOTS = {key: SENTINEL[key] for key in ("frame", "window", "side", "channel", "mouth")}
+ADAPTER_SLOTS = {"all": SENTINEL["all"]}
+
+
+def item_geometry_parts(tag):
+    parts = {"core": f"{MOD}:block/geo/item_{tag}_core"}
+    for side in DIRECTIONS:
+        parts[f"arm_{side}"] = f"{MOD}:block/geo/item_{tag}_arm_{side}"
+    return parts
+
+
+def liquid_geometry_parts(tag):
+    parts = {"core": f"{MOD}:block/geo/liq_{tag}_core"}
+    for side in DIRECTIONS:
+        parts[f"arm_{side}"] = f"{MOD}:block/geo/liq_{tag}_arm_{side}"
+        parts[f"tip_{side}"] = f"{MOD}:block/geo/liq_{tag}_tip_{side}"
+    parts["flow_z"] = f"{MOD}:block/geo/liq_{tag}_flow_z"
+    parts["flow_y"] = f"{MOD}:block/geo/liq_{tag}_flow_y"
+    return parts
+
+
+def register_item_geometry(tag):
+    return {"item_" + tag: {"slots": ITEM_SLOTS, "parts": item_geometry_parts(tag)}}
+
+
+def register_liquid_geometry(tag):
+    return {"liq_" + tag: {"slots": FLOW_SLOTS, "parts": liquid_geometry_parts(tag)}}
+
+
+# --- Paletas ------------------------------------------------------------------
+
+def item_palette(prefix):
+    return {
+        "frame": f"{MOD}:block/{prefix}pipe_frame",
+        "glass": f"{MOD}:block/{prefix}pipe_core",
+        "side": f"{MOD}:block/{prefix}pipe_arm",
+        "cap": f"{MOD}:block/{prefix}pipe_cap",
+    }
+
+
+def oxidation_item_palettes():
+    return {
+        "none": item_palette(""),
+        "exposed": item_palette("copper_exposed_"),
+        "weathered": item_palette("copper_weathered_"),
+        "oxidized": item_palette("copper_oxidized_"),
+    }
+
+
+def liquid_palette(metal_id):
+    prefix = f"liquid_{metal_id}_pipe_"
+    return {
+        "frame": f"{MOD}:block/{prefix}frame",
+        "glass": f"{MOD}:block/{prefix}core",
+        "side": f"{MOD}:block/{prefix}arm",
+        "cap": f"{MOD}:block/{prefix}cap",
+    }
+
+
+def liquid_bundle_palette(metal_id):
+    prefix = f"liquid_{metal_id}_pipe_"
+    return {
+        "frame": f"{MOD}:block/{prefix}frame",
+        "window": f"{MOD}:block/{prefix}window",
+        "side": f"{MOD}:block/{prefix}arm",
+        "channel": f"{MOD}:block/{prefix}channel",
+        "mouth": f"{MOD}:block/{prefix}mouth",
+    }
+
+
+def wireless_palette(wtex_prefix, range_id):
+    return {
+        "frame": f"{MOD}:block/{wtex_prefix}pipe_frame",
+        "glass": f"{MOD}:block/{wtex_prefix}pipe_core",
+        "side": f"{MOD}:block/{wtex_prefix}pipe_arm",
+        "cap": f"{MOD}:block/{wtex_prefix}pipe_cap",
+        "pearl": f"{MOD}:block/wireless_pearl_{range_id}",
+    }

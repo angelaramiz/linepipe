@@ -74,17 +74,22 @@ def setup_chain(rc, blocks, arrows, ports):
 def test_static_contract(check):
     problems = []
     # Recursos del Adaptador.
-    for rel in ("blockstates/adapter.json", "models/block/adapter_core.json",
-                "models/item/adapter.json", "textures/block/adapter.png",
-                "textures/item/adapter.png"):
+    geo_dir = os.path.join(ASSETS, "models", "block", "geo")
+    for rel in ("blockstates/adapter.json", "models/item/adapter.json",
+                "textures/block/adapter.png", "textures/item/adapter.png"):
         if not os.path.isfile(os.path.join(ASSETS, rel)):
             problems.append(f"falta {rel}")
+    if not os.path.isfile(os.path.join(geo_dir, "adapter_core.json")):
+        problems.append("falta plantilla geo/adapter_core.json")
     for side in ("north", "south", "east", "west", "up", "down"):
-        if not os.path.isfile(os.path.join(ASSETS, "models", "block", f"adapter_arm_{side}.json")):
-            problems.append(f"falta adapter_arm_{side}.json")
+        if not os.path.isfile(os.path.join(geo_dir, f"adapter_arm_{side}.json")):
+            problems.append(f"falta plantilla geo/adapter_arm_{side}.json")
     state = load(os.path.join(ASSETS, "blockstates", "adapter.json"))
-    if len(state.get("multipart", [])) != 7:
-        problems.append("blockstate adapter no tiene 7 entradas")
+    if state != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
+        problems.append("blockstate adapter no es la variante proxy unica")
+    entry = load(os.path.join(ASSETS, "model_bindings.json")).get("blocks", {}).get("adapter", {})
+    if entry.get("kind") != "adapter" or entry.get("geom") != "adapter":
+        problems.append("enlace de adapter ausente o inesperado")
     recipe = load(os.path.join(DATA, "recipes", "adapter.json"))
     if recipe.get("result", {}).get("item") != "linepipes:adapter":
         problems.append("receta adapter sin resultado linepipes:adapter")

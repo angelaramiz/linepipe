@@ -121,17 +121,19 @@ def test_static_contract(check):
         for kind in ("core", "arm", "cap", "frame"):
             if not os.path.isfile(os.path.join(tex, f"{prefix}pipe_{kind}.png")):
                 problems.append(f"falta textura {prefix}pipe_{kind}.png")
-        if not os.path.isfile(os.path.join(models, f"{prefix}line_pipe_core.json")):
-            problems.append(f"falta modelo {prefix}line_pipe_core")
-        for arm in ("north", "south", "east", "west", "up", "down"):
-            for suffix in ("", "_in"):
-                if not os.path.isfile(os.path.join(models, f"{prefix}line_pipe_arm_{arm}{suffix}.json")):
-                    problems.append(f"falta modelo {prefix}line_pipe_arm_{arm}{suffix}")
+    bindings = json.loads(read(os.path.join(ASSETS, "model_bindings.json"))).get("blocks", {})
     blockstate = json.loads(read(os.path.join(ASSETS, "blockstates", "line_pipe.json")))
-    entries = blockstate.get("multipart", [])
-    stages_seen = {entry.get("when", {}).get("oxidation") for entry in entries}
-    if len(entries) != 52 or stages_seen != {"none", "exposed", "weathered", "oxidized"}:
-        problems.append(f"blockstate cobre: {len(entries)} entradas, etapas={sorted(str(s) for s in stages_seen)}")
+    if blockstate != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
+        problems.append("blockstate cobre no es la variante proxy unica")
+    for pid in ("line_pipe", "line_pipe_2x", "line_pipe_4x", "line_pipe_8x"):
+        entry = bindings.get(pid, {})
+        stages_seen = set(entry.get("palettes", {}).keys())
+        if entry.get("palette_property") != "oxidation" or stages_seen != {"none", "exposed", "weathered", "oxidized"}:
+            problems.append(f"enlace {pid}: etapas de oxidacion inesperadas {sorted(stages_seen)}")
+        elif entry["palettes"]["exposed"].get("frame") != "linepipes:block/copper_exposed_pipe_frame":
+            problems.append(f"paleta exposed de {pid} no usa copper_exposed_pipe_frame")
+    if not os.path.isfile(os.path.join(models, "geo", "item_1x_core.json")):
+        problems.append("falta plantilla geo/item_1x_core")
     check_models = subprocess.run([sys.executable, os.path.join(TOOLS, "check_models.py")],
                                   cwd=ROOT, capture_output=True, text=True, timeout=90)
     models_out = (check_models.stdout or "") + (check_models.stderr or "")

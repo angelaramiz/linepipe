@@ -3,10 +3,11 @@
 Cuatro metales x cinco tiers de alcance (T1..T5) = 20 bloques e items.
 Cada bloque conserva el grosor 1x de las tuberias fisicas (marco metalico +
 ventana de vidrio, con acento morado de Perla de Ender y una perla interior
-con 1..5 puntos segun el tier de alcance). Los 91 modelos base de 1x se
-replican por metal/etapa/tier (455 modelos), con blockstate multipart de 13
-entradas por etapa, modelo e icono de item, receta con Perla de Ender, loot
-table, tag de pico y textos en en_us, es_es y es_mx.
+con 1..5 puntos segun el tier de alcance). La geometria es una plantilla
+compartida (nucleo con perla + brazos 1x) y cada bloque la enlaza a su paleta
+de texturas con blockstate proxy; no se duplican modelos por metal/etapa/tier.
+Genera ademas modelo e icono de item, receta con Perla de Ender, loot table,
+tag de pico y textos en en_us, es_es y es_mx.
 
 Uso: python tools/gen_wireless.py
 """
@@ -25,6 +26,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 from check_models import decode_png  # noqa: E402
 from gen_netherite import encode_png  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 SIDES = ("north", "south", "east", "west", "up", "down")
 
@@ -259,94 +261,49 @@ def wireless_texture_prefix(metal, stage_index, range_id):
 
 
 def generate_models_and_blocks():
-    block_models = os.path.join(ASSETS, "models", "block")
-    item_models = os.path.join(ASSETS, "models", "item")
     blockstates = os.path.join(ASSETS, "blockstates")
+    item_models = os.path.join(ASSETS, "models", "item")
     icons = os.path.join(ASSETS, "textures", "item")
     recipes_dir = os.path.join(DATA, "recipes")
     loot_dir = os.path.join(DATA, "loot_tables", "blocks")
-    total_models = 0
+
+    # Plantilla unica del nucleo inalambrico: nucleo 1x + perla interior.
+    geometry = MT.onex_geometry()
+    elements = geometry["core"] + [{
+        "from": [7, 7, 7],
+        "to": [9, 9, 9],
+        "faces": {side: {"texture": "#pearl", "uv": [0, 0, 16, 16]} for side in SIDES},
+    }]
+    MT.write_proxy_model()
+    MT.write_template("wireless_core",
+                      {"frame": "frame", "glass": "glass", "pearl": "pearl"},
+                      elements)
+    parts = {"core": "linepipes:block/geo/wireless_core"}
+    for side in MT.DIRECTIONS:
+        parts[f"arm_{side}"] = f"linepipes:block/geo/item_1x_arm_{side}"
+    geometries = {"wireless": {"slots": MT.WIRELESS_SLOTS, "parts": parts}}
+    blocks_bindings = {}
+
     for metal in METALS:
-        for stage_index, (stage_name, base_prefix, tex_prefix, _) in enumerate(metal["stages"]):
-            src_core = os.path.join(block_models, f"{base_prefix}line_pipe_core.json")
-            src_arm_dir = block_models
-            for range_id, _span, _en, _es, _en_desc, _es_desc in RANGES:
-                wprefix = wireless_texture_prefix(metal, stage_index, range_id)
-                wtex = f"{tex_prefix}wireless_pipe_"
-                frame_tex = f"linepipes:block/{wtex}frame"
-                core_tex = f"linepipes:block/{wtex}core"
-                arm_tex = f"linepipes:block/{wtex}arm"
-                cap_tex = f"linepipes:block/{wtex}cap"
-                pearl_tex = f"linepipes:block/wireless_pearl_{range_id}"
-
-                core = copy.deepcopy(read_json(src_core))
-                core["textures"] = {
-                    "particle": frame_tex,
-                    "glass": core_tex,
-                    "frame": frame_tex,
-                    "pearl": pearl_tex,
-                }
-                faces = {side: {"texture": "#pearl", "uv": [0, 0, 16, 16]} for side in SIDES}
-                core["elements"].append({
-                    "from": [7, 7, 7],
-                    "to": [9, 9, 9],
-                    "faces": faces,
-                })
-                write_json(os.path.join(block_models, f"{wprefix}line_pipe_core.json"), core)
-                total_models += 1
-
-                for side in SIDES:
-                    for suffix, arrow in (("", "out"), ("_in", "in")):
-                        src = os.path.join(src_arm_dir,
-                                           f"{base_prefix}line_pipe_arm_{side}{suffix}.json")
-                        arm = copy.deepcopy(read_json(src))
-                        arm["textures"] = {
-                            "particle": frame_tex,
-                            "side": arm_tex,
-                            "cap": cap_tex,
-                            "frame": frame_tex,
-                        }
-                        write_json(os.path.join(block_models,
-                                                f"{wprefix}line_pipe_arm_{side}{suffix}.json"), arm)
-                        total_models += 1
-
-        # Blockstates, items, iconos, recetas y loot por metal y tier.
-        for range_index, (range_id, _span, _en, _es, _en_desc, _es_desc) in enumerate(RANGES, start=1):
+        for range_id, _span, _en, _es, _en_desc, _es_desc in RANGES:
             block_id = f"{metal['block']}_{range_id}"
-            multipart = []
-            for stage_index, (stage_name, _base_prefix, _tex_prefix, _) in enumerate(metal["stages"]):
-                wprefix = wireless_texture_prefix(metal, stage_index, range_id)
-                stage_when = {}
-
-                def when_with(extra):
-                    result = dict(extra)
-                    result.update(stage_when)
-                    return result
-
-                # Entrada base del nucleo (sin when para metales no cobre).
-                core_entry = {"apply": {"model": f"linepipes:block/{wprefix}line_pipe_core"}}
-                if stage_when:
-                    core_entry["when"] = dict(stage_when)
-                multipart.append(core_entry)
-                for side in SIDES:
-                    for arrow, suffix in (("out", ""), ("in", "_in")):
-                        extra = {side: True, f"{side}_arrow": arrow}
-                        multipart.append({
-                            "when": when_with(extra),
-                            "apply": {"model":
-                                      f"linepipes:block/{wprefix}line_pipe_arm_{side}{suffix}"},
-                        })
-            write_json(os.path.join(blockstates, f"{block_id}.json"), {"multipart": multipart})
-
+            for stage_name, _base_prefix, tex_prefix, _ in metal["stages"]:
+                MT.proxy_blockstate(block_id)
+                blocks_bindings[block_id] = {
+                    "kind": "wireless", "geom": "wireless",
+                    "palettes": {"default": MT.wireless_palette(
+                        f"{tex_prefix}wireless_", range_id)},
+                }
             write_json(os.path.join(item_models, f"{block_id}.json"), {
                 "parent": "minecraft:item/generated",
                 "textures": {"layer0": f"linepipes:item/{block_id}"},
             })
-            width, height, pixels = icon_for(metal, range_index)
+            width, height, pixels = icon_for(metal, int(range_id[1]))
             write_png(os.path.join(icons, f"{block_id}.png"), width, height, pixels)
 
-            previous = f"linepipes:{metal['pipe']}" if range_index == 1 else \
-                f"linepipes:{metal['block']}_{RANGES[range_index - 2][0]}"
+            range_index = int(range_id[1])
+            previous = (f"linepipes:{metal['pipe']}" if range_index == 1 else
+                        f"linepipes:{metal['block']}_t{range_index - 1}")
             if range_index == 1:
                 pattern = ["GPG", "PWP", "GPG"]
                 key = {
@@ -394,7 +351,8 @@ def generate_models_and_blocks():
                     "conditions": [{"condition": "minecraft:survives_explosion"}],
                 }],
             })
-    return total_models
+    MT.update_bindings(geometries=geometries, blocks=blocks_bindings)
+    return 1
 
 
 def update_tag_and_lang():
@@ -520,7 +478,7 @@ def main():
     total = generate_models_and_blocks()
     update_tag_and_lang()
     update_generator_filters()
-    print(f"LinePipes: recursos inalambricos generados (20 bloques, {total} modelos, texturas, iconos, recetas, loot, tag, idiomas).")
+    print(f"LinePipes: recursos inalambricos generados (20 bloques, {total} plantilla de nucleo, geometria compartida 1x, texturas, iconos, recetas, loot, tag, idiomas).")
 
 
 if __name__ == "__main__":

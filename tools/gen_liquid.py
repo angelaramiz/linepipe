@@ -43,6 +43,7 @@ if TOOLS not in sys.path:
 from check_models import decode_png  # noqa: E402
 from gen_netherite import encode_png  # noqa: E402
 import liquid_geometry as LG  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 SIDES = ("north", "south", "east", "west", "up", "down")
 THICKNESSES = (
@@ -602,23 +603,20 @@ def box(from_, to_, texture):
 def generate_tank_model():
     frame = "linepipes:block/test_tank_frame"
     glass = "linepipes:block/test_tank_glass"
-    model = {
-        "parent": "block/block",
-        "render_type": "minecraft:cutout",
-        "textures": {"particle": frame, "frame": frame, "glass": glass},
-        "elements": [
-            box((0, 0, 0), (16, 3, 16), "#frame"),
-            box((2, 3.5, 2), (14, 13.2, 14), "#glass"),
-            box((0, 13.4, 0), (16, 16, 16), "#frame"),
-            box((1, 0.1, 1), (3, 13.4, 3), "#frame"),
-            box((13, 0.1, 1), (15, 13.4, 3), "#frame"),
-            box((1, 0.1, 13), (3, 13.4, 15), "#frame"),
-            box((13, 0.1, 13), (15, 13.4, 15), "#frame"),
-        ],
-    }
-    write_json(os.path.join(ASSETS, "models", "block", "test_tank.json"), model)
-    write_json(os.path.join(ASSETS, "blockstates", "test_tank.json"),
-               {"variants": {"": {"model": "linepipes:block/test_tank"}}})
+    elements = [
+        box((0, 0, 0), (16, 3, 16), "#frame"),
+        box((2, 3.5, 2), (14, 13.2, 14), "#glass"),
+        box((0, 13.4, 0), (16, 16, 16), "#frame"),
+        box((1, 0.1, 1), (3, 13.4, 3), "#frame"),
+        box((13, 0.1, 1), (15, 13.4, 3), "#frame"),
+        box((1, 0.1, 13), (3, 13.4, 15), "#frame"),
+        box((13, 0.1, 13), (15, 13.4, 15), "#frame"),
+    ]
+    MT.write_template("test_tank", {"frame": frame, "glass": glass}, elements,
+                      sentinel=False)
+    MT.write_json_compact(
+        os.path.join(ASSETS, "blockstates", "test_tank.json"),
+        {"variants": {"": {"model": "linepipes:block/geo/test_tank"}}})
     write_json(os.path.join(ASSETS, "models", "item", "test_tank.json"),
                {"parent": "minecraft:item/generated",
                 "textures": {"layer0": "linepipes:item/test_tank"}})
@@ -671,8 +669,12 @@ def _model(textures, elements):
     }
 
 
-def build_bundle_core(frame_tex, window_tex, cols, rows):
-    """Carcasa del nucleo: un vidrio grande con marco perimetral por cara."""
+LIQ_TEMPLATE_SLOTS = {"frame": "frame", "window": "window", "side": "side",
+                      "channel": "channel", "mouth": "mouth"}
+
+
+def build_bundle_core_elements(cols, rows):
+    """Elementos de la plantilla de nucleo (un vidrio grande con marco por cara)."""
     metrics = LG.metrics(cols, rows)
     elements = []
     for spec in LG.core_elements(cols, rows):
@@ -682,19 +684,19 @@ def build_bundle_core(frame_tex, window_tex, cols, rows):
         else:
             faces = _full_faces("#frame")
         elements.append(_element(box, faces))
-    return _model({"particle": frame_tex, "frame": frame_tex, "window": window_tex}, elements)
+    return elements
 
 
-def build_bundle_tip(frame_tex, mouth_tex, face, cols, rows):
-    """Tapa de punta: placa metalica con la rejilla de bocas de canales."""
+def build_bundle_tip_elements(face, cols, rows):
+    """Elementos de la plantilla de tapa de punta (placa + bocas)."""
     elements = [_element(LG.tip_plate_box(face, cols, rows), _full_faces("#frame"))]
     for box in LG.tip_socket_boxes(face, cols, rows):
         elements.append(_element(box, {face: {"texture": "#mouth", "uv": [0, 0, 16, 16]}}))
-    return _model({"particle": frame_tex, "frame": frame_tex, "mouth": mouth_tex}, elements)
+    return elements
 
 
-def build_bundle_flow(frame_tex, channel_tex, arm_tex, flow_axis, cols, rows):
-    """Overlay de flujo: una flecha recortada de arm.png por cara y tubos internos."""
+def build_bundle_flow_elements(flow_axis, cols, rows):
+    """Elementos de la plantilla de flujo: flechas #side + tubos #channel."""
     layout = LG.flow_elements(flow_axis, cols, rows)
     elements = []
     for arrow in layout["arrows"]:
@@ -704,19 +706,11 @@ def build_bundle_flow(frame_tex, channel_tex, arm_tex, flow_axis, cols, rows):
         elements.append(_element(arrow["box"], {arrow["face"]: face}))
     for box in layout["tubes"]:
         elements.append(_element(box, _full_faces("#channel")))
-    return _model({"particle": frame_tex, "frame": frame_tex,
-                   "channel": channel_tex, "side": arm_tex}, elements)
+    return elements
 
 
-def build_bundle_arm(frame_tex, channel_tex, arm_tex, mouth_tex, window_tex,
-                     side, cols, rows, arrow):
-    """Brazo de carcasa: labio, placa de bocas rehundida y laterales de vidrio.
-
-    Los brazos cortos (ce < 1.2 px: 16x y 8x horizontal) son un collar metalico
-    con placa de bocas; los largos llevan en cada lateral un vidrio grande con
-    marco perimetral (sin travesanos), una flecha de flujo rotada segun out/in
-    y tubos internos visibles a traves del cristal.
-    """
+def build_bundle_arm_elements(side, cols, rows, arrow="out"):
+    """Elementos de la plantilla de brazo (labio, bocas, vidrio, flecha, tubos)."""
     elements = []
     for box in LG.arm_rim_boxes(side, cols, rows):
         elements.append(_element(box, _full_faces("#frame")))
@@ -746,166 +740,52 @@ def build_bundle_arm(frame_tex, channel_tex, arm_tex, mouth_tex, window_tex,
                 elements.append(_element(lateral["arrow"]["box"], {normal: face}))
         for box in LG.arm_inner_tubes(side, cols, rows):
             elements.append(_element(box, _full_faces("#channel")))
-    return _model({"particle": frame_tex, "frame": frame_tex, "window": window_tex,
-                   "side": arm_tex, "channel": channel_tex, "mouth": mouth_tex}, elements)
+    return elements
 
 
-def _flow_sign(neg_state, pos_state):
-    """Sentido de flujo (+1 hacia la cara positiva, -1 hacia la negativa)."""
-    if pos_state == "out":
-        return 1
-    if neg_state == "out":
-        return -1
-    if pos_state == "in":
-        return -1
-    if neg_state == "in":
-        return 1
-    return 1
-
-
-def bundle_multipart(dst_prefix, cols, rows):
-    """Multipart de 2x-16x: nucleo, 12 brazos, 14 tapas y 25 overlays de flujo."""
-    multipart = [
-        {"apply": {"model": f"linepipes:block/{dst_prefix}line_pipe_core"}}
-    ]
-    for side in SIDES:
-        for arrow, arrow_suffix in (("out", ""), ("in", "_in")):
-            multipart.append({
-                "when": {f"{side}_arm": arrow},
-                "apply": {"model":
-                          f"linepipes:block/{dst_prefix}line_pipe_arm_{side}{arrow_suffix}"},
-            })
-
-    def add_tip(face, when):
-        multipart.append({
-            "when": when,
-            "apply": {"model": f"linepipes:block/{dst_prefix}line_pipe_tip_{face}"},
-        })
-
-    nula = {f"{side}_arm": "none" for side in SIDES}
-    add_tip("north", dict(nula))
-    add_tip("south", dict(nula))
-    for side in SIDES:
-        for arrow in ("out", "in"):
-            when = {f"{face}_arm": "none" for face in SIDES if face != side}
-            when[f"{side}_arm"] = arrow
-            add_tip(OPPOSITE[side], when)
-
-    def add_flow(kind, when, rotation):
-        apply = {"model": f"linepipes:block/{dst_prefix}line_pipe_flow_{kind}"}
-        apply.update(rotation)
-        multipart.append({"when": when, "apply": apply})
-
-    states = ("none", "out", "in")
-    # Eje Z: laterales E/O/arriba/abajo; cualquier combinacion en N/S (incluido aislado).
-    for north in states:
-        for south in states:
-            when = {f"{side}_arm": "none" for side in ("east", "west", "up", "down")}
-            when["north_arm"] = north
-            when["south_arm"] = south
-            rotation = {} if _flow_sign(north, south) > 0 else {"y": 180}
-            add_flow("z", when, rotation)
-    # Eje X: laterales N/S/arriba/abajo; al menos un brazo en E/O.
-    for west in states:
-        for east in states:
-            if west == "none" and east == "none":
-                continue
-            when = {f"{side}_arm": "none" for side in ("north", "south", "up", "down")}
-            when["west_arm"] = west
-            when["east_arm"] = east
-            rotation = {"y": 270} if _flow_sign(west, east) > 0 else {"y": 90}
-            add_flow("z", when, rotation)
-    # Eje Y: laterales N/S/E/O; al menos un brazo en arriba/abajo.
-    for down in states:
-        for up in states:
-            if down == "none" and up == "none":
-                continue
-            when = {f"{side}_arm": "none" for side in ("north", "south", "east", "west")}
-            when["down_arm"] = down
-            when["up_arm"] = up
-            rotation = {} if _flow_sign(down, up) > 0 else {"x": 180}
-            add_flow("y", when, rotation)
-    return multipart
+def write_liquid_templates():
+    """Una plantilla por grosor/tipo/direccion (60 en total); sin copias por metal."""
+    geometries = {}
+    for tag in ("2x", "4x", "8x", "16x"):
+        cols, rows = LG.BUNDLES[tag]
+        MT.write_template(f"liq_{tag}_core", LIQ_TEMPLATE_SLOTS,
+                          build_bundle_core_elements(cols, rows))
+        for side in SIDES:
+            MT.write_template(f"liq_{tag}_arm_{side}", LIQ_TEMPLATE_SLOTS,
+                              build_bundle_arm_elements(side, cols, rows))
+            MT.write_template(f"liq_{tag}_tip_{side}", LIQ_TEMPLATE_SLOTS,
+                              build_bundle_tip_elements(side, cols, rows))
+        for kind in ("z", "y"):
+            MT.write_template(f"liq_{tag}_flow_{kind}", LIQ_TEMPLATE_SLOTS,
+                              build_bundle_flow_elements(kind, cols, rows))
+        geometries.update(MT.register_liquid_geometry(tag))
+    geometries.update(MT.register_item_geometry("1x"))
+    return geometries
 
 
 def generate_models_and_blocks():
-    block_models = os.path.join(ASSETS, "models", "block")
-    item_models = os.path.join(ASSETS, "models", "item")
     blockstates = os.path.join(ASSETS, "blockstates")
+    item_models = os.path.join(ASSETS, "models", "item")
     icons = os.path.join(ASSETS, "textures", "item")
     recipes_dir = os.path.join(DATA, "recipes")
     loot_dir = os.path.join(DATA, "loot_tables", "blocks")
-    total_models = 0
+    MT.write_proxy_model()
+    geometries = write_liquid_templates()
+    blocks_bindings = {}
     for metal in METALS:
-        tex_prefix = f"liquid_{metal['id']}_pipe_"
-        frame_tex = f"linepipes:block/{tex_prefix}frame"
-        core_tex = f"linepipes:block/{tex_prefix}core"
-        arm_tex = f"linepipes:block/{tex_prefix}arm"
-        cap_tex = f"linepipes:block/{tex_prefix}cap"
-        mouth_tex = f"linepipes:block/{tex_prefix}mouth"
-        window_tex = f"linepipes:block/{tex_prefix}window"
-        channel_tex = f"linepipes:block/{tex_prefix}channel"
         for thickness_index, (tag, suffix) in enumerate(THICKNESSES, start=1):
-            src_prefix = source_model_prefix(metal, tag)
-            dst_prefix = liquid_model_prefix(metal, tag)
-            bundle = LG.layout(tag)
-            if bundle is None:
-                # 1x: se conserva exactamente la geometria legada del tubo unico.
-                core = copy.deepcopy(read_json(
-                    os.path.join(block_models, f"{src_prefix}line_pipe_core.json")))
-                core["textures"] = {"particle": frame_tex, "glass": core_tex, "frame": frame_tex}
-            else:
-                cols, rows = bundle
-                core = build_bundle_core(frame_tex, window_tex, cols, rows)
-            write_json(os.path.join(block_models, f"{dst_prefix}line_pipe_core.json"), core)
-            total_models += 1
-            for side in SIDES:
-                for arrow_suffix, arrow in (("", "out"), ("_in", "in")):
-                    if bundle is None:
-                        arm = copy.deepcopy(read_json(os.path.join(
-                            block_models, f"{src_prefix}line_pipe_arm_{side}{arrow_suffix}.json")))
-                        arm["textures"] = {
-                            "particle": frame_tex,
-                            "side": arm_tex,
-                            "cap": cap_tex,
-                            "frame": frame_tex,
-                        }
-                    else:
-                        cols, rows = bundle
-                        arm = build_bundle_arm(frame_tex, channel_tex, arm_tex, mouth_tex,
-                                               window_tex, side, cols, rows, arrow)
-                    write_json(os.path.join(
-                        block_models, f"{dst_prefix}line_pipe_arm_{side}{arrow_suffix}.json"), arm)
-                    total_models += 1
-            if bundle is not None:
-                cols, rows = bundle
-                for side in SIDES:
-                    tip = build_bundle_tip(frame_tex, mouth_tex, side, cols, rows)
-                    write_json(os.path.join(
-                        block_models, f"{dst_prefix}line_pipe_tip_{side}.json"), tip)
-                    total_models += 1
-                for kind in ("z", "y"):
-                    flow = build_bundle_flow(frame_tex, channel_tex, arm_tex, kind, cols, rows)
-                    write_json(os.path.join(
-                        block_models, f"{dst_prefix}line_pipe_flow_{kind}.json"), flow)
-                    total_models += 1
-
             block_id = f"{metal['block']}{suffix}"
-            if bundle is None:
-                multipart = [
-                    {"apply": {"model": f"linepipes:block/{dst_prefix}line_pipe_core"}}
-                ]
-                for side in SIDES:
-                    for arrow, arrow_suffix in (("out", ""), ("in", "_in")):
-                        multipart.append({
-                            "when": {f"{side}_arm": arrow},
-                            "apply": {"model":
-                                      f"linepipes:block/{dst_prefix}line_pipe_arm_{side}{arrow_suffix}"},
-                        })
+            MT.proxy_blockstate(block_id)
+            if tag == "1x":
+                blocks_bindings[block_id] = {
+                    "kind": "liquid1", "geom": "item_1x",
+                    "palettes": {"default": MT.liquid_palette(metal["id"])},
+                }
             else:
-                cols, rows = bundle
-                multipart = bundle_multipart(dst_prefix, cols, rows)
-            write_json(os.path.join(blockstates, f"{block_id}.json"), {"multipart": multipart})
+                blocks_bindings[block_id] = {
+                    "kind": "liquid_bundle", "geom": f"liq_{tag}",
+                    "palettes": {"default": MT.liquid_bundle_palette(metal["id"])},
+                }
             write_json(os.path.join(item_models, f"{block_id}.json"), {
                 "parent": "minecraft:item/generated",
                 "textures": {"layer0": f"linepipes:item/{block_id}"},
@@ -948,7 +828,8 @@ def generate_models_and_blocks():
                     "conditions": [{"condition": "minecraft:survives_explosion"}],
                 }],
             })
-    return total_models
+    MT.update_bindings(geometries=geometries, blocks=blocks_bindings)
+    return 60
 
 
 def update_tag_and_lang():
@@ -1077,7 +958,7 @@ def main():
     total = generate_models_and_blocks()
     update_tag_and_lang()
     update_generator_filters()
-    print(f"LinePipes: recursos de liquidos generados (20 bloques, {total} modelos, "
+    print(f"LinePipes: recursos de liquidos generados (20 bloques, {total} plantillas de geometria, "
           "tanque de prueba, texturas, iconos, recetas, loot, tag e idiomas).")
 
 

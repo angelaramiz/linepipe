@@ -92,10 +92,17 @@ def test_static_assets(check):
             problems.append(f"{lang}: quedan claves diamond")
         if lang != "en_us" and data.get("linepipes.tier.netherite") == "Netherite":
             problems.append(f"{lang}: tier netherite sin traducir")
+    geo_dir = os.path.join(ASSETS, "models", "block", "geo")
+    for rel in ("item_1x_core.json", "item_1x_arm_north.json"):
+        if not os.path.isfile(os.path.join(geo_dir, rel)):
+            problems.append(f"falta plantilla geo/{rel}")
+    bindings = load(os.path.join(ASSETS, "model_bindings.json")).get("blocks", {})
+    netherite_entry = bindings.get("netherite_line_pipe", {})
+    if netherite_entry.get("kind") != "pipe" or netherite_entry.get("geom") != "item_1x":
+        problems.append("enlace de netherite_line_pipe ausente o inesperado")
+    elif netherite_entry.get("palettes", {}).get("default", {}).get("frame") != "linepipes:block/netherite_pipe_frame":
+        problems.append("paleta de netherite_line_pipe no usa netherite_pipe_frame")
     for rel in (
-        "models/block/netherite_line_pipe_core.json",
-        "models/block/netherite_line_pipe_arm_north.json",
-        "models/block/netherite_line_pipe_arm_north_in.json",
         "models/item/netherite_line_pipe.json",
         "models/item/netherite_port.json",
         "blockstates/netherite_line_pipe.json",

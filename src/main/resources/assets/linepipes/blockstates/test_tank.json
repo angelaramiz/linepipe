@@ -1,7 +1,1 @@
-{
-  "variants": {
-    "": {
-      "model": "linepipes:block/test_tank"
-    }
-  }
-}
+{"variants":{"":{"model":"linepipes:block/geo/test_tank"}}}

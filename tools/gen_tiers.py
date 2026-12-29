@@ -11,9 +11,14 @@ Sin dependencias externas.
 import json
 import os
 import struct
+import sys
 import zlib
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS)
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+import model_templates as MT  # noqa: E402
 RES = os.path.join(ROOT, "src", "main", "resources")
 ASSETS = os.path.join(RES, "assets", "linepipes")
 MOD = "linepipes"
@@ -271,71 +276,17 @@ def write_json(rel, data):
         handle.write("\n")
 
 
-def full_face(texture, rotation=None):
-    face = {"texture": texture, "uv": [0, 0, 16, 16]}
-    if rotation is not None:
-        face["rotation"] = rotation
-    return face
-
-
-def arm_model(prefix, box_from, box_to, rotations):
-    faces = {
-        side: full_face("#side", rotations[side]) if side in rotations else full_face("#cap")
-        for side in SIDES
-    }
-    return {
-        "parent": "block/block",
-        "textures": {
-            "particle": f"{MOD}:block/{prefix}pipe_arm",
-            "side": f"{MOD}:block/{prefix}pipe_arm",
-            "cap": f"{MOD}:block/{prefix}pipe_cap",
-        },
-        "elements": [{"from": list(box_from), "to": list(box_to), "faces": faces}],
-    }
-
-
 def write_tier_models(prefix, pipe_id):
-    core_model = {
-        "parent": "block/block",
-        "textures": {
-            "particle": f"{MOD}:block/{prefix}pipe_core",
-            "part": f"{MOD}:block/{prefix}pipe_core",
-        },
-        "elements": [{
-            "from": [5, 5, 5],
-            "to": [11, 11, 11],
-            "faces": {side: full_face("#part") for side in SIDES},
-        }],
-    }
-    write_json(f"assets/{MOD}/models/block/{prefix}line_pipe_core.json", core_model)
-    write_json(f"assets/{MOD}/models/item/{pipe_id}.json",
-               {"parent": f"{MOD}:block/{prefix}line_pipe_core"})
-
-    arms = {
-        "north": ((5, 5, 0), (11, 11, 5)),
-        "south": ((5, 5, 11), (11, 11, 16)),
-        "west": ((0, 5, 5), (5, 11, 11)),
-        "east": ((11, 5, 5), (16, 11, 11)),
-        "down": ((5, 0, 5), (11, 5, 11)),
-        "up": ((5, 5, 16), (11, 16, 11)),
-    }
-    # Keep the same up arm box as copper (5,11,5)-(11,16,11).
-    arms["up"] = ((5, 11, 5), (11, 16, 11))
-    multipart = [{"apply": {"model": f"{MOD}:block/{prefix}line_pipe_core"}}]
-    for name, (box_from, box_to) in arms.items():
-        out_rot = SIDE_ROTATIONS[name]
-        in_rot = {side: (deg + 180) % 360 for side, deg in out_rot.items()}
-        write_json(f"assets/{MOD}/models/block/{prefix}line_pipe_arm_{name}.json",
-                   arm_model(prefix, box_from, box_to, out_rot))
-        write_json(f"assets/{MOD}/models/block/{prefix}line_pipe_arm_{name}_in.json",
-                   arm_model(prefix, box_from, box_to, in_rot))
-        for state, suffix in (("out", ""), ("in", "_in")):
-            multipart.append({
-                "when": {name: True, f"{name}_arrow": state},
-                "apply": {"model": f"{MOD}:block/{prefix}line_pipe_arm_{name}{suffix}"},
-            })
-    write_json(f"assets/{MOD}/blockstates/{pipe_id}.json", {"multipart": multipart})
-
+    """Modelo de item 2D, blockstate proxy y loot del tier (geometria compartida)."""
+    MT.write_json(os.path.join(MT.ASSETS, "models", "item", pipe_id + ".json"), {
+        "parent": "minecraft:item/generated",
+        "textures": {"layer0": f"{MOD}:item/{pipe_id}"},
+    })
+    MT.proxy_blockstate(pipe_id)
+    MT.update_bindings(blocks={pipe_id: {
+        "kind": "pipe", "geom": "item_1x",
+        "palettes": {"default": MT.item_palette(prefix)},
+    }})
     write_json(f"data/{MOD}/loot_tables/blocks/{pipe_id}.json", {
         "type": "minecraft:block",
         "pools": [{

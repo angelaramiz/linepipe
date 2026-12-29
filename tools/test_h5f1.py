@@ -159,11 +159,15 @@ def setup_link(rc, tier, range_id, a, b, dim_b=OW, port_tier=None, dim_a=OW,
 
 def test_static_contract(check):
     problems = []
-    # 20 blockstates, 260 modelos inalambricos, 5 perlas, iconos, recetas, loot y tag.
-    wireless_models = [name for name in os.listdir(os.path.join(ASSETS, "models", "block"))
-                       if name.endswith(".json") and "wireless" in name]
-    if len(wireless_models) != 260:
-        problems.append(f"modelos inalambricos={len(wireless_models)} (esperados 260)")
+    # 20 blockstates proxy, 1 plantilla de nucleo inalambrico + brazos 1x compartidos, 5 perlas, iconos, recetas, loot y tag.
+    geo_dir = os.path.join(ASSETS, "models", "block", "geo")
+    wireless_core = os.path.join(geo_dir, "wireless_core.json")
+    if not os.path.isfile(wireless_core) or len(load(wireless_core).get("elements", [])) != 14:
+        problems.append("plantilla wireless_core ausente o sin 14 elementos")
+    bindings = load(os.path.join(ASSETS, "model_bindings.json")).get("blocks", {})
+    wireless_bindings = [key for key, value in bindings.items() if value.get("kind") == "wireless"]
+    if len(wireless_bindings) != 20:
+        problems.append(f"enlaces inalambricos={len(wireless_bindings)} (esperados 20)")
     tag = load(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
     langs = {name: load(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
@@ -181,8 +185,14 @@ def test_static_contract(check):
                 if not os.path.isfile(os.path.join(ASSETS, rel)):
                     problems.append(f"falta {rel}")
             state = load(os.path.join(ASSETS, "blockstates", block_id + ".json"))
-            if len(state.get("multipart", [])) != 13:
-                problems.append(f"blockstate {block_id} no tiene 13 entradas")
+            if state != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
+                problems.append(f"blockstate {block_id} no es la variante proxy unica")
+            entry = bindings.get(block_id, {})
+            if entry.get("kind") != "wireless" or entry.get("geom") != "wireless":
+                problems.append(f"enlace {block_id} inesperado: {entry.get('kind')}/{entry.get('geom')}")
+            palette = entry.get("palettes", {}).get("default", {})
+            if palette.get("pearl") != f"linepipes:block/wireless_pearl_{rid}":
+                problems.append(f"paleta {block_id} sin perla {rid}: {palette.get('pearl')}")
             recipe_path = os.path.join(DATA, "recipes", block_id + ".json")
             if not os.path.isfile(recipe_path):
                 problems.append(f"falta receta {block_id}")
