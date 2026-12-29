@@ -38,6 +38,8 @@ public class PipeBlockEntity extends BlockEntity {
     private final boolean[] disconnected = new boolean[6];
     /** Material tier of the port installed on each face (COPPER when none). */
     private final PipeTier[] portTiers = new PipeTier[6];
+    /** Tier (1..3) del acople de items instalado en cada cara (0 = ninguno), H8-F1. */
+    private final int[] couplingTiers = new int[6];
     /** Visual state per face (no port / extract / insert / both / off), synced to clients. */
     private final PortVisual[] visuals = new PortVisual[6];
     private final int[] priorities = new int[6];
@@ -189,6 +191,83 @@ public class PipeBlockEntity extends BlockEntity {
         return mask;
     }
 
+    /** Tier del acople de items instalado en esta cara (0 = ninguno). */
+    public int couplingTier(Direction direction) {
+        return couplingTiers[direction.ordinal()];
+    }
+
+    public boolean hasCoupling(Direction direction) {
+        return couplingTier(direction) > 0;
+    }
+
+    public int couplingMask() {
+        int mask = 0;
+        for (int i = 0; i < 6; i++) {
+            if (couplingTiers[i] > 0) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
+    /**
+     * Instala un acople de items en esta cara. Rechaza si ya hay puerto o
+     * acople en la misma cara. La union se valida contra la vecina en
+     * {@link CouplingItem}; aqui solo se guarda el tier y se sincroniza.
+     */
+    public boolean installCoupling(Direction direction, int tier) {
+        int index = direction.ordinal();
+        if (!PipeCouplings.validTier(false, tier) || ports[index] || couplingTiers[index] > 0) {
+            return false;
+        }
+        couplingTiers[index] = tier;
+        disconnected[index] = false;
+        refreshVisualState();
+        if (level instanceof ServerLevel server) {
+            PipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        return true;
+    }
+
+    public boolean removeCoupling(Direction direction) {
+        int index = direction.ordinal();
+        if (couplingTiers[index] <= 0) {
+            return false;
+        }
+        couplingTiers[index] = 0;
+        refreshVisualState();
+        if (level instanceof ServerLevel server) {
+            PipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        return true;
+    }
+
+    /** Quita el acople de esta cara y devuelve el item de su mismo tier. */
+    public boolean uninstallCoupling(Level currentLevel, Direction direction, @Nullable Player player) {
+        int index = direction.ordinal();
+        int tier = couplingTiers[index];
+        if (tier <= 0) {
+            return false;
+        }
+        couplingTiers[index] = 0;
+        refreshVisualState();
+        if (currentLevel instanceof ServerLevel server) {
+            PipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        ItemStack stack = new ItemStack(LinePipes.itemCouplingFor(tier));
+        if (player != null && !currentLevel.isClientSide) {
+            boolean stored = player.getInventory().add(stack);
+            if (!stored && !stack.isEmpty()) {
+                Containers.dropItemStack(currentLevel, worldPosition.getX() + 0.5,
+                    worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+            }
+        } else {
+            Containers.dropItemStack(currentLevel, worldPosition.getX() + 0.5,
+                worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+        }
+        return true;
+    }
+
     /** True when this face was manually disconnected with Shift + wrench. */
     public boolean isDisconnected(Direction direction) {
         return disconnected[direction.ordinal()];
@@ -218,7 +297,7 @@ public class PipeBlockEntity extends BlockEntity {
      */
     public boolean installPort(Direction direction, PipeTier tier) {
         int index = direction.ordinal();
-        if (ports[index]) {
+        if (ports[index] || couplingTiers[index] > 0) {
             return false;
         }
         PipeTier installed = tier == null ? PipeTier.COPPER : tier;
@@ -719,6 +798,12 @@ public class PipeBlockEntity extends BlockEntity {
         }
         tag.putByteArray("Disconnected", disconnectedBytes);
 
+        byte[] couplingBytes = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            couplingBytes[i] = (byte) couplingTiers[i];
+        }
+        tag.putByteArray("Couplings", couplingBytes);
+
         byte[] portTierBytes = new byte[6];
         for (Direction direction : Direction.values()) {
             portTierBytes[direction.ordinal()] = (byte) portTier(direction).ordinal();
@@ -764,6 +849,14 @@ public class PipeBlockEntity extends BlockEntity {
         for (int i = 0; i < 6; i++) {
             ports[i] = false;
             portTiers[i] = PipeTier.COPPER;
+            couplingTiers[i] = 0;
+        }
+        if (tag.contains("Couplings", Tag.TAG_BYTE_ARRAY)) {
+            byte[] couplingBytes = tag.getByteArray("Couplings");
+            for (int i = 0; i < Math.min(6, couplingBytes.length); i++) {
+                int value = couplingBytes[i] & 0xFF;
+                couplingTiers[i] = PipeCouplings.validTier(false, value) ? value : 0;
+            }
         }
         if (tag.contains("Ports", Tag.TAG_BYTE_ARRAY)) {
             byte[] portBytes = tag.getByteArray("Ports");

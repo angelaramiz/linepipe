@@ -24,12 +24,16 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class PipeHitTest {
     public enum Part {
-        NONE, CORE, ARM, PORT
+        NONE, CORE, ARM, PORT, COUPLING
     }
 
     public record Hit(Part part, @Nullable Direction direction) {
         public boolean isPort() {
             return part == Part.PORT && direction != null;
+        }
+
+        public boolean isCoupling() {
+            return part == Part.COUPLING && direction != null;
         }
 
         public boolean isArm() {
@@ -92,6 +96,32 @@ public final class PipeHitTest {
                 ? entity.portMask() : 0;
         } else {
             return NONE;
+        }
+        // 0. Acoples instalados en la cara (H8): reductor/collar real.
+        for (Direction direction : Direction.values()) {
+            if (!liquid) {
+                if (PipeCouplings.activeItemTier(level, pos, direction) > 0) {
+                    PipeThickness neighbor = level == null ? null
+                        : PipeCouplings.neighborItemThickness(level, pos, direction);
+                    java.util.List<float[]> boxes = PipeCouplingShapes.itemBoxes(thickness,
+                        neighbor == null ? thickness : neighbor, direction);
+                    for (float[] box : boxes) {
+                        if (contains(box, xPx, yPx, zPx)) {
+                            return new Hit(Part.COUPLING, direction);
+                        }
+                    }
+                }
+            } else if (PipeCouplings.activeLiquidTier(level, pos, direction) > 0) {
+                PipeThickness neighbor = level == null ? null
+                    : PipeCouplings.neighborLiquidThickness(level, pos, direction);
+                java.util.List<float[]> boxes = PipeCouplingShapes.liquidBoxes(thickness,
+                    neighbor == null ? thickness : neighbor, direction);
+                for (float[] box : boxes) {
+                    if (contains(box, xPx, yPx, zPx)) {
+                        return new Hit(Part.COUPLING, direction);
+                    }
+                }
+            }
         }
         // 1. Puertos instalados: caja visible (collar+banda escalados).
         for (Direction direction : Direction.values()) {

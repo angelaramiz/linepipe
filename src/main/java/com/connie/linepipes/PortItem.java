@@ -131,6 +131,19 @@ public class PortItem extends Item {
         return installOnPipe(context, level, pipePos, pipe, face, player);
     }
 
+    private static boolean hasCouplingAtUnion(Level level, BlockPos pos, Direction face, boolean liquid) {
+        int tier = liquid ? PipeCouplings.activeLiquidTier(level, pos, face)
+            : PipeCouplings.activeItemTier(level, pos, face);
+        if (tier > 0) {
+            return true;
+        }
+        BlockPos neighbor = pos.relative(face);
+        if (liquid) {
+            return level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity own && own.hasPort(face) && false;
+        }
+        return level.getBlockEntity(pos) instanceof PipeBlockEntity own && own.couplingTier(face) > 0;
+    }
+
     private static boolean hasCapability(Level level, BlockPos pos, Direction side,
                                          net.minecraftforge.common.capabilities.Capability<?> capability) {
         BlockEntity entity = level.getBlockEntity(pos);
@@ -140,6 +153,14 @@ public class PortItem extends Item {
     /** Instala el puerto en una cara concreta de una tuberia de items/Ender. */
     private InteractionResult installOnPipe(UseOnContext context, Level level, BlockPos pos,
                                             PipeBlockEntity pipe, Direction face, @Nullable Player player) {
+        if (hasCouplingAtUnion(level, pos, face, false)) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_face_has_coupling",
+                    Component.translatable("linepipes.face." + face.getName())), true);
+            }
+            return InteractionResult.CONSUME;
+        }
         if (pipe.hasPort(face)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(
@@ -199,6 +220,14 @@ public class PortItem extends Item {
     private InteractionResult installOnLiquidPipe(UseOnContext context, Level level, BlockPos pos,
                                                   LiquidPipeBlockEntity pipe, Direction face,
                                                   @Nullable Player player) {
+        if (hasCouplingAtUnion(level, pos, face, true)) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                    "linepipes.message.port_face_has_coupling",
+                    Component.translatable("linepipes.face." + face.getName())), true);
+            }
+            return InteractionResult.CONSUME;
+        }
         if (pipe.hasPort(face)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(

@@ -69,6 +69,13 @@ public class PipeWrenchItem extends Item {
             Vec3 center = Vec3.atCenterOf(pos);
             Vec3 hit = context.getClickLocation();
             PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, clickedFace);
+            if (pointed.isCoupling()) {
+                Direction couplingFace = pointed.direction();
+                if (player != null && player.isShiftKeyDown()) {
+                    return removeItemCoupling(level, pos, pipe, couplingFace, player);
+                }
+                return rotateItemArm(level, pos, state, pipe, couplingFace, player);
+            }
             if (pointed.isPort()) {
                 Direction port = pointed.direction();
                 if (player != null && player.isShiftKeyDown()) {
@@ -108,16 +115,52 @@ public class PipeWrenchItem extends Item {
                 }
                 return InteractionResult.CONSUME;
             }
-            EnumProperty<FlowArrow> property = PipeBlock.ARROWS.get(arm);
-            FlowArrow next = state.getValue(property).next();
-            PipeBlock.setArrow(level, pos, arm, next);
-            level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
-                SoundSource.BLOCKS, 0.6F, 1.35F);
-            if (player != null) {
-                player.displayClientMessage(arrowMessage(pipe, arm, next), true);
-            }
+            rotateItemArm(level, pos, state, pipe, arm, player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static InteractionResult rotateItemArm(Level level, BlockPos pos, BlockState state,
+                                                    PipeBlockEntity pipe, Direction arm,
+                                                    @Nullable Player player) {
+        EnumProperty<FlowArrow> property = PipeBlock.ARROWS.get(arm);
+        FlowArrow next = state.getValue(property).next();
+        PipeBlock.setArrow(level, pos, arm, next);
+        level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
+            SoundSource.BLOCKS, 0.6F, 1.35F);
+        if (player != null) {
+            player.displayClientMessage(arrowMessage(pipe, arm, next), true);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    private static InteractionResult removeItemCoupling(Level level, BlockPos pos, PipeBlockEntity pipe,
+                                                         Direction face, Player player) {
+        int tier = pipe.couplingTier(face);
+        PipeBlockEntity owner = pipe;
+        BlockPos ownerPos = pos;
+        Direction ownerFace = face;
+        if (tier <= 0) {
+            BlockPos neighborPos = pos.relative(face);
+            if (level.getBlockEntity(neighborPos) instanceof PipeBlockEntity other
+                && other.couplingTier(face.getOpposite()) > 0) {
+                tier = other.couplingTier(face.getOpposite());
+                owner = other;
+                ownerPos = neighborPos;
+                ownerFace = face.getOpposite();
+            }
+        }
+        if (tier <= 0) {
+            player.displayClientMessage(Component.translatable("linepipes.message.coupling_not_found"), true);
+            return InteractionResult.CONSUME;
+        }
+        owner.uninstallCoupling(level, ownerFace, player);
+        level.playSound(null, ownerPos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+            SoundSource.BLOCKS, 0.7F, 1.0F);
+        player.displayClientMessage(Component.translatable("linepipes.message.coupling_removed",
+            Component.translatable("linepipes.face." + face.getName()),
+            Component.translatable("linepipes.coupling.tier", tier)), true);
+        return InteractionResult.CONSUME;
     }
 
     private static InteractionResult removeItemPort(Level level, BlockPos pos, PipeBlockEntity pipe,

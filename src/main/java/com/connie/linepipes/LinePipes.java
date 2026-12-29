@@ -153,6 +153,14 @@ public final class LinePipes {
     public static final RegistryObject<Item> PIPE_WRENCH = ITEMS.register("pipe_wrench",
         () -> new PipeWrenchItem(new Item.Properties().stacksTo(1)));
 
+    // --- Acoples de items H8-F1: T1 hasta 2x, T2 hasta 4x, T3 hasta 8x ------
+    public static final RegistryObject<Item> ITEM_COUPLING_T1 = ITEMS.register("item_coupling_t1",
+        () -> new CouplingItem(new Item.Properties(), false, 1));
+    public static final RegistryObject<Item> ITEM_COUPLING_T2 = ITEMS.register("item_coupling_t2",
+        () -> new CouplingItem(new Item.Properties(), false, 2));
+    public static final RegistryObject<Item> ITEM_COUPLING_T3 = ITEMS.register("item_coupling_t3",
+        () -> new CouplingItem(new Item.Properties(), false, 3));
+
     /** Adaptador universal entre grosores del mismo metal (H4-F3). */
     public static final RegistryObject<Block> ADAPTER = BLOCKS.register("adapter",
         () -> new AdapterBlock(BlockBehaviour.Properties.of()
@@ -330,6 +338,9 @@ public final class LinePipes {
                 }
                 output.accept(PORT_MARKER.get());
                 output.accept(PIPE_WRENCH.get());
+                output.accept(ITEM_COUPLING_T1.get());
+                output.accept(ITEM_COUPLING_T2.get());
+                output.accept(ITEM_COUPLING_T3.get());
                 output.accept(ADAPTER_ITEM.get());
                 for (WirelessRange range : WirelessRange.values()) {
                     output.accept(wirelessItemFor(range));
@@ -585,6 +596,15 @@ public final class LinePipes {
         };
     }
 
+    /** Item de acople de items para un tier 1..3 (H8-F1). */
+    public static Item itemCouplingFor(int tier) {
+        return switch (tier) {
+            case 1 -> ITEM_COUPLING_T1.get();
+            case 2 -> ITEM_COUPLING_T2.get();
+            default -> ITEM_COUPLING_T3.get();
+        };
+    }
+
     /** Port item registered for a tier. */
     public static Item portItemFor(PipeTier tier) {
         return switch (tier) {
@@ -638,6 +658,9 @@ public final class LinePipes {
             }
             event.accept(PORT_MARKER.get());
             event.accept(PIPE_WRENCH.get());
+            event.accept(ITEM_COUPLING_T1.get());
+            event.accept(ITEM_COUPLING_T2.get());
+            event.accept(ITEM_COUPLING_T3.get());
             event.accept(TEST_TANK_ITEM.get());
         }
     }

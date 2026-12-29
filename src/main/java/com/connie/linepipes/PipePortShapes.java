@@ -53,6 +53,7 @@ public final class PipePortShapes {
 
     private static final Map<Long, VoxelShape> ITEM_CACHE = lru();
     private static final Map<Long, VoxelShape> LIQUID_CACHE = lru();
+    private static final int[] NO_NEIGHBORS = new int[6];
 
     static {
         for (PipeThickness thickness : PipeThickness.values()) {
@@ -140,18 +141,52 @@ public final class PipePortShapes {
      */
     public static VoxelShape withPorts(VoxelShape base, PipeThickness thickness, int baseMask,
                                        int portMask, boolean liquid) {
+        return withPorts(base, thickness, baseMask, portMask, 0, NO_NEIGHBORS, liquid);
+    }
+
+    /**
+     * Une la forma base con las cajas de puertos y de acoples (H8). La clave de
+     * cache incluye la mascara de acoples y el grosor de la tuberia vecina en
+     * cada cara; sigue acotada por las LRU de 512 entradas.
+     */
+    public static VoxelShape withPorts(VoxelShape base, PipeThickness thickness, int baseMask,
+                                       int portMask, int couplingMask, int[] neighborThickness,
+                                       boolean liquid) {
         int ports = portMask & 63;
-        if (ports == 0) {
+        int couplings = couplingMask & 63;
+        if (ports == 0 && couplings == 0) {
             return base;
         }
-        long key = ((long) thickness.ordinal() << 12) | ((long) (baseMask & 63) << 6) | ports;
+        long neighborKey = 0L;
+        if (couplings != 0 && neighborThickness != null) {
+            for (int i = 0; i < 6 && i < neighborThickness.length; i++) {
+                neighborKey |= (long) ((neighborThickness[i] + 1) & 7) << (i * 3);
+            }
+        }
+        long key = ((long) thickness.ordinal() << 40)
+            | ((long) (baseMask & 63) << 34)
+            | ((long) ports << 28)
+            | ((long) couplings << 22)
+            | (neighborKey & 0x3FFFFL);
         Map<Long, VoxelShape> cache = liquid ? LIQUID_CACHE : ITEM_CACHE;
         synchronized (cache) {
             VoxelShape cached = cache.get(key);
             if (cached != null) {
                 return cached;
             }
-            VoxelShape combined = Shapes.or(base, PORT_MASKS[thickness.ordinal()][ports]);
+            VoxelShape combined = base;
+            if (ports != 0) {
+                combined = Shapes.or(combined, PORT_MASKS[thickness.ordinal()][ports]);
+            }
+            if (couplings != 0) {
+                if (liquid) {
+                    combined = Shapes.or(combined,
+                        PipeCouplingShapes.liquidMaskShape(thickness, couplings, neighborThickness));
+                } else {
+                    combined = Shapes.or(combined,
+                        PipeCouplingShapes.itemMaskShape(thickness, couplings, neighborThickness));
+                }
+            }
             cache.put(key, combined);
             return combined;
         }

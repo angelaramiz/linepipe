@@ -213,9 +213,22 @@ public class PipeBlock extends BaseEntityBlock {
                 mask |= 1 << direction.ordinal();
             }
         }
-        int ports = level != null && pos != null && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
-            ? pipe.portMask() : 0;
-        return PipePortShapes.withPorts(SHAPES[thickness.ordinal()][mask], thickness, mask, ports, false);
+        int ports = 0;
+        int couplingMask = 0;
+        int[] neighbors = new int[6];
+        if (level != null && pos != null && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            ports = pipe.portMask();
+            for (Direction direction : Direction.values()) {
+                int coupling = PipeCouplings.activeItemTier(level, pos, direction);
+                if (coupling > 0) {
+                    couplingMask |= 1 << direction.ordinal();
+                    PipeThickness neighbor = PipeCouplings.neighborItemThickness(level, pos, direction);
+                    neighbors[direction.ordinal()] = neighbor == null ? thickness.ordinal() : neighbor.ordinal();
+                }
+            }
+        }
+        return PipePortShapes.withPorts(SHAPES[thickness.ordinal()][mask], thickness, mask, ports,
+            couplingMask, neighbors, false);
     }
 
     @Nullable
@@ -312,10 +325,11 @@ public class PipeBlock extends BaseEntityBlock {
                         // y del mismo grosor. La familia Ender (sin metal, H7-F1)
                         // conserva las conexiones fisicas con cualquier metal del
                         // mismo grosor; LineNetwork nunca mezcla metales distintos.
-                        connect = other.thickness() == ownThickness
+                        connect = (other.thickness() == ownThickness
                             && (other.tier() == ownTier
                                 || state.getBlock() instanceof WirelessPipeBlock
-                                || neighbourBlock instanceof WirelessPipeBlock);
+                                || neighbourBlock instanceof WirelessPipeBlock))
+                            || PipeCouplings.itemCoupled(level, pos, direction);
                     } else if (neighbourBlock instanceof AdapterBlock) {
                         // El Adaptador universal une grosores distintos del mismo
                         // metal; la red decide el tier al atravesarlo.
@@ -372,7 +386,8 @@ public class PipeBlock extends BaseEntityBlock {
         BlockState neighbourState = isLoaded(level, neighbourPos)
             ? level.getBlockState(neighbourPos) : null;
         if (neighbourState != null && neighbourState.getBlock() instanceof PipeBlock other
-            && physicallyCompatible(state, pipe, neighbourState, other)
+            && (physicallyCompatible(state, pipe, neighbourState, other)
+                || PipeCouplings.itemCoupled(level, pos, direction))
             && level.getBlockEntity(neighbourPos) instanceof PipeBlockEntity otherEntity) {
             neighbourEntity = otherEntity;
             neighbourEntity.setDisconnected(direction.getOpposite(), disconnected);
@@ -431,6 +446,27 @@ public class PipeBlock extends BaseEntityBlock {
         }
     }
 
+    /** Recomputation and client notification after installing/removing a coupling (H8). */
+    public static void refreshCouplingAt(ServerLevel server, BlockPos pos, Direction face) {
+        BlockPos neighborPos = pos.relative(face);
+        for (BlockPos target : new BlockPos[] {pos, neighborPos}) {
+            if (!server.isLoaded(target)) {
+                continue;
+            }
+            BlockState state = server.getBlockState(target);
+            if (!(state.getBlock() instanceof PipeBlock)) {
+                continue;
+            }
+            BlockState updated = computeConnections(server, target, state);
+            if (updated != state) {
+                server.setBlock(target, updated, Block.UPDATE_ALL);
+            } else {
+                server.sendBlockUpdated(target, state, state, 3);
+            }
+        }
+        LineNetwork.invalidate(server);
+    }
+
     /** Refreshes every pipe touching an inventory whose port marker changed. */
     public static void refreshVisualsAround(Level level, BlockPos inventoryPos) {
         if (!(level instanceof ServerLevel server)) {
@@ -476,6 +512,10 @@ public class PipeBlock extends BaseEntityBlock {
                 if (pipe.hasPort(direction)) {
                     Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
                         pos.getZ() + 0.5, new ItemStack(LinePipes.portItemFor(pipe.portTier(direction))));
+                }
+                if (pipe.couplingTier(direction) > 0) {
+                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                        pos.getZ() + 0.5, new ItemStack(LinePipes.itemCouplingFor(pipe.couplingTier(direction))));
                 }
             }
         }

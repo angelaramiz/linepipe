@@ -276,6 +276,15 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         return ports[direction.ordinal()];
     }
 
+    /** Stub H8-F1: el acople de liquidos se implementa en H8-F2. */
+    public int couplingTier(Direction direction) {
+        return 0;
+    }
+
+    public boolean installCoupling(Direction direction, int tier) {
+        return false;
+    }
+
     /** Mascara de 6 bits (Direction.ordinal) con los puertos instalados (H7-F2). */
     public int portMask() {
         int mask = 0;

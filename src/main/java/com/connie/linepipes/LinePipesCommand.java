@@ -335,8 +335,15 @@ public final class LinePipesCommand {
         VoxelShape selection = state.getShape(level, pos, CollisionContext.empty());
         VoxelShape collision = state.getCollisionShape(level, pos, CollisionContext.empty());
         int ports = PipeHitTest.portMask(level, pos);
+        int couplings = 0;
+        if (level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            couplings = pipe.couplingMask();
+        } else if (level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity liquid) {
+            couplings = 0;
+        }
         String line = "Forma: " + shapeText(selection) + " | Colision: " + shapeText(collision)
-            + " | Puertos: " + ports + " | dynamicShape: " + state.getBlock().hasDynamicShape();
+            + " | Puertos: " + ports + " | Acoples: " + couplings
+            + " | dynamicShape: " + state.getBlock().hasDynamicShape();
         context.getSource().sendSuccess(() -> Component.literal(line), false);
         return 1;
     }
