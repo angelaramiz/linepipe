@@ -516,6 +516,18 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     /** Cara de tanque para instalar un puerto de liquido (clic primero, luego la mas cercana). */
     @Nullable
     public static Direction fluidFaceFor(Level level, BlockPos pos, Direction face, Vec3 hit) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof LiquidPipeBlock) {
+            PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, face);
+            if ((pointed.isArm() || pointed.isPort()) && pointed.direction() != null
+                && hasFluidHandlerAt(level, pos, pointed.direction())) {
+                return pointed.direction();
+            }
+            if (pointed.isCore() && pointed.direction() != null
+                && hasFluidHandlerAt(level, pos, pointed.direction())) {
+                return pointed.direction();
+            }
+        }
         if (hasFluidHandlerAt(level, pos, face)) {
             return face;
         }
@@ -551,6 +563,17 @@ public class LiquidPipeBlock extends BaseEntityBlock {
 
     @Nullable
     public static Direction installedPortFor(LiquidPipeBlockEntity pipe, Direction face, Vec3 hit) {
+        Level pipeLevel = pipe.getLevel();
+        if (pipeLevel != null) {
+            BlockPos pipePos = pipe.getBlockPos();
+            PipeHitTest.Hit pointed = PipeHitTest.test(pipe.getBlockState(), pipeLevel, pipePos, hit, face);
+            if (pointed.isPort()) {
+                return pointed.direction();
+            }
+            if (pointed.isArm() && pointed.direction() != null && pipe.hasPort(pointed.direction())) {
+                return pointed.direction();
+            }
+        }
         if (pipe.hasPort(face)) {
             return face;
         }

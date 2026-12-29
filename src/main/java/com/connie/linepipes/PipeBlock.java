@@ -92,17 +92,19 @@ public class PipeBlock extends BaseEntityBlock {
             VoxelShape[] parts = new VoxelShape[7];
             parts[0] = value == PipeThickness.NORMAL
                 ? CORE : Block.box(low, low, low, high, high, high);
-            parts[1] = value == PipeThickness.NORMAL
+            // indice = 1 + Direction.ordinal() (DOWN, UP, NORTH, SOUTH, WEST, EAST):
+            // cada brazo debe coincidir con su direccion real (H7-F5).
+            parts[1 + Direction.NORTH.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_NORTH : Block.box(low, low, 0, high, high, low);
-            parts[2] = value == PipeThickness.NORMAL
+            parts[1 + Direction.SOUTH.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_SOUTH : Block.box(low, low, high, high, high, 16);
-            parts[3] = value == PipeThickness.NORMAL
+            parts[1 + Direction.WEST.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_WEST : Block.box(0, low, low, low, high, high);
-            parts[4] = value == PipeThickness.NORMAL
+            parts[1 + Direction.EAST.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_EAST : Block.box(high, low, low, 16, high, high);
-            parts[5] = value == PipeThickness.NORMAL
+            parts[1 + Direction.DOWN.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_DOWN : Block.box(low, 0, low, high, low, high);
-            parts[6] = value == PipeThickness.NORMAL
+            parts[1 + Direction.UP.ordinal()] = value == PipeThickness.NORMAL
                 ? ARM_UP : Block.box(low, high, low, high, 16, high);
             for (int mask = 0; mask < 64; mask++) {
                 VoxelShape shape = parts[0];
@@ -598,6 +600,18 @@ public class PipeBlock extends BaseEntityBlock {
      */
     @Nullable
     public static Direction inventoryFaceFor(Level level, BlockPos pos, Direction face, Vec3 hit) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof PipeBlock) {
+            PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, face);
+            if ((pointed.isArm() || pointed.isPort()) && pointed.direction() != null
+                && hasInventoryAt(level, pos, pointed.direction())) {
+                return pointed.direction();
+            }
+            if (pointed.isCore() && pointed.direction() != null
+                && hasInventoryAt(level, pos, pointed.direction())) {
+                return pointed.direction();
+            }
+        }
         if (hasInventoryAt(level, pos, face)) {
             return face;
         }
@@ -642,6 +656,17 @@ public class PipeBlock extends BaseEntityBlock {
      */
     @Nullable
     public static Direction installedPortFor(PipeBlockEntity pipe, Direction face, Vec3 hit) {
+        Level pipeLevel = pipe.getLevel();
+        if (pipeLevel != null) {
+            BlockPos pipePos = pipe.getBlockPos();
+            PipeHitTest.Hit pointed = PipeHitTest.test(pipe.getBlockState(), pipeLevel, pipePos, hit, face);
+            if (pointed.isPort()) {
+                return pointed.direction();
+            }
+            if (pointed.isArm() && pointed.direction() != null && pipe.hasPort(pointed.direction())) {
+                return pointed.direction();
+            }
+        }
         if (pipe.hasPort(face)) {
             return face;
         }
