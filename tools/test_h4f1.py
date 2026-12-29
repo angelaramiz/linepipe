@@ -203,7 +203,9 @@ def test_static_contract(check):
         if needle not in thickness_src:
             problems.append(f"PipeThickness sin {needle}")
     block_src = read(os.path.join(JAVA_DIR, "PipeBlock.java"))
-    for needle in ("PipeThickness thickness", "other.tier() == ownTier && other.thickness() == ownThickness",
+    for needle in ("PipeThickness thickness", "other.tier() == ownTier",
+                   "other.thickness() == ownThickness",
+                   "neighbourBlock instanceof WirelessPipeBlock",
                    "pipe.dropBuffer(level, pos)"):
         if needle not in block_src:
             problems.append(f"PipeBlock sin {needle}")
