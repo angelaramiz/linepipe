@@ -48,6 +48,8 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     private final PortMode[] modes = new PortMode[6];
     private final boolean[] ports = new boolean[6];
     private final PipeTier[] portTiers = new PipeTier[6];
+    /** Tier (1..4) del acople de liquidos instalado en cada cara (0 = ninguno), H8-F2. */
+    private final int[] couplingTiers = new int[6];
     private final boolean[] disconnected = new boolean[6];
     private final int[] priorities = new int[6];
     private final int[] orders = new int[6];
@@ -175,12 +177,17 @@ public class LiquidPipeBlockEntity extends BlockEntity {
 
     /** Hueco libre para este fluido: su canal propio o, si no lo tiene, un canal vacio. */
     public int roomForFluid(FluidStack fluid) {
+        return roomForFluid(fluid, channelCount());
+    }
+
+    /** Hueco libre limitado a los primeros maxChannels canales (acople H8-F2). */
+    public int roomForFluid(FluidStack fluid, int maxChannels) {
         if (fluid == null || fluid.isEmpty()) {
             return 0;
         }
         int capacity = channelCapacity();
         boolean emptySeen = false;
-        int count = channelCount();
+        int count = Math.min(channelCount(), Math.max(1, maxChannels));
         for (int i = 0; i < count; i++) {
             FluidStack channel = channels[i];
             if (channel == null || channel.isEmpty()) {
@@ -199,11 +206,16 @@ public class LiquidPipeBlockEntity extends BlockEntity {
      * canales dormidos. Devuelve los mB aceptados.
      */
     public int insertFluid(FluidStack input, boolean simulate) {
+        return insertFluid(input, simulate, channelCount());
+    }
+
+    /** Inserta fluido usando solo los primeros maxChannels canales (H8-F2). */
+    public int insertFluid(FluidStack input, boolean simulate, int maxChannels) {
         if (input == null || input.isEmpty() || input.getAmount() <= 0) {
             return 0;
         }
         int capacity = channelCapacity();
-        int active = channelCount();
+        int active = Math.min(channelCount(), Math.max(1, maxChannels));
         int existing = -1;
         int empty = -1;
         for (int i = 0; i < active; i++) {
@@ -276,13 +288,98 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         return ports[direction.ordinal()];
     }
 
-    /** Stub H8-F1: el acople de liquidos se implementa en H8-F2. */
     public int couplingTier(Direction direction) {
-        return 0;
+        return couplingTiers[direction.ordinal()];
     }
 
+    public boolean hasCoupling(Direction direction) {
+        return couplingTier(direction) > 0;
+    }
+
+    public int couplingMask() {
+        int mask = 0;
+        for (int i = 0; i < 6; i++) {
+            if (couplingTiers[i] > 0) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
+    /** Instala un acople de liquidos en esta cara (rechaza puerto/acople previo). */
     public boolean installCoupling(Direction direction, int tier) {
-        return false;
+        int index = direction.ordinal();
+        if (!PipeCouplings.validTier(true, tier) || ports[index] || couplingTiers[index] > 0) {
+            return false;
+        }
+        couplingTiers[index] = tier;
+        disconnected[index] = false;
+        refreshVisualState();
+        if (level instanceof ServerLevel server) {
+            LiquidPipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        return true;
+    }
+
+    public boolean removeCoupling(Direction direction) {
+        int index = direction.ordinal();
+        if (couplingTiers[index] <= 0) {
+            return false;
+        }
+        couplingTiers[index] = 0;
+        refreshVisualState();
+        if (level instanceof ServerLevel server) {
+            LiquidPipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        return true;
+    }
+
+    /** Quita el acople de esta cara y devuelve el item de su mismo tier. */
+    public boolean uninstallCoupling(Level currentLevel, Direction direction,
+                                     @Nullable net.minecraft.world.entity.player.Player player) {
+        int index = direction.ordinal();
+        int tier = couplingTiers[index];
+        if (tier <= 0) {
+            return false;
+        }
+        couplingTiers[index] = 0;
+        refreshVisualState();
+        if (currentLevel instanceof ServerLevel server) {
+            LiquidPipeBlock.refreshCouplingAt(server, worldPosition, direction);
+        }
+        net.minecraft.world.item.ItemStack stack =
+            new net.minecraft.world.item.ItemStack(LinePipes.liquidCouplingFor(tier));
+        if (player != null && !currentLevel.isClientSide) {
+            boolean stored = player.getInventory().add(stack);
+            if (!stored && !stack.isEmpty()) {
+                net.minecraft.world.Containers.dropItemStack(currentLevel, worldPosition.getX() + 0.5,
+                    worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+            }
+        } else {
+            net.minecraft.world.Containers.dropItemStack(currentLevel, worldPosition.getX() + 0.5,
+                worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+        }
+        return true;
+    }
+
+    /** Hueco de canal para un fluido dentro de los primeros maxChannels canales. */
+    public int channelSlotForFluid(FluidStack fluid, int maxChannels) {
+        if (fluid == null || fluid.isEmpty()) {
+            return -1;
+        }
+        int limit = Math.min(channelCount(), Math.max(1, maxChannels));
+        int empty = -1;
+        for (int i = 0; i < limit; i++) {
+            FluidStack channel = channels[i];
+            if (channel == null || channel.isEmpty()) {
+                if (empty < 0) {
+                    empty = i;
+                }
+            } else if (channel.isFluidEqual(fluid)) {
+                return i;
+            }
+        }
+        return empty;
     }
 
     /** Mascara de 6 bits (Direction.ordinal) con los puertos instalados (H7-F2). */
@@ -339,7 +436,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
 
     public boolean installPort(Direction direction, PipeTier tier) {
         int index = direction.ordinal();
-        if (ports[index]) {
+        if (ports[index] || couplingTiers[index] > 0) {
             return false;
         }
         PipeTier installed = tier == null ? PipeTier.COPPER : tier;
@@ -538,6 +635,11 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             prio[i] = priorities[i];
             order[i] = orders[i];
         }
+        byte[] couplingBytes = new byte[6];
+        for (int i = 0; i < 6; i++) {
+            couplingBytes[i] = (byte) couplingTiers[i];
+        }
+        tag.putByteArray("Couplings", couplingBytes);
         tag.putByteArray("Modes", modeBytes);
         tag.putByteArray("Ports", portBytes);
         tag.putByteArray("PortTiers", portTierBytes);
@@ -591,6 +693,14 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             ports[i] = false;
             portTiers[i] = PipeTier.COPPER;
             disconnected[i] = false;
+            couplingTiers[i] = 0;
+        }
+        if (tag.contains("Couplings", Tag.TAG_BYTE_ARRAY)) {
+            byte[] couplingBytes = tag.getByteArray("Couplings");
+            for (int i = 0; i < Math.min(6, couplingBytes.length); i++) {
+                int value = couplingBytes[i] & 0xFF;
+                couplingTiers[i] = PipeCouplings.validTier(true, value) ? value : 0;
+            }
         }
         if (tag.contains("Ports", Tag.TAG_BYTE_ARRAY)) {
             byte[] portBytes = tag.getByteArray("Ports");

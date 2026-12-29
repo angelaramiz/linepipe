@@ -29,6 +29,8 @@ public final class PipeCouplingShapes {
 
     private static final Map<Integer, List<float[]>> ITEM_BOXES = new HashMap<>();
     private static final VoxelShape[] ITEM_FACE = new VoxelShape[5 * 5 * 6];
+    private static final Map<Integer, List<float[]>> LIQUID_BOXES = new HashMap<>();
+    private static final VoxelShape[] LIQUID_FACE = new VoxelShape[5 * 5 * 6];
 
     static {
         for (int own = 0; own < PipeThickness.values().length; own++) {
@@ -39,6 +41,10 @@ public final class PipeCouplingShapes {
                     int index = (own * 5 + neighbor) * 6 + direction.ordinal();
                     ITEM_BOXES.put(index, List.copyOf(boxes));
                     ITEM_FACE[index] = shapeOf(boxes);
+                    List<float[]> liquidBoxes = computeLiquidBoxes(PipeThickness.values()[own],
+                        PipeThickness.values()[neighbor], direction);
+                    LIQUID_BOXES.put(index, List.copyOf(liquidBoxes));
+                    LIQUID_FACE[index] = shapeOf(liquidBoxes);
                 }
             }
         }
@@ -76,14 +82,108 @@ public final class PipeCouplingShapes {
         return result;
     }
 
-    /** Cajas del acople de liquidos (se completa en H8-F2/F3). */
-    public static List<float[]> liquidBoxes(PipeThickness own, PipeThickness neighbor, Direction face) {
-        return new ArrayList<>();
+    /** Forma de los acoples de liquidos presentes en la mascara de caras. */
+    public static VoxelShape liquidMaskShape(PipeThickness own, int couplingMask, int[] neighborOrdinals) {
+        VoxelShape result = Shapes.empty();
+        for (Direction direction : Direction.values()) {
+            if ((couplingMask & (1 << direction.ordinal())) == 0) {
+                continue;
+            }
+            int ord = neighborOrdinals == null || direction.ordinal() >= neighborOrdinals.length
+                ? own.ordinal() : neighborOrdinals[direction.ordinal()];
+            PipeThickness neighbor = PipeThickness.values()[Math.max(0,
+                Math.min(PipeThickness.values().length - 1, ord))];
+            result = Shapes.or(result, liquidFaceShape(own, neighbor, direction));
+        }
+        return result;
     }
 
-    /** Forma de los acoples de liquidos (se completa en H8-F2/F3). */
-    public static VoxelShape liquidMaskShape(PipeThickness own, int couplingMask, int[] neighborOrdinals) {
-        return Shapes.empty();
+    public static VoxelShape liquidFaceShape(PipeThickness own, PipeThickness neighbor, Direction face) {
+        return LIQUID_FACE[(own.ordinal() * 5 + neighbor.ordinal()) * 6 + face.ordinal()];
+    }
+
+    /** Cajas del acople de liquidos en la cara propia (pixeles 0..16). */
+    public static List<float[]> liquidBoxes(PipeThickness own, PipeThickness neighbor, Direction face) {
+        int index = (own.ordinal() * 5 + neighbor.ordinal()) * 6 + face.ordinal();
+        List<float[]> raw = LIQUID_BOXES.get(index);
+        List<float[]> out = new ArrayList<>(raw == null ? 0 : raw.size());
+        if (raw != null) {
+            for (float[] box : raw) {
+                out.add(box.clone());
+            }
+        }
+        return out;
+    }
+
+    /** Huella (lowU, highU, lowV, highV) de una carcasa de liquidos en una cara. */
+    public static float[] liquidFootprint(PipeThickness thickness, Direction face) {
+        if (thickness == PipeThickness.NORMAL) {
+            float low = thickness.low();
+            float high = thickness.high();
+            return new float[] {low, high, low, high};
+        }
+        int cols;
+        int rows;
+        int ordinal = thickness.ordinal();
+        if (ordinal == 1) {
+            cols = 2;
+            rows = 1;
+        } else if (ordinal == 2) {
+            cols = 2;
+            rows = 2;
+        } else if (ordinal == 3) {
+            cols = 3;
+            rows = 2;
+        } else {
+            cols = 3;
+            rows = 3;
+        }
+        float wx = cols * 4.2F + (cols - 1) * 1.0F;
+        float hy = rows * 4.2F + (rows - 1) * 1.0F;
+        float x0 = 8.0F - wx / 2.0F;
+        float x1 = 8.0F + wx / 2.0F;
+        float y0 = 8.0F - hy / 2.0F;
+        float y1 = 8.0F + hy / 2.0F;
+        float z0 = 8.0F - wx / 2.0F;
+        float z1 = 8.0F + wx / 2.0F;
+        float bz0 = 8.0F - hy / 2.0F;
+        float bz1 = 8.0F + hy / 2.0F;
+        if (face == Direction.NORTH || face == Direction.SOUTH) {
+            return new float[] {x0, x1, y0, y1};
+        }
+        if (face == Direction.WEST || face == Direction.EAST) {
+            return new float[] {y0, y1, z0, z1};
+        }
+        return new float[] {x0, x1, bz0, bz1};
+    }
+
+    /** Numero de canales (celdas) de la huella de un grosor de liquidos. */
+    public static int liquidCells(PipeThickness thickness) {
+        return thickness.liquidChannels();
+    }
+
+    private static List<float[]> computeLiquidBoxes(PipeThickness own, PipeThickness neighbor,
+                                                    Direction face) {
+        List<float[]> boxes = new ArrayList<>();
+        if (own.ordinal() < neighbor.ordinal()) {
+            int steps = neighbor.ordinal() - own.ordinal() + 1;
+            float slice = REDUCER_DEPTH / steps;
+            for (int k = neighbor.ordinal(); k >= own.ordinal(); k--) {
+                float level = neighbor.ordinal() - k;
+                float d0 = level * slice;
+                float d1 = d0 + slice;
+                float[] fp = liquidFootprint(PipeThickness.values()[k], face);
+                boxes.add(boxAlongFace(face, fp[0], fp[1], fp[2], fp[3], d0, d1));
+            }
+        } else {
+            float[] fp = liquidFootprint(own, face);
+            float lowU = Math.max(0F, fp[0] - SLEEVE_BULGE);
+            float highU = Math.min(16F, fp[1] + SLEEVE_BULGE);
+            float lowV = Math.max(0F, fp[2] - SLEEVE_BULGE);
+            float highV = Math.min(16F, fp[3] + SLEEVE_BULGE);
+            boxes.add(boxAlongFace(face, lowU, highU, lowV, highV, 0F, SLEEVE_DEPTH));
+        }
+        return boxes;
     }
 
     public static VoxelShape itemFaceShape(PipeThickness own, PipeThickness neighbor, Direction face) {

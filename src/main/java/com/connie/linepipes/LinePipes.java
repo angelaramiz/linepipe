@@ -161,6 +161,16 @@ public final class LinePipes {
     public static final RegistryObject<Item> ITEM_COUPLING_T3 = ITEMS.register("item_coupling_t3",
         () -> new CouplingItem(new Item.Properties(), false, 3));
 
+    // --- Acoples de liquidos H8-F2: T1 2x, T2 4x, T3 8x, T4 16x --------
+    public static final RegistryObject<Item> LIQUID_COUPLING_T1 = ITEMS.register("liquid_coupling_t1",
+        () -> new CouplingItem(new Item.Properties(), true, 1));
+    public static final RegistryObject<Item> LIQUID_COUPLING_T2 = ITEMS.register("liquid_coupling_t2",
+        () -> new CouplingItem(new Item.Properties(), true, 2));
+    public static final RegistryObject<Item> LIQUID_COUPLING_T3 = ITEMS.register("liquid_coupling_t3",
+        () -> new CouplingItem(new Item.Properties(), true, 3));
+    public static final RegistryObject<Item> LIQUID_COUPLING_T4 = ITEMS.register("liquid_coupling_t4",
+        () -> new CouplingItem(new Item.Properties(), true, 4));
+
     /** Adaptador universal entre grosores del mismo metal (H4-F3). */
     public static final RegistryObject<Block> ADAPTER = BLOCKS.register("adapter",
         () -> new AdapterBlock(BlockBehaviour.Properties.of()
@@ -341,6 +351,10 @@ public final class LinePipes {
                 output.accept(ITEM_COUPLING_T1.get());
                 output.accept(ITEM_COUPLING_T2.get());
                 output.accept(ITEM_COUPLING_T3.get());
+                output.accept(LIQUID_COUPLING_T1.get());
+                output.accept(LIQUID_COUPLING_T2.get());
+                output.accept(LIQUID_COUPLING_T3.get());
+                output.accept(LIQUID_COUPLING_T4.get());
                 output.accept(ADAPTER_ITEM.get());
                 for (WirelessRange range : WirelessRange.values()) {
                     output.accept(wirelessItemFor(range));
@@ -605,6 +619,16 @@ public final class LinePipes {
         };
     }
 
+    /** Item de acople de liquidos para un tier 1..4 (H8-F2). */
+    public static Item liquidCouplingFor(int tier) {
+        return switch (tier) {
+            case 1 -> LIQUID_COUPLING_T1.get();
+            case 2 -> LIQUID_COUPLING_T2.get();
+            case 3 -> LIQUID_COUPLING_T3.get();
+            default -> LIQUID_COUPLING_T4.get();
+        };
+    }
+
     /** Port item registered for a tier. */
     public static Item portItemFor(PipeTier tier) {
         return switch (tier) {
@@ -661,6 +685,10 @@ public final class LinePipes {
             event.accept(ITEM_COUPLING_T1.get());
             event.accept(ITEM_COUPLING_T2.get());
             event.accept(ITEM_COUPLING_T3.get());
+            event.accept(LIQUID_COUPLING_T1.get());
+            event.accept(LIQUID_COUPLING_T2.get());
+            event.accept(LIQUID_COUPLING_T3.get());
+            event.accept(LIQUID_COUPLING_T4.get());
             event.accept(TEST_TANK_ITEM.get());
         }
     }

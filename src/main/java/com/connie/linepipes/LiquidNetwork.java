@@ -152,21 +152,43 @@ public final class LiquidNetwork {
         final boolean tooLarge;
         final long builtTick;
         final PipeTier tier;
+        final PipeTier traversalTier;
         final PipeThickness thickness;
+        final boolean coupled;
+        final int intervalTicks;
+        final double effectivePerSecond;
+        final int effectiveFluidPerCycle;
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeThickness thickness) {
+            this(controller, dispatcher, pipes, tooLarge, builtTick, tier, tier, thickness, false,
+                (tier == null ? PipeTier.COPPER : tier).naturalIntervalTicks(),
+                (tier == null ? PipeTier.COPPER : tier).fluidPerSecondAtThickness(
+                    thickness == null ? 1 : thickness.multiplier()),
+                (tier == null ? PipeTier.COPPER : tier).fluidPerCycleAtThickness(
+                    thickness == null ? 1 : thickness.multiplier()));
+        }
+
+        Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
+                  long builtTick, PipeTier tier, PipeTier traversalTier, PipeThickness thickness,
+                  boolean coupled, int intervalTicks, double effectivePerSecond,
+                  int effectiveFluidPerCycle) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
             this.tooLarge = tooLarge;
             this.builtTick = builtTick;
             this.tier = tier == null ? PipeTier.COPPER : tier;
+            this.traversalTier = traversalTier == null ? this.tier : traversalTier;
             this.thickness = thickness == null ? PipeThickness.NORMAL : thickness;
+            this.coupled = coupled;
+            this.intervalTicks = Math.max(1, intervalTicks);
+            this.effectivePerSecond = effectivePerSecond;
+            this.effectiveFluidPerCycle = Math.max(1, effectiveFluidPerCycle);
         }
 
         int naturalIntervalTicks() {
-            return tier.naturalIntervalTicks();
+            return intervalTicks;
         }
     }
 
@@ -276,6 +298,11 @@ public final class LiquidNetwork {
         if (pipes.isEmpty()) {
             return 0;
         }
+        if (component.coupled) {
+            // Un ciclo manual en una red acoplada no debe disparar justo despues
+            // un ciclo natural pendiente y duplicar el caudal medido.
+            be.setLastNaturalDispatchTick(level.getGameTime());
+        }
         return runCycle(component, pipes, be, true);
     }
 
@@ -290,9 +317,8 @@ public final class LiquidNetwork {
                                 boolean deliverNew) {
         be.setLastMoved(0);
         int multiplier = component.thickness.multiplier();
-        int networkLimit = component.tier.fluidPerCycleAtThickness(multiplier);
-        Map<Node, Integer> distances = distances(component.controller, pipes,
-            component.tier, component.thickness);
+        int networkLimit = component.effectiveFluidPerCycle;
+        Map<Node, Integer> distances = distances(component.controller, pipes, component);
         List<Port> ports = collectPorts(pipes, distances);
         if (ports.isEmpty()) {
             be.setLastMoved(0);
@@ -302,18 +328,18 @@ public final class LiquidNetwork {
         for (Port port : ports) {
             portLimit[port.index] = port.portTier.fluidPerCycleAtThickness(multiplier);
         }
-        Map<Node, List<Node>> edges = directedEdges(pipes);
+        Map<Node, List<Node>> edges = directedEdges(pipes, component);
         Map<Node, Map<Node, Integer>> distancesByPipe = new HashMap<>();
         int effectiveChannels = component.thickness.liquidChannels();
         Set<Fluid> admittedFluids = new HashSet<>();
         FluidBudget budget = new FluidBudget(networkLimit, portLimit, ports.size(),
             effectiveChannels, admittedFluids);
-        int moved = flushAllBuffers(pipes, ports, edges, budget, distancesByPipe);
-        pumpSources(ports, edges, budget);
+        int moved = flushAllBuffers(pipes, ports, edges, budget, distancesByPipe, effectiveChannels);
+        pumpSources(ports, edges, budget, effectiveChannels);
         if (deliverNew) {
             FluidBudget delivery = new FluidBudget(networkLimit, portLimit, ports.size(),
                 effectiveChannels, admittedFluids);
-            moved += flushAllBuffers(pipes, ports, edges, delivery, distancesByPipe);
+            moved += flushAllBuffers(pipes, ports, edges, delivery, distancesByPipe, effectiveChannels);
         }
         be.setLastMoved(moved);
         return moved;
@@ -321,7 +347,8 @@ public final class LiquidNetwork {
 
     private static int flushAllBuffers(List<Node> pipes, List<Port> ports,
                                        Map<Node, List<Node>> edges, FluidBudget budget,
-                                       Map<Node, Map<Node, Integer>> distancesByPipe) {
+                                       Map<Node, Map<Node, Integer>> distancesByPipe,
+                                       int maxChannels) {
         int moved = 0;
         for (Node pipeNode : pipes) {
             if (!pipeNode.level().isLoaded(pipeNode.pos())
@@ -331,18 +358,20 @@ public final class LiquidNetwork {
             }
             Map<Node, Integer> fromPipe = distancesByPipe.computeIfAbsent(
                 pipeNode, start -> directedDistances(start, edges));
-            moved += flushPipe(owner, ports, fromPipe, budget);
+            moved += flushPipe(owner, ports, fromPipe, budget, maxChannels);
         }
         return moved;
     }
 
     private static int flushPipe(LiquidPipeBlockEntity owner, List<Port> ports,
-                                 Map<Node, Integer> distancesFromPipe, FluidBudget budget) {
+                                 Map<Node, Integer> distancesFromPipe, FluidBudget budget,
+                                 int maxChannels) {
         int moved = 0;
         boolean progressed = true;
         while (progressed) {
             progressed = false;
-            for (int channel = 0; channel < owner.channelCount(); channel++) {
+            int activeChannels = Math.min(owner.channelCount(), Math.max(1, maxChannels));
+            for (int channel = 0; channel < activeChannels; channel++) {
                 FluidStack content = owner.channel(channel);
                 if (content.isEmpty()) {
                     continue;
@@ -391,7 +420,7 @@ public final class LiquidNetwork {
     }
 
     private static int pumpSources(List<Port> ports, Map<Node, List<Node>> edges,
-                                   FluidBudget budget) {
+                                   FluidBudget budget, int maxChannels) {
         int pumped = 0;
         for (Port source : ports) {
             if (!source.canSource()) {
@@ -406,7 +435,7 @@ public final class LiquidNetwork {
                 if (budget.sourceRemaining(source.index, fluid) <= 0) {
                     continue;
                 }
-                int room = source.owner.roomForFluid(probe);
+                int room = source.owner.roomForFluid(probe, maxChannels);
                 if (room <= 0 || !budget.admits(fluid)) {
                     continue;
                 }
@@ -418,12 +447,14 @@ public final class LiquidNetwork {
                 if (destinations.isEmpty()) {
                     continue;
                 }
-                while (budget.sourceRemaining(source.index, fluid) > 0) {
-                    room = source.owner.roomForFluid(probe);
+                while (budget.sourceRemaining(source.index, fluid) > 0
+                    && budget.networkRemaining(fluid) > 0) {
+                    room = source.owner.roomForFluid(probe, maxChannels);
                     if (room <= 0) {
                         break;
                     }
-                    int allow = Math.min(budget.sourceRemaining(source.index, fluid), room);
+                    int allow = Math.min(Math.min(budget.sourceRemaining(source.index, fluid),
+                        budget.networkRemaining(fluid)), room);
                     FluidStack simulated = source.handler.drain(
                         new FluidStack(fluid, allow), IFluidHandler.FluidAction.SIMULATE);
                     if (simulated.isEmpty()) {
@@ -438,7 +469,7 @@ public final class LiquidNetwork {
                     if (drained.isEmpty()) {
                         break;
                     }
-                    int inserted = source.owner.insertFluid(drained.copy(), false);
+                    int inserted = source.owner.insertFluid(drained.copy(), false, maxChannels);
                     if (inserted < drained.getAmount()) {
                         FluidStack rest = new FluidStack(drained, drained.getAmount() - inserted);
                         source.handler.fill(rest, IFluidHandler.FluidAction.EXECUTE);
@@ -499,9 +530,18 @@ public final class LiquidNetwork {
         }
     }
 
+    private static boolean liquidEdgeAllowed(Node pipeNode, BlockState state, LiquidPipeBlock pipeBlock,
+                                             Direction direction, BlockState nextState,
+                                             LiquidPipeBlock other) {
+        if (PipeCouplings.liquidCoupled(pipeNode.level(), pipeNode.pos(), direction)) {
+            return true;
+        }
+        return other.tier() == pipeBlock.tier() && other.thickness() == pipeBlock.thickness();
+    }
+
     private static List<Node> undirectedNeighbors(Node pipeNode, BlockState state, PipeTier tier) {
         List<Node> result = new ArrayList<>();
-        if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock) || pipeBlock.tier() != tier) {
+        if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock)) {
             return result;
         }
         ServerLevel level = pipeNode.level();
@@ -517,14 +557,14 @@ public final class LiquidNetwork {
             BlockState nextState = level.getBlockState(next);
             Block nextBlock = nextState.getBlock();
             if (nextBlock instanceof LiquidPipeBlock other) {
-                if (other.tier() != tier || other.thickness() != pipeBlock.thickness()) {
+                if (!liquidEdgeAllowed(pipeNode, state, pipeBlock, direction, nextState, other)) {
                     continue;
                 }
                 if (nextState.getValue(LiquidPipeBlock.ARMS.get(direction.getOpposite())).connected()) {
                     addNode(result, new Node(level, next));
                 }
             } else if (nextBlock instanceof AdapterBlock) {
-                for (AdapterExit exit : adapterExits(level, next, tier)) {
+                for (AdapterExit exit : adapterExits(level, next, pipeBlock.tier())) {
                     if (!exit.pipe().equals(pipePos)) {
                         addNode(result, new Node(level, exit.pipe()));
                     }
@@ -534,7 +574,7 @@ public final class LiquidNetwork {
         return result;
     }
 
-    private static Map<Node, List<Node>> directedEdges(List<Node> pipes) {
+    private static Map<Node, List<Node>> directedEdges(List<Node> pipes, Component component) {
         Set<Node> allowed = new HashSet<>(pipes);
         Map<Node, List<Node>> edges = new HashMap<>();
         for (Node node : pipes) {
@@ -560,8 +600,8 @@ public final class LiquidNetwork {
                     Block neighbourBlock = neighbourState.getBlock();
                     Node neighbourNode = new Node(level, neighbourPos);
                     if (neighbourBlock instanceof LiquidPipeBlock otherPipe) {
-                        if (!allowed.contains(neighbourNode) || otherPipe.tier() != pipeBlock.tier()
-                            || otherPipe.thickness() != pipeBlock.thickness()
+                        if (!allowed.contains(neighbourNode)
+                            || !liquidEdgeAllowed(node, state, pipeBlock, direction, neighbourState, otherPipe)
                             || !neighbourState.getValue(
                                 LiquidPipeBlock.ARMS.get(direction.getOpposite())).connected()) {
                             continue;
@@ -581,8 +621,7 @@ public final class LiquidNetwork {
                                 continue;
                             }
                             BlockState exitState = level.getBlockState(exit.pipe());
-                            if (!(exitState.getBlock() instanceof LiquidPipeBlock exitPipe)
-                                || exitPipe.tier() != pipeBlock.tier()) {
+                            if (!(exitState.getBlock() instanceof LiquidPipeBlock)) {
                                 continue;
                             }
                             FlowArrow entering = exitState.getValue(
@@ -617,8 +656,7 @@ public final class LiquidNetwork {
         return distances;
     }
 
-    private static Map<Node, Integer> distances(Node start, List<Node> pipes, PipeTier networkTier,
-                                                PipeThickness networkThickness) {
+    private static Map<Node, Integer> distances(Node start, List<Node> pipes, Component component) {
         Set<Node> allowed = new HashSet<>(pipes);
         Map<Node, Integer> distances = new HashMap<>();
         if (!start.level().isLoaded(start.pos())) {
@@ -635,18 +673,16 @@ public final class LiquidNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(current.pos());
-            if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock)
-                || pipeBlock.tier() != networkTier) {
+            if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock)) {
                 continue;
             }
-            for (Node next : undirectedNeighbors(current, state, networkTier)) {
+            for (Node next : undirectedNeighbors(current, state, pipeBlock.tier())) {
                 if (!allowed.contains(next) || distances.containsKey(next)
                     || !next.level().isLoaded(next.pos())) {
                     continue;
                 }
                 BlockState nextState = next.level().getBlockState(next.pos());
-                if (!(nextState.getBlock() instanceof LiquidPipeBlock nextPipe)
-                    || nextPipe.tier() != networkTier) {
+                if (!(nextState.getBlock() instanceof LiquidPipeBlock)) {
                     continue;
                 }
                 distances.put(next, nextDistance);
@@ -783,19 +819,24 @@ public final class LiquidNetwork {
             return new Component(start, start, List.of(), false, now,
                 PipeTier.COPPER, PipeThickness.NORMAL);
         }
-        PipeTier tier = PipeTier.COPPER;
-        PipeThickness bottleneck = PipeThickness.NORMAL;
+        PipeTier startTier = PipeTier.COPPER;
         BlockState startState = startLevel.getBlockState(start.pos());
         if (startState.getBlock() instanceof LiquidPipeBlock startPipe) {
-            tier = startPipe.tier();
-            bottleneck = startPipe.thickness();
+            startTier = startPipe.tier();
         }
+        PipeThickness bottleneck = null;
         List<Node> pipes = new ArrayList<>();
         Set<Node> seen = new HashSet<>();
         ArrayDeque<Node> queue = new ArrayDeque<>();
         queue.add(start);
         seen.add(start);
         boolean tooLarge = false;
+        boolean coupled = false;
+        int maxInterval = 0;
+        double minRate = Double.MAX_VALUE;
+        double slowestRate = Double.MAX_VALUE;
+        PipeTier slowestTier = null;
+        boolean anyNode = false;
         while (!queue.isEmpty()) {
             Node current = queue.poll();
             ServerLevel level = current.level();
@@ -804,7 +845,7 @@ public final class LiquidNetwork {
                 continue;
             }
             BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock) || pipeBlock.tier() != tier) {
+            if (!(state.getBlock() instanceof LiquidPipeBlock pipeBlock)) {
                 continue;
             }
             if (pipes.size() >= MAX_NETWORK_PIPES) {
@@ -812,10 +853,31 @@ public final class LiquidNetwork {
                 break;
             }
             pipes.add(current);
-            if (pipeBlock.thickness().multiplier() < bottleneck.multiplier()) {
-                bottleneck = pipeBlock.thickness();
+            anyNode = true;
+            PipeTier nodeTier = pipeBlock.tier();
+            PipeThickness nodeThickness = pipeBlock.thickness();
+            if (bottleneck == null || nodeThickness.multiplier() < bottleneck.multiplier()) {
+                bottleneck = nodeThickness;
             }
-            for (Node next : undirectedNeighbors(current, state, tier)) {
+            int nodeInterval = nodeTier == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS
+                : LinePipes.TRANSFER_INTERVAL;
+            maxInterval = Math.max(maxInterval, nodeInterval);
+            double nodeRate = PipeCouplings.liquidPipePerSecond(nodeTier, nodeThickness);
+            minRate = Math.min(minRate, nodeRate);
+            if (nodeRate < slowestRate - 1e-9
+                || (Math.abs(nodeRate - slowestRate) <= 1e-9 && slowestTier != null
+                    && nodeTier.ordinal() < slowestTier.ordinal())) {
+                slowestRate = nodeRate;
+                slowestTier = nodeTier;
+            }
+            for (Direction direction : Direction.values()) {
+                if (state.getValue(LiquidPipeBlock.ARMS.get(direction)).connected()
+                    && PipeCouplings.liquidCoupled(level, pos, direction)) {
+                    coupled = true;
+                    break;
+                }
+            }
+            for (Node next : undirectedNeighbors(current, state, nodeTier)) {
                 if (!seen.add(next)) {
                     continue;
                 }
@@ -824,6 +886,18 @@ public final class LiquidNetwork {
                 }
             }
         }
+        if (bottleneck == null) {
+            bottleneck = PipeThickness.NORMAL;
+        }
+        if (!anyNode) {
+            minRate = PipeTier.COPPER.fluidPerSecondAtThickness(1);
+            maxInterval = LinePipes.TRANSFER_INTERVAL;
+        }
+        if (maxInterval <= 0) {
+            maxInterval = LinePipes.TRANSFER_INTERVAL;
+        }
+        int effectivePerCycle = (int) Math.max(1L, Math.round(minRate * maxInterval / 20.0));
+        PipeTier displayTier = coupled ? (slowestTier == null ? startTier : slowestTier) : startTier;
         Node controller = pipes.isEmpty() ? start : Collections.min(pipes, NODE_ORDER);
         Node dispatcher = null;
         for (Node pipe : pipes) {
@@ -838,7 +912,7 @@ public final class LiquidNetwork {
             dispatcher = controller;
         }
         return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now,
-            tier, bottleneck);
+            displayTier, startTier, bottleneck, coupled, maxInterval, minRate, effectivePerCycle);
     }
 
     private static boolean canTick(ServerLevel level, BlockPos pos) {
@@ -1007,9 +1081,9 @@ public final class LiquidNetwork {
         PipeTier networkTier = component.tier;
         PipeThickness thickness = component.thickness;
         int multiplier = thickness.multiplier();
-        int perCycle = networkTier.fluidPerCycleAtThickness(multiplier);
-        int perSecond = networkTier.fluidPerSecondAtThickness(multiplier);
-        Map<Node, Integer> distances = distances(controllerNode, pipes, networkTier, thickness);
+        int perCycle = component.effectiveFluidPerCycle;
+        int perSecond = (int) Math.round(component.effectivePerSecond);
+        Map<Node, Integer> distances = distances(controllerNode, pipes, component);
         List<Port> ports = collectPorts(pipes, distances);
         lines.add("Red de liquidos de " + pipes.size() + " tubos, controlador en "
             + controllerNode.pos().toShortString() + " (tier " + networkTier.id() + ", "
@@ -1037,6 +1111,28 @@ public final class LiquidNetwork {
         for (Node pipeNode : pipes) {
             if (!pipeNode.level().isLoaded(pipeNode.pos())) {
                 continue;
+            }
+            if (pipeNode.level().getBlockEntity(pipeNode.pos()) instanceof LiquidPipeBlockEntity couponOwner) {
+                BlockState couponState = pipeNode.level().getBlockState(pipeNode.pos());
+                for (Direction face : Direction.values()) {
+                    int ct = couponOwner.couplingTier(face);
+                    if (ct <= 0) {
+                        continue;
+                    }
+                    BlockPos otherPos = pipeNode.pos().relative(face);
+                    BlockState otherState = pipeNode.level().getBlockState(otherPos);
+                    if (couponState.getBlock() instanceof LiquidPipeBlock aPipe
+                        && otherState.getBlock() instanceof LiquidPipeBlock bPipe) {
+                        int open = Math.min(aPipe.thickness().liquidChannels(),
+                            bPipe.thickness().liquidChannels());
+                        int total = Math.max(aPipe.thickness().liquidChannels(),
+                            bPipe.thickness().liquidChannels());
+                        lines.add("  Acople liquido T" + ct + " en " + pipeNode.pos().toShortString()
+                            + " cara " + face.getName() + ": " + aPipe.tier().id() + " "
+                            + aPipe.thickness().id() + " <-> " + bPipe.tier().id() + " "
+                            + bPipe.thickness().id() + " · canales abiertos " + open + "/" + total);
+                    }
+                }
             }
             if (pipeNode.level().getBlockEntity(pipeNode.pos()) instanceof LiquidPipeBlockEntity pipe) {
                 int used = usedChannels(pipe);

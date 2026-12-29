@@ -196,9 +196,22 @@ public class LiquidPipeBlock extends BaseEntityBlock {
                 mask |= 1 << direction.ordinal();
             }
         }
-        int ports = level != null && pos != null && level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity pipe
-            ? pipe.portMask() : 0;
-        return PipePortShapes.withPorts(SHAPES[thickness.ordinal()][mask], thickness, mask, ports, true);
+        int ports = 0;
+        int couplingMask = 0;
+        int[] neighbors = new int[6];
+        if (level != null && pos != null && level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity pipe) {
+            ports = pipe.portMask();
+            for (Direction direction : Direction.values()) {
+                int coupling = PipeCouplings.activeLiquidTier(level, pos, direction);
+                if (coupling > 0) {
+                    couplingMask |= 1 << direction.ordinal();
+                    PipeThickness neighbor = PipeCouplings.neighborLiquidThickness(level, pos, direction);
+                    neighbors[direction.ordinal()] = neighbor == null ? thickness.ordinal() : neighbor.ordinal();
+                }
+            }
+        }
+        return PipePortShapes.withPorts(SHAPES[thickness.ordinal()][mask], thickness, mask, ports,
+            couplingMask, neighbors, true);
     }
 
     @Nullable
@@ -291,7 +304,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
                     BlockState neighbourState = level.getBlockState(neighbour);
                     Block neighbourBlock = neighbourState.getBlock();
                     if (neighbourBlock instanceof LiquidPipeBlock other) {
-                        connect = other.tier() == ownTier && other.thickness() == ownThickness;
+                        connect = (other.tier() == ownTier && other.thickness() == ownThickness)
+                            || PipeCouplings.liquidCoupled(level, pos, direction);
                     } else if (neighbourBlock instanceof AdapterBlock) {
                         connect = true;
                     } else if (pipeEntity != null && pipeEntity.hasPort(direction)) {
@@ -341,8 +355,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         LiquidPipeBlockEntity neighbourEntity = null;
         if (level.isLoaded(neighbourPos)
             && level.getBlockState(neighbourPos).getBlock() instanceof LiquidPipeBlock other
-            && other.tier() == pipe.tier()
-            && other.thickness() == pipe.thickness()
+            && ((other.tier() == pipe.tier() && other.thickness() == pipe.thickness())
+                || PipeCouplings.liquidCoupled(level, pos, direction))
             && level.getBlockEntity(neighbourPos) instanceof LiquidPipeBlockEntity otherEntity) {
             neighbourEntity = otherEntity;
             neighbourEntity.setDisconnected(direction.getOpposite(), disconnected);
@@ -353,6 +367,27 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         }
         LiquidNetwork.invalidate(level);
         return disconnected;
+    }
+
+    /** Recomputation and client notification after installing/removing a liquid coupling. */
+    public static void refreshCouplingAt(ServerLevel server, BlockPos pos, Direction face) {
+        BlockPos neighborPos = pos.relative(face);
+        for (BlockPos target : new BlockPos[] {pos, neighborPos}) {
+            if (!server.isLoaded(target)) {
+                continue;
+            }
+            BlockState state = server.getBlockState(target);
+            if (!(state.getBlock() instanceof LiquidPipeBlock)) {
+                continue;
+            }
+            BlockState updated = computeConnections(server, target, state);
+            if (updated != state) {
+                server.setBlock(target, updated, Block.UPDATE_ALL);
+            } else {
+                server.sendBlockUpdated(target, state, state, 3);
+            }
+        }
+        LiquidNetwork.invalidate(server);
     }
 
     private static void refreshManualConnection(Level level, BlockPos pos, LiquidPipeBlockEntity entity) {
@@ -420,6 +455,10 @@ public class LiquidPipeBlock extends BaseEntityBlock {
                 if (pipe.hasPort(direction)) {
                     Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
                         pos.getZ() + 0.5, new ItemStack(LinePipes.portItemFor(pipe.portTier(direction))));
+                }
+                if (pipe.couplingTier(direction) > 0) {
+                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                        pos.getZ() + 0.5, new ItemStack(LinePipes.liquidCouplingFor(pipe.couplingTier(direction))));
                 }
             }
         }

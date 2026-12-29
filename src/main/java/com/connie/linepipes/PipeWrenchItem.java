@@ -238,6 +238,13 @@ public class PipeWrenchItem extends Item {
         Vec3 center = Vec3.atCenterOf(pos);
         Vec3 hit = context.getClickLocation();
         PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit, clickedFace);
+        if (pointed.isCoupling()) {
+            Direction couplingFace = pointed.direction();
+            if (player != null && player.isShiftKeyDown()) {
+                return removeLiquidCoupling(level, pos, pipe, couplingFace, player);
+            }
+            return rotateLiquidArm(level, pos, state, pipe, couplingFace, player);
+        }
         if (pointed.isPort()) {
             Direction port = pointed.direction();
             if (player != null && player.isShiftKeyDown()) {
@@ -280,6 +287,12 @@ public class PipeWrenchItem extends Item {
             }
             return InteractionResult.CONSUME;
         }
+        return rotateLiquidArm(level, pos, state, pipe, arm, player);
+    }
+
+    private static InteractionResult rotateLiquidArm(Level level, BlockPos pos, BlockState state,
+                                                      LiquidPipeBlockEntity pipe, Direction arm,
+                                                      @Nullable Player player) {
         ArmState current = state.getValue(LiquidPipeBlock.ARMS.get(arm));
         FlowArrow next = current.arrow().next();
         LiquidPipeBlock.setArrow(level, pos, arm, next);
@@ -288,6 +301,36 @@ public class PipeWrenchItem extends Item {
         if (player != null) {
             player.displayClientMessage(arrowMessage(pipe, arm, next), true);
         }
+        return InteractionResult.CONSUME;
+    }
+
+    private static InteractionResult removeLiquidCoupling(Level level, BlockPos pos,
+                                                           LiquidPipeBlockEntity pipe,
+                                                           Direction face, Player player) {
+        int tier = pipe.couplingTier(face);
+        LiquidPipeBlockEntity owner = pipe;
+        BlockPos ownerPos = pos;
+        Direction ownerFace = face;
+        if (tier <= 0) {
+            BlockPos neighborPos = pos.relative(face);
+            if (level.getBlockEntity(neighborPos) instanceof LiquidPipeBlockEntity other
+                && other.couplingTier(face.getOpposite()) > 0) {
+                tier = other.couplingTier(face.getOpposite());
+                owner = other;
+                ownerPos = neighborPos;
+                ownerFace = face.getOpposite();
+            }
+        }
+        if (tier <= 0) {
+            player.displayClientMessage(Component.translatable("linepipes.message.coupling_not_found"), true);
+            return InteractionResult.CONSUME;
+        }
+        owner.uninstallCoupling(level, ownerFace, player);
+        level.playSound(null, ownerPos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+            SoundSource.BLOCKS, 0.7F, 1.0F);
+        player.displayClientMessage(Component.translatable("linepipes.message.coupling_removed",
+            Component.translatable("linepipes.face." + face.getName()),
+            Component.translatable("linepipes.coupling.tier", tier)), true);
         return InteractionResult.CONSUME;
     }
 

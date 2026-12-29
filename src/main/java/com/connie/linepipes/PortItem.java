@@ -132,16 +132,20 @@ public class PortItem extends Item {
     }
 
     private static boolean hasCouplingAtUnion(Level level, BlockPos pos, Direction face, boolean liquid) {
-        int tier = liquid ? PipeCouplings.activeLiquidTier(level, pos, face)
-            : PipeCouplings.activeItemTier(level, pos, face);
-        if (tier > 0) {
+        if (liquid) {
+            if (level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity own && own.couplingTier(face) > 0) {
+                return true;
+            }
+            BlockPos neighbor = pos.relative(face);
+            return level.getBlockEntity(neighbor) instanceof LiquidPipeBlockEntity other
+                && other.couplingTier(face.getOpposite()) > 0;
+        }
+        if (level.getBlockEntity(pos) instanceof PipeBlockEntity own && own.couplingTier(face) > 0) {
             return true;
         }
         BlockPos neighbor = pos.relative(face);
-        if (liquid) {
-            return level.getBlockEntity(pos) instanceof LiquidPipeBlockEntity own && own.hasPort(face) && false;
-        }
-        return level.getBlockEntity(pos) instanceof PipeBlockEntity own && own.couplingTier(face) > 0;
+        return level.getBlockEntity(neighbor) instanceof PipeBlockEntity other
+            && other.couplingTier(face.getOpposite()) > 0;
     }
 
     private static boolean hasCapability(Level level, BlockPos pos, Direction side,
