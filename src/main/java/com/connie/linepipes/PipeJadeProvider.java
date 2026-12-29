@@ -3,6 +3,11 @@ package com.connie.linepipes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.BlockHitResult;
+import snownee.jade.api.ui.IElement;
+import snownee.jade.api.ui.IElementHelper;
+import snownee.jade.impl.ui.SubTextElement;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -36,8 +41,20 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
 
     @Override
     public void appendServerData(CompoundTag data, BlockAccessor accessor) {
+        BlockHitResult hit = accessor.getHitResult();
+        PipeHitTest.Hit pointed = hit == null ? null
+            : PipeHitTest.test(accessor.getBlockState(), accessor.getLevel(),
+                accessor.getPosition(), hit);
         if (accessor.getBlockState().getBlock() instanceof LiquidPipeBlock
             && accessor.getBlockEntity() instanceof LiquidPipeBlockEntity liquid) {
+            if (pointed != null && pointed.isPort()) {
+                CompoundTag port = PipeDisplayData.buildPort(liquid, accessor.getBlockState(),
+                    pointed.direction());
+                if (port.getBoolean(PipeDisplayData.PORT_POINTED)) {
+                    data.merge(port);
+                    return;
+                }
+            }
             data.merge(PipeDisplayData.build(liquid, accessor.getBlockState()));
             return;
         }
@@ -45,12 +62,43 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             || !(accessor.getBlockEntity() instanceof PipeBlockEntity pipe)) {
             return;
         }
+        if (pointed != null && pointed.isPort()) {
+            CompoundTag port = PipeDisplayData.buildPort(pipe, accessor.getBlockState(),
+                pointed.direction());
+            if (port.getBoolean(PipeDisplayData.PORT_POINTED)) {
+                data.merge(port);
+                return;
+            }
+        }
         data.merge(PipeDisplayData.build(pipe, accessor.getBlockState()));
+    }
+
+    @Override
+    public IElement getIcon(BlockAccessor accessor, IPluginConfig config, IElement currentIcon) {
+        CompoundTag data = accessor.getServerData();
+        if (data.getBoolean(PipeDisplayData.PORT_POINTED)) {
+            PipeTier tier = PipeTier.byName(data.getString(PipeDisplayData.PORT_TIER));
+            if (tier != null) {
+                return IElementHelper.get().item(new ItemStack(LinePipes.portItemFor(tier)));
+            }
+        }
+        return currentIcon;
     }
 
     @Override
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         CompoundTag data = accessor.getServerData();
+        if (data.getBoolean(PipeDisplayData.PORT_POINTED)) {
+            java.util.List<Component> lines = PipeDisplayData.portTooltip(data);
+            for (int i = 0; i < lines.size(); i++) {
+                if (i == lines.size() - 1) {
+                    tooltip.add(new SubTextElement(lines.get(i)));
+                } else {
+                    tooltip.add(lines.get(i));
+                }
+            }
+            return;
+        }
         if (!data.contains(PipeDisplayData.TIER) || !data.contains(PipeDisplayData.THICKNESS)) {
             return;
         }

@@ -98,7 +98,13 @@ public final class LinePipesCommand {
 
         root.then(Commands.literal("jade")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                .executes(LinePipesCommand::jadeInfo)));
+                .executes(LinePipesCommand::jadeInfo)
+                .then(Commands.argument("x", DoubleArgumentType.doubleArg())
+                    .then(Commands.argument("y", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                            .then(Commands.argument("face", StringArgumentType.word())
+                                .suggests(LinePipesCommand::suggestFaces)
+                                .executes(LinePipesCommand::jadeInfo)))))));
 
         root.then(Commands.literal("shape")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -397,11 +403,31 @@ public final class LinePipesCommand {
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
         boolean loaded = ModList.get().isLoaded("jade");
         BlockEntity entity = level.getBlockEntity(pos);
+        boolean hasHit = false;
+        double hx = 0.0D;
+        double hy = 0.0D;
+        double hz = 0.0D;
+        Direction hface = null;
+        try {
+            hx = DoubleArgumentType.getDouble(context, "x");
+            hy = DoubleArgumentType.getDouble(context, "y");
+            hz = DoubleArgumentType.getDouble(context, "z");
+            hface = face(context);
+            hasHit = true;
+        } catch (IllegalArgumentException ignored) {
+            hasHit = false;
+        }
         String summary;
         if (entity instanceof LiquidPipeBlockEntity liquid) {
-            summary = PipeDisplayData.summary(liquid, level.getBlockState(pos), loaded);
+            summary = hasHit
+                ? PipeDisplayData.summaryAt(liquid, level.getBlockState(pos), level, pos,
+                    new Vec3(hx, hy, hz), hface, loaded)
+                : PipeDisplayData.summary(liquid, level.getBlockState(pos), loaded);
         } else if (entity instanceof PipeBlockEntity pipe) {
-            summary = PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
+            summary = hasHit
+                ? PipeDisplayData.summaryAt(pipe, level.getBlockState(pos), level, pos,
+                    new Vec3(hx, hy, hz), hface, loaded)
+                : PipeDisplayData.summary(pipe, level.getBlockState(pos), loaded);
         } else {
             throw NOT_A_PIPE.create();
         }

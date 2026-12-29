@@ -1,14 +1,28 @@
 package com.connie.linepipes;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import javax.annotation.Nullable;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -52,6 +66,28 @@ public final class PipeDisplayData {
 
     private PipeDisplayData() {
     }
+    // H7/v1.2.5: datos del puerto apuntado por el jugador para Jade.
+    public static final String PORT_POINTED = "PortPointed";
+    public static final String PORT_TIER = "PortTier";
+    public static final String PORT_FACE = "PortFace";
+    public static final String PORT_MODE = "PortMode";
+    public static final String PORT_BLOCK = "PortBlock";
+    public static final String PORT_SLOTS_USED = "PortSlotsUsed";
+    public static final String PORT_SLOTS_TOTAL = "PortSlotsTotal";
+    public static final String PORT_FILTER_SIDE = "PortFilterSide";
+    public static final String PORT_FILTER_WHITELIST = "PortFilterWhitelist";
+    public static final String PORT_FILTER_MATCH_NBT = "PortFilterMatchNbt";
+    public static final String PORT_FILTER_ENTRIES = "PortFilterEntries";
+    public static final String PORT_LIMIT_PER_CYCLE = "PortLimitPerCycle";
+    public static final String PORT_CHANNEL = "PortChannel";
+    public static final String PORT_PIPE_KIND = "PortPipeKind";
+    public static final String PORT_PIPE_TIER = "PortPipeTier";
+    public static final String PORT_PIPE_THICKNESS = "PortPipeThickness";
+    public static final String PORT_KIND_ITEM = "item";
+    public static final String PORT_KIND_ENDER = "ender";
+    public static final String PORT_KIND_LIQUID = "liquid";
+
+
 
     /** Construye el NBT de presentacion de una tuberia de liquidos (H6-F1). */
     public static CompoundTag build(LiquidPipeBlockEntity pipe, BlockState state) {
@@ -264,6 +300,268 @@ public final class PipeDisplayData {
             }
         }
         out.append("Puertos: ").append(data.getInt(PORTS));
+        return out.toString();
+    }
+
+    // --- Datos del puerto apuntado (v1.2.5) ---------------------------------
+
+    /** Construye el NBT de presentacion de un puerto de items/Ender apuntado. */
+    public static CompoundTag buildPort(PipeBlockEntity pipe, BlockState state, Direction face) {
+        CompoundTag data = new CompoundTag();
+        if (!(state.getBlock() instanceof PipeBlock block) || !pipe.hasPort(face)) {
+            return data;
+        }
+        PipeTier portTier = pipe.portTier(face);
+        PipeTier pipeTier = block.tier();
+        PipeThickness thickness = block.thickness();
+        data.putBoolean(PORT_POINTED, true);
+        data.putString(PORT_TIER, portTier.id());
+        data.putString(PORT_FACE, face.getName());
+        PortMode mode = pipe.getLevel() instanceof ServerLevel server
+            ? pipe.effectiveMode(server, face) : pipe.mode(face);
+        data.putString(PORT_MODE, switch (mode) {
+            case PULL -> "pull";
+            case PUSH -> "push";
+            default -> "off";
+        });
+        String blockId = destinationBlockId(pipe.getLevel(), pipe.getBlockPos(), face);
+        data.putString(PORT_BLOCK, blockId);
+        boolean extractSide = mode == PortMode.PULL
+            || (mode == PortMode.OFF && pipe.arrow(face) == FlowArrow.IN);
+        PortFilter filter = extractSide ? pipe.extractFilter(face) : pipe.insertFilter(face);
+        data.putString(PORT_FILTER_SIDE, extractSide ? "extract" : "insert");
+        data.putInt(PORT_SLOTS_USED, filter.entryCount());
+        data.putInt(PORT_SLOTS_TOTAL, portTier.filterSlots());
+        data.putBoolean(PORT_FILTER_WHITELIST, filter.isWhitelist());
+        data.putBoolean(PORT_FILTER_MATCH_NBT, filter.isMatchNbt());
+        ListTag entries = new ListTag();
+        for (int slot = 0; slot < Math.min(filter.activeSlots(), filter.getContainerSize()); slot++) {
+            ItemStack stack = filter.getItem(slot);
+            if (!stack.isEmpty()) {
+                ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                entries.add(StringTag.valueOf(key.toString()));
+            }
+        }
+        data.put(PORT_FILTER_ENTRIES, entries);
+        int multiplier = thickness.multiplier();
+        int limit = Math.min(portTier.itemsPerCycleAtThickness(multiplier),
+            pipeTier.itemsPerCycleAtThickness(multiplier));
+        data.putInt(PORT_LIMIT_PER_CYCLE, limit);
+        data.putString(PORT_PIPE_KIND, state.getBlock() instanceof WirelessPipeBlock
+            ? PORT_KIND_ENDER : PORT_KIND_ITEM);
+        data.putString(PORT_PIPE_TIER, pipeTier.id());
+        data.putString(PORT_PIPE_THICKNESS, thickness.id());
+        return data;
+    }
+
+    /** Construye el NBT de presentacion de un puerto de liquidos apuntado. */
+    public static CompoundTag buildPort(LiquidPipeBlockEntity pipe, BlockState state, Direction face) {
+        CompoundTag data = new CompoundTag();
+        if (!(state.getBlock() instanceof LiquidPipeBlock block) || !pipe.hasPort(face)) {
+            return data;
+        }
+        PipeTier portTier = pipe.portTier(face);
+        PipeTier pipeTier = block.tier();
+        PipeThickness thickness = block.thickness();
+        data.putBoolean(PORT_POINTED, true);
+        data.putString(PORT_TIER, portTier.id());
+        data.putString(PORT_FACE, face.getName());
+        PortMode mode = pipe.getLevel() instanceof ServerLevel server
+            ? pipe.effectiveMode(server, face) : pipe.mode(face);
+        data.putString(PORT_MODE, switch (mode) {
+            case PULL -> "pull";
+            case PUSH -> "push";
+            default -> "off";
+        });
+        data.putString(PORT_BLOCK, destinationBlockId(pipe.getLevel(), pipe.getBlockPos(), face));
+        boolean extractSide = mode == PortMode.PULL
+            || (mode == PortMode.OFF && pipe.arrow(face) == FlowArrow.IN);
+        FluidFilter filter = extractSide ? pipe.extractFilter(face) : pipe.insertFilter(face);
+        data.putString(PORT_FILTER_SIDE, extractSide ? "extract" : "insert");
+        data.putInt(PORT_SLOTS_USED, filter.entryCount());
+        data.putInt(PORT_SLOTS_TOTAL, portTier.filterSlots());
+        data.putBoolean(PORT_FILTER_WHITELIST, filter.isWhitelist());
+        data.putBoolean(PORT_FILTER_MATCH_NBT, false);
+        ListTag entries = new ListTag();
+        for (String id : filter.entries()) {
+            if (!id.isEmpty()) {
+                entries.add(StringTag.valueOf(id));
+            }
+        }
+        data.put(PORT_FILTER_ENTRIES, entries);
+        int multiplier = thickness.multiplier();
+        int limit = Math.min(portTier.fluidPerCycleAtThickness(multiplier),
+            pipeTier.fluidPerCycleAtThickness(multiplier));
+        data.putInt(PORT_LIMIT_PER_CYCLE, limit);
+        int channel = 1;
+        for (Direction direction : Direction.values()) {
+            if (direction.ordinal() < face.ordinal() && pipe.hasPort(direction)) {
+                channel++;
+            }
+        }
+        data.putInt(PORT_CHANNEL, channel);
+        data.putString(PORT_PIPE_KIND, PORT_KIND_LIQUID);
+        data.putString(PORT_PIPE_TIER, pipeTier.id());
+        data.putString(PORT_PIPE_THICKNESS, thickness.id());
+        return data;
+    }
+
+    private static String destinationBlockId(@Nullable Level level, BlockPos pos, Direction face) {
+        if (level != null) {
+            BlockPos neighbor = pos.relative(face);
+            if (level.isLoaded(neighbor)) {
+                BlockState state = level.getBlockState(neighbor);
+                ResourceLocation key = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+                if (key != null) {
+                    return key.toString();
+                }
+            }
+        }
+        return "minecraft:air";
+    }
+
+    /** True si el bloque apuntado por este hit es un puerto instalado. */
+    public static boolean pointedPort(PipeBlockEntity ignored, BlockState state, Level level,
+                                      BlockPos pos, Vec3 hitLocation, Direction hitFace) {
+        return PipeHitTest.test(state, level, pos, hitLocation, hitFace).isPort();
+    }
+
+    /** Resumen de la tuberia apuntando en una posicion concreta (comando /jade). */
+    public static String summaryAt(PipeBlockEntity pipe, BlockState state, Level level,
+                                   BlockPos pos, Vec3 hitLocation, Direction hitFace, boolean jadeLoaded) {
+        PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hitLocation, hitFace);
+        if (pointed.isPort()) {
+            CompoundTag portData = buildPort(pipe, state, pointed.direction());
+            if (portData.getBoolean(PORT_POINTED)) {
+                return portSummary(portData, jadeLoaded);
+            }
+        }
+        return summary(pipe, state, jadeLoaded);
+    }
+
+    public static String summaryAt(LiquidPipeBlockEntity pipe, BlockState state, Level level,
+                                   BlockPos pos, Vec3 hitLocation, Direction hitFace, boolean jadeLoaded) {
+        PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hitLocation, hitFace);
+        if (pointed.isPort()) {
+            CompoundTag portData = buildPort(pipe, state, pointed.direction());
+            if (portData.getBoolean(PORT_POINTED)) {
+                return portSummary(portData, jadeLoaded);
+            }
+        }
+        return summary(pipe, state, jadeLoaded);
+    }
+
+    /** Lineas del tooltip del puerto (titulo, modo, cara, filtros, limite, canal, pie). */
+    public static List<Component> portTooltip(CompoundTag data) {
+        List<Component> lines = new ArrayList<>();
+        PipeTier portTier = PipeTier.byName(data.getString(PORT_TIER));
+        if (portTier == null) {
+            return lines;
+        }
+        String metalKey = "linepipes.jade.port.metal." + portTier.id();
+        lines.add(Component.translatable("linepipes.jade.port.title",
+            Component.translatable(metalKey), portTier.ordinal() + 1).withStyle(ChatFormatting.GOLD));
+        String mode = data.getString(PORT_MODE);
+        if ("pull".equals(mode)) {
+            lines.add(Component.translatable("linepipes.jade.port.mode.extract")
+                .withStyle(ChatFormatting.GOLD));
+        } else if ("push".equals(mode)) {
+            lines.add(Component.translatable("linepipes.jade.port.mode.insert")
+                .withStyle(ChatFormatting.BLUE));
+        } else {
+            lines.add(Component.translatable("linepipes.jade.port.mode.off")
+                .withStyle(ChatFormatting.GRAY));
+        }
+        Direction face = Direction.byName(data.getString(PORT_FACE));
+        Component faceName = face == null ? Component.literal("?")
+            : Component.translatable("linepipes.face." + face.getName());
+        String blockId = data.getString(PORT_BLOCK);
+        Block block = null;
+        ResourceLocation blockKey = ResourceLocation.tryParse(blockId);
+        if (blockKey != null) {
+            block = BuiltInRegistries.BLOCK.get(blockKey);
+        }
+        Component destination = block == null ? Component.literal(blockId) : block.getName();
+        lines.add(Component.translatable("linepipes.jade.port.destination", faceName, destination)
+            .withStyle(ChatFormatting.GRAY));
+        int used = data.getInt(PORT_SLOTS_USED);
+        int total = data.getInt(PORT_SLOTS_TOTAL);
+        boolean whitelist = data.getBoolean(PORT_FILTER_WHITELIST);
+        ListTag entries = data.getList(PORT_FILTER_ENTRIES, Tag.TAG_STRING);
+        Component filterText;
+        if (entries.isEmpty()) {
+            filterText = Component.translatable("linepipes.jade.port.filters.none");
+        } else {
+            Component joined = Component.empty();
+            for (int i = 0; i < entries.size(); i++) {
+                if (i > 0) {
+                    joined = joined.copy().append(", ");
+                }
+                String id = entries.getString(i);
+                ResourceLocation key = ResourceLocation.tryParse(id);
+                Component name = Component.literal(id);
+                if (key != null) {
+                    if (PORT_KIND_LIQUID.equals(data.getString(PORT_PIPE_KIND))) {
+                        Fluid fluid = BuiltInRegistries.FLUID.get(key);
+                        name = fluid == null ? Component.literal(id)
+                            : new FluidStack(fluid, 1).getDisplayName();
+                    } else {
+                        Item item = BuiltInRegistries.ITEM.get(key);
+                        name = item == null ? Component.literal(id)
+                            : new ItemStack(item).getHoverName();
+                    }
+                }
+                joined = joined.copy().append(name);
+            }
+            filterText = Component.translatable(whitelist
+                ? "linepipes.jade.port.filters.whitelist"
+                : "linepipes.jade.port.filters.blacklist").copy().append(" · ").append(joined);
+        }
+        lines.add(Component.translatable("linepipes.jade.port.filters", used, total, filterText)
+            .withStyle(ChatFormatting.GRAY));
+        int limit = data.getInt(PORT_LIMIT_PER_CYCLE);
+        if (PORT_KIND_LIQUID.equals(data.getString(PORT_PIPE_KIND))) {
+            lines.add(Component.translatable("linepipes.jade.port.limit.fluid", limit)
+                .withStyle(ChatFormatting.GRAY));
+            int channel = data.getInt(PORT_CHANNEL);
+            if (channel > 0) {
+                lines.add(Component.translatable("linepipes.jade.port.channel", channel)
+                    .withStyle(ChatFormatting.DARK_AQUA));
+            }
+        } else {
+            lines.add(Component.translatable("linepipes.jade.port.limit.items", limit)
+                .withStyle(ChatFormatting.GRAY));
+        }
+        String kind = data.getString(PORT_PIPE_KIND);
+        PipeTier pipeTier = PipeTier.byName(data.getString(PORT_PIPE_TIER));
+        String metal = pipeTier == null ? data.getString(PORT_PIPE_TIER)
+            : Component.translatable("linepipes.jade.port.metal."
+                + (PORT_KIND_LIQUID.equals(kind) ? "liquid." : "") + pipeTier.id()).getString();
+        String thickness = data.getString(PORT_PIPE_THICKNESS);
+        Component footer;
+        if (PORT_KIND_ENDER.equals(kind)) {
+            footer = Component.translatable("linepipes.jade.port.footer.ender", thickness);
+        } else if (PORT_KIND_LIQUID.equals(kind)) {
+            footer = Component.translatable("linepipes.jade.port.footer.liquid", metal, thickness);
+        } else {
+            footer = Component.translatable("linepipes.jade.port.footer.item", metal, thickness);
+        }
+        lines.add(footer.copy().withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    public static Component portFooter(CompoundTag data) {
+        List<Component> lines = portTooltip(data);
+        return lines.isEmpty() ? Component.empty() : lines.get(lines.size() - 1);
+    }
+
+    /** Resumen textual del puerto para /linepipes jade y pruebas. */
+    public static String portSummary(CompoundTag data, boolean jadeLoaded) {
+        StringBuilder out = new StringBuilder();
+        out.append("Jade cargado: ").append(jadeLoaded ? "si" : "no");
+        for (Component line : portTooltip(data)) {
+            out.append('\n').append(line.getString());
+        }
         return out.toString();
     }
 }
