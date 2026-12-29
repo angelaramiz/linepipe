@@ -16,7 +16,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
 
 /**
  * Connection port item of one material tier. Right-click a pipe face that
@@ -24,6 +26,12 @@ import net.minecraft.world.level.block.state.BlockState;
  * port tier can be installed on any pipe tier; the lowest of pipe tier, source
  * port tier and sink port tier limits the transfer. An inventory only
  * exchanges items with the pipe through an installed port.
+ *
+ * <p>H7-F3: Shift + right-click with the port item on a chest or other
+ * inventory face installs the port on the adjacent pipe on the pipe face
+ * opposite the clicked face; on a fluid tank (FLUID_HANDLER) it does the same
+ * when the adjacent block is a liquid pipe. If there is no suitable pipe or the
+ * face already has a port, the item is not consumed.
  *
  * <p>Installing on a face that already has a port is rejected with a clear
  * message; the existing port, its tier and its filters stay untouched.
@@ -56,7 +64,7 @@ public class PortItem extends Item {
             return useOnLiquidPipe(context, level, pos);
         }
         if (!(state.getBlock() instanceof PipeBlock)) {
-            return InteractionResult.PASS;
+            return useOnAdjacentInventory(context, level, pos, state);
         }
         if (level.isClientSide) {
             return InteractionResult.sidedSuccess(true);
@@ -74,6 +82,64 @@ public class PortItem extends Item {
             }
             return InteractionResult.CONSUME;
         }
+        return installOnPipe(context, level, pos, pipe, face, player);
+    }
+
+    /**
+     * H7-F3: Shift + clic derecho con el Puerto sobre un cofre/inventario
+     * (ITEM_HANDLER) o un tanque (FLUID_HANDLER) instala el puerto en la tuberia
+     * adyacente a la cara pulsada, en la cara opuesta de la tuberia. Si no hay
+     * tuberia compatible el item no se consume y el clic sigue su curso normal.
+     */
+    private InteractionResult useOnAdjacentInventory(UseOnContext context, Level level,
+                                                     BlockPos clickedPos, BlockState clickedState) {
+        Player player = context.getPlayer();
+        if (player == null || !player.isShiftKeyDown()) {
+            return InteractionResult.PASS;
+        }
+        Direction clickedFace = context.getClickedFace();
+        BlockPos pipePos = clickedPos.relative(clickedFace);
+        if (!level.isLoaded(pipePos)) {
+            return InteractionResult.PASS;
+        }
+        BlockState pipeState = level.getBlockState(pipePos);
+        Direction face = clickedFace.getOpposite();
+        if (pipeState.getBlock() instanceof LiquidPipeBlock) {
+            if (level.isClientSide) {
+                return InteractionResult.sidedSuccess(true);
+            }
+            if (!hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.FLUID_HANDLER)) {
+                return InteractionResult.PASS;
+            }
+            if (!(level.getBlockEntity(pipePos) instanceof LiquidPipeBlockEntity pipe)) {
+                return InteractionResult.PASS;
+            }
+            return installOnLiquidPipe(context, level, pipePos, pipe, face, player);
+        }
+        if (!(pipeState.getBlock() instanceof PipeBlock)) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.sidedSuccess(true);
+        }
+        if (!hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.ITEM_HANDLER)) {
+            return InteractionResult.PASS;
+        }
+        if (!(level.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe)) {
+            return InteractionResult.PASS;
+        }
+        return installOnPipe(context, level, pipePos, pipe, face, player);
+    }
+
+    private static boolean hasCapability(Level level, BlockPos pos, Direction side,
+                                         net.minecraftforge.common.capabilities.Capability<?> capability) {
+        BlockEntity entity = level.getBlockEntity(pos);
+        return entity != null && entity.getCapability(capability, side).isPresent();
+    }
+
+    /** Instala el puerto en una cara concreta de una tuberia de items/Ender. */
+    private InteractionResult installOnPipe(UseOnContext context, Level level, BlockPos pos,
+                                            PipeBlockEntity pipe, Direction face, @Nullable Player player) {
         if (pipe.hasPort(face)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(
@@ -126,6 +192,13 @@ public class PortItem extends Item {
             }
             return InteractionResult.CONSUME;
         }
+        return installOnLiquidPipe(context, level, pos, pipe, face, player);
+    }
+
+    /** Instala el puerto en una cara concreta de una tuberia de liquidos. */
+    private InteractionResult installOnLiquidPipe(UseOnContext context, Level level, BlockPos pos,
+                                                  LiquidPipeBlockEntity pipe, Direction face,
+                                                  @Nullable Player player) {
         if (pipe.hasPort(face)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(
