@@ -370,16 +370,22 @@ public final class LinePipes {
     }
 
     private static BlockBehaviour.Properties pipeProperties(PipeTier tier) {
+        // dynamicShape: la forma de colision/seleccion depende de los puertos
+        // de la BlockEntity (H7-F2); sin el, Minecraft cachearia la forma base
+        // sin puertos al registrar los estados.
         return switch (tier) {
             case COPPER -> BlockBehaviour.Properties.of()
-                .mapColor(MapColor.METAL).strength(1.5F).sound(SoundType.COPPER).noOcclusion();
+                .mapColor(MapColor.METAL).strength(1.5F).sound(SoundType.COPPER).noOcclusion()
+                .dynamicShape();
             case IRON -> BlockBehaviour.Properties.of()
-                .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion();
+                .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion()
+                .dynamicShape();
             case GOLD -> BlockBehaviour.Properties.of()
-                .mapColor(MapColor.GOLD).strength(1.2F).sound(SoundType.METAL).noOcclusion();
+                .mapColor(MapColor.GOLD).strength(1.2F).sound(SoundType.METAL).noOcclusion()
+                .dynamicShape();
             case NETHERITE -> BlockBehaviour.Properties.of()
                 .mapColor(MapColor.COLOR_BLACK).strength(2.5F, 1200.0F)
-                .sound(SoundType.NETHERITE_BLOCK).noOcclusion();
+                .sound(SoundType.NETHERITE_BLOCK).noOcclusion().dynamicShape();
         };
     }
 

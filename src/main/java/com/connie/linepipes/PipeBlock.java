@@ -194,13 +194,26 @@ public class PipeBlock extends BaseEntityBlock {
 
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return shapeFor(state, level, pos);
+    }
+
+    @Override
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
+                                        CollisionContext context) {
+        return shapeFor(state, level, pos);
+    }
+
+    /** Forma base (nucleo+brazos) union de las cajas visibles de puertos instalados (H7-F2). */
+    private VoxelShape shapeFor(BlockState state, @Nullable BlockGetter level, @Nullable BlockPos pos) {
         int mask = 0;
         for (Direction direction : Direction.values()) {
             if (state.getValue(CONNECTIONS.get(direction))) {
                 mask |= 1 << direction.ordinal();
             }
         }
-        return SHAPES[thickness.ordinal()][mask];
+        int ports = level != null && pos != null && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
+            ? pipe.portMask() : 0;
+        return PipePortShapes.withPorts(SHAPES[thickness.ordinal()][mask], thickness, mask, ports, false);
     }
 
     @Nullable
@@ -483,7 +496,8 @@ public class PipeBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
             return InteractionResult.PASS;
         }
-        Direction port = installedPortFor(pipe, hit.getDirection(), hit.getLocation());
+        PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit);
+        Direction port = portForHit(pointed, pipe, hit.getDirection(), hit.getLocation());
         if (player.isShiftKeyDown()) {
             if (port == null) {
                 player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
@@ -600,6 +614,26 @@ public class PipeBlock extends BaseEntityBlock {
             }
         }
         return best;
+    }
+
+    /**
+     * Puerto instalado al que apunta un clic: si el hit-test comun apunta a la
+     * caja visible de un puerto o al brazo con puerto, manda esa parte; si no,
+     * se conserva el respaldo por cara/ cercania (H7-F2).
+     */
+    @Nullable
+    public static Direction portForHit(PipeHitTest.Hit hit, PipeBlockEntity pipe,
+                                       Direction face, Vec3 hitLocation) {
+        if (hit.isPort()) {
+            return hit.direction();
+        }
+        if (hit.isArm() && pipe.hasPort(hit.direction())) {
+            return hit.direction();
+        }
+        if (hit.isCore() && pipe.hasPort(face)) {
+            return face;
+        }
+        return installedPortFor(pipe, face, hitLocation);
     }
 
     /**

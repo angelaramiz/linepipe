@@ -91,7 +91,8 @@ public class WirelessPipeBlock extends PipeBlock {
         if (held.isEmpty() && !player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
             // Si hay un puerto instalado, la mano vacia sigue abriendo su GUI;
             // si no lo hay, muestra el estado del enlace inalambrico.
-            Direction port = installedPortFor(pipe, hit.getDirection(), hit.getLocation());
+            PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit);
+            Direction port = portForHit(pointed, pipe, hit.getDirection(), hit.getLocation());
             if (port == null) {
                 if (!level.isClientSide && level instanceof ServerLevel server) {
                     player.displayClientMessage(WirelessLinks.describe(server, pos, pipe), true);

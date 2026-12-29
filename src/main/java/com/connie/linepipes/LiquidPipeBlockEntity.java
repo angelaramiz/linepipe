@@ -9,6 +9,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -273,6 +276,41 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         return ports[direction.ordinal()];
     }
 
+    /** Mascara de 6 bits (Direction.ordinal) con los puertos instalados (H7-F2). */
+    public int portMask() {
+        int mask = 0;
+        for (int i = 0; i < 6; i++) {
+            if (ports[i]) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
+    /**
+     * Recalcula el estado visual logico (puertos/modos) y sincroniza la block
+     * entity al cliente para que la forma de seleccion/colision del puerto se
+     * vea al instante (H7-F2).
+     */
+    public void refreshVisualState() {
+        setChanged();
+        if (level instanceof ServerLevel server && server.isLoaded(worldPosition)) {
+            BlockState state = getBlockState();
+            server.sendBlockUpdated(worldPosition, state, state, 3);
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        return saveWithoutMetadata();
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+
     public boolean isDisconnected(Direction direction) {
         return disconnected[direction.ordinal()];
     }
@@ -319,7 +357,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             }
         }
         refreshPortConnections(level);
-        setChanged();
+        refreshVisualState();
         return true;
     }
 
@@ -332,6 +370,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         portTiers[index] = PipeTier.COPPER;
         extractFilters.get(direction).setActiveSlots(PipeTier.COPPER.filterSlots());
         insertFilters.get(direction).setActiveSlots(PipeTier.COPPER.filterSlots());
+        refreshVisualState();
     }
 
     private void refreshPortConnections(@Nullable Level currentLevel) {
@@ -360,6 +399,10 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         PipeTier tier = portTier(direction);
         removePort(direction);
         refreshPortConnections(level);
+        if (level instanceof ServerLevel server && server.isLoaded(worldPosition)) {
+            BlockState state = getBlockState();
+            server.sendBlockUpdated(worldPosition, state, state, 3);
+        }
         net.minecraft.world.item.ItemStack portStack =
             new net.minecraft.world.item.ItemStack(LinePipes.portItemFor(tier));
         if (player != null && !level.isClientSide) {

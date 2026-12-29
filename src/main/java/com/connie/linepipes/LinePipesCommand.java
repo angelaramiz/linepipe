@@ -4,6 +4,7 @@ import java.util.Optional;
 import javax.annotation.Nullable;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -36,6 +37,10 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fml.ModList;
 
@@ -94,6 +99,19 @@ public final class LinePipesCommand {
         root.then(Commands.literal("jade")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::jadeInfo)));
+
+        root.then(Commands.literal("shape")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .executes(LinePipesCommand::shapeInfo)));
+
+        root.then(Commands.literal("hit")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.argument("x", DoubleArgumentType.doubleArg())
+                    .then(Commands.argument("y", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                            .then(Commands.argument("face", StringArgumentType.word())
+                                .suggests(LinePipesCommand::suggestFaces)
+                                .executes(LinePipesCommand::hitInfo)))))));
 
         root.then(Commands.literal("wireless")
             .then(Commands.literal("link")
@@ -292,6 +310,51 @@ public final class LinePipesCommand {
             throw NO_FACE.create();
         }
         return direction;
+    }
+
+    private static String shapeText(VoxelShape shape) {
+        StringBuilder out = new StringBuilder();
+        java.util.List<AABB> boxes = shape.toAabbs();
+        for (int i = 0; i < boxes.size(); i++) {
+            if (i > 0) {
+                out.append(' ');
+            }
+            AABB box = boxes.get(i);
+            out.append(String.format(java.util.Locale.ROOT,
+                "[%.4f,%.4f,%.4f..%.4f,%.4f,%.4f]",
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+        }
+        return out.length() == 0 ? "vacia" : out.toString();
+    }
+
+    /** Diagnostico de formas de seleccion/colision y puertos (H7-F2/F5). */
+    private static int shapeInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        BlockState state = level.getBlockState(pos);
+        VoxelShape selection = state.getShape(level, pos, CollisionContext.empty());
+        VoxelShape collision = state.getCollisionShape(level, pos, CollisionContext.empty());
+        int ports = PipeHitTest.portMask(level, pos);
+        String line = "Forma: " + shapeText(selection) + " | Colision: " + shapeText(collision)
+            + " | Puertos: " + ports + " | dynamicShape: " + state.getBlock().hasDynamicShape();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+
+    /** Diagnostico del hit-test comun de nucleo/brazo/puerto (H7-F2). */
+    private static int hitInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        double x = DoubleArgumentType.getDouble(context, "x");
+        double y = DoubleArgumentType.getDouble(context, "y");
+        double z = DoubleArgumentType.getDouble(context, "z");
+        Direction clicked = face(context);
+        BlockState state = level.getBlockState(pos);
+        PipeHitTest.Hit hit = PipeHitTest.test(state, level, pos, new Vec3(x, y, z), clicked);
+        String line = "Hit: " + hit.part() + " "
+            + (hit.direction() == null ? "none" : hit.direction().getName());
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        return 1;
     }
 
     private static int info(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

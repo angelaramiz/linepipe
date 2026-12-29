@@ -178,6 +178,17 @@ public class PipeBlockEntity extends BlockEntity {
         return ports[direction.ordinal()];
     }
 
+    /** Mascara de 6 bits (Direction.ordinal) con los puertos instalados (H7-F2). */
+    public int portMask() {
+        int mask = 0;
+        for (int i = 0; i < 6; i++) {
+            if (ports[i]) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
     /** True when this face was manually disconnected with Shift + wrench. */
     public boolean isDisconnected(Direction direction) {
         return disconnected[direction.ordinal()];
