@@ -804,5 +804,167 @@
         }
       }
     }
+  },
+  "couplings": {
+    "item": {
+      "tiers": {
+        "1": {
+          "metal": "copper",
+          "texture": "linepipes:block/port_collar"
+        },
+        "2": {
+          "metal": "iron",
+          "texture": "linepipes:block/iron_port_collar"
+        },
+        "3": {
+          "metal": "gold",
+          "texture": "linepipes:block/gold_port_collar"
+        }
+      },
+      "geometry": "PipeCouplingShapes.itemBoxes",
+      "max_thickness_by_tier": {
+        "1": "2x",
+        "2": "4x",
+        "3": "8x"
+      }
+    },
+    "liquid": {
+      "tiers": {
+        "1": {
+          "metal": "copper",
+          "texture": "linepipes:block/port_collar",
+          "placeholder": true
+        },
+        "2": {
+          "metal": "iron",
+          "texture": "linepipes:block/iron_port_collar",
+          "placeholder": true
+        },
+        "3": {
+          "metal": "gold",
+          "texture": "linepipes:block/gold_port_collar",
+          "placeholder": true
+        },
+        "4": {
+          "metal": "netherite",
+          "texture": "linepipes:block/netherite_port_collar",
+          "placeholder": true
+        }
+      },
+      "geometry": "PipeCouplingShapes.liquidBoxes",
+      "placeholder_metal": true,
+      "max_thickness_by_tier": {
+        "1": "2x",
+        "2": "4x",
+        "3": "8x",
+        "4": "16x"
+      },
+      "layouts": {
+        "2x": {
+          "cols": 2,
+          "rows": 1,
+          "channels": 2,
+          "x0": 3.3,
+          "x1": 12.7,
+          "y0": 5.9,
+          "y1": 10.1,
+          "face_u": [
+            3.3,
+            12.7
+          ],
+          "face_v": [
+            5.9,
+            10.1
+          ],
+          "cells": 2,
+          "body_sample": [
+            3.3,
+            5.9,
+            12.7,
+            12.7,
+            10.1,
+            15.45
+          ]
+        },
+        "4x": {
+          "cols": 2,
+          "rows": 2,
+          "channels": 4,
+          "x0": 3.3,
+          "x1": 12.7,
+          "y0": 3.3,
+          "y1": 12.7,
+          "face_u": [
+            3.3,
+            12.7
+          ],
+          "face_v": [
+            3.3,
+            12.7
+          ],
+          "cells": 4,
+          "body_sample": [
+            3.3,
+            3.3,
+            12.7,
+            12.7,
+            12.7,
+            15.45
+          ]
+        },
+        "8x": {
+          "cols": 3,
+          "rows": 2,
+          "channels": 6,
+          "x0": 0.7,
+          "x1": 15.3,
+          "y0": 3.3,
+          "y1": 12.7,
+          "face_u": [
+            0.7,
+            15.3
+          ],
+          "face_v": [
+            3.3,
+            12.7
+          ],
+          "cells": 6,
+          "body_sample": [
+            0.7,
+            3.3,
+            15.3,
+            15.3,
+            12.7,
+            15.45
+          ]
+        },
+        "16x": {
+          "cols": 3,
+          "rows": 3,
+          "channels": 9,
+          "x0": 0.7,
+          "x1": 15.3,
+          "y0": 0.7,
+          "y1": 15.3,
+          "face_u": [
+            0.7,
+            15.3
+          ],
+          "face_v": [
+            0.7,
+            15.3
+          ],
+          "cells": 9,
+          "body_sample": [
+            0.7,
+            0.7,
+            15.3,
+            15.3,
+            15.3,
+            15.45
+          ]
+        }
+      }
+    }
   }
 }

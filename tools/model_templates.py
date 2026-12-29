@@ -122,6 +122,9 @@ def save_bindings(data):
         "geometries": {k: data["geometries"][k] for k in sorted(data["geometries"])},
         "blocks": {k: data["blocks"][k] for k in sorted(data["blocks"])},
     }
+    for key in sorted(data):
+        if key not in ordered:
+            ordered[key] = data[key]
     write_json(BINDINGS_PATH, ordered)
 
 

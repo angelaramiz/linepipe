@@ -112,6 +112,7 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
             }
             pose.popPose();
         }
+        PipeCouplingRenderer.renderItem(pipe, pose, buffer, light, packedOverlay);
     }
 
     /** Escala alrededor del centro (0.5,0.5,0.5) solo los ejes perpendiculares a la cara. */

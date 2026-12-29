@@ -14,6 +14,8 @@ ASSETS = os.path.join(RES, "assets", "linepipes")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 from gen_netherite import encode_png  # noqa: E402
+import liquid_geometry as LG  # noqa: E402
+import model_templates as MT  # noqa: E402
 
 TIER_COLORS = {
     1: ((236, 164, 120), (184, 104, 66), (120, 62, 40)),
@@ -87,6 +89,48 @@ def icon(liquid, tier):
     return width, height, px
 
 
+def update_coupling_bindings():
+    """Anade a model_bindings.json la paleta por tier y la geometria parametrizable
+    de los acoples (H8-F3). Los liquidos quedan como placeholder metalico simple
+    a la espera del diseno final aprobado."""
+    data = MT.load_bindings()
+    tier_metals = {1: "copper", 2: "iron", 3: "gold", 4: "netherite"}
+    item_tiers = {}
+    liquid_tiers = {}
+    for tier, metal in tier_metals.items():
+        prefix = "" if metal == "copper" else metal + "_"
+        tex = f"linepipes:block/{prefix}port_collar"
+        if tier <= 3:
+            item_tiers[str(tier)] = {"metal": metal, "texture": tex}
+        liquid_tiers[str(tier)] = {"metal": metal, "texture": tex, "placeholder": True}
+    liquid_layouts = {}
+    for tag in ("2x", "4x", "8x", "16x"):
+        cols, rows = LG.layout(tag)
+        m = LG.metrics(cols, rows)
+        face = LG.face_bounds("north", m)
+        cells = LG.tip_face_cells("north", cols, rows, m)
+        body = LG.arm_body_box("south", cols, rows)
+        liquid_layouts[tag] = {
+            "cols": cols, "rows": rows,
+            "channels": cols * rows,
+            "x0": round(m["x0"], 3), "x1": round(m["x1"], 3),
+            "y0": round(m["y0"], 3), "y1": round(m["y1"], 3),
+            "face_u": [round(face[0][0], 3), round(face[0][1], 3)],
+            "face_v": [round(face[1][0], 3), round(face[1][1], 3)],
+            "cells": len(cells),
+            "body_sample": [round(v, 3) for v in body],
+        }
+    data["couplings"] = {
+        "item": {"tiers": item_tiers, "geometry": "PipeCouplingShapes.itemBoxes",
+                 "max_thickness_by_tier": {"1": "2x", "2": "4x", "3": "8x"}},
+        "liquid": {"tiers": liquid_tiers, "geometry": "PipeCouplingShapes.liquidBoxes",
+                   "placeholder_metal": True,
+                   "max_thickness_by_tier": {"1": "2x", "2": "4x", "3": "8x", "4": "16x"},
+                   "layouts": liquid_layouts},
+    }
+    MT.save_bindings(data)
+
+
 def generate_assets():
     item_models = os.path.join(ASSETS, "models", "item")
     icons = os.path.join(ASSETS, "textures", "item")
@@ -105,4 +149,5 @@ def generate_assets():
 
 if __name__ == "__main__":
     n = generate_assets()
-    print(f"LinePipes: {n} iconos/modelos de item de acoples generados")
+    update_coupling_bindings()
+    print(f"LinePipes: {n} iconos/modelos de item de acoples generados; paletas y geometria parametrizable en model_bindings.json")

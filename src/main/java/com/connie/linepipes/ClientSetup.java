@@ -23,6 +23,8 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(LinePipes.PIPE_ENTITY.get(), PipePortRenderer::new);
+        event.registerBlockEntityRenderer(LinePipes.LIQUID_PIPE_ENTITY.get(),
+            PipeCouplingRenderer.Liquid::new);
     }
 
     /** Hornea una sola vez las 98 plantillas de geometria compartidas. */
