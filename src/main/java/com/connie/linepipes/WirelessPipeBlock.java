@@ -17,23 +17,39 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * Tuberia inalambrica (H5-F1): es una tuberia LinePipes normal de grosor 1x
- * (con puertos, flechas, filtros, buffer, oxidacion del Cobre y conexiones
- * fisicas del mismo metal) que ademas puede enlazarse a otra tuberia
- * inalambrica del mismo metal para transportar items sin tuberia fisica entre
- * ambas. El tier de alcance T1..T5 vive en el bloque; no cambia el grosor
- * lineal.
+ * Tuberia Ender (H7-F1): una sola familia sin metal de grosor 1x (con puertos,
+ * flechas, filtros y buffer) que puede enlazarse a otra tuberia Ender para
+ * transportar items sin tuberia fisica entre ambas. El tier de alcance T1..T5
+ * vive en el bloque; no cambia el grosor lineal. Las conexiones fisicas con
+ * tuberias de cualquier metal se conservan (sin mezclar metales en una misma
+ * red); una red solo Ender usa la velocidad Ender documentada en
+ * {@link #ENDER_TIER}.
  *
  * <p>Emparejamiento: clic derecho con Perla de Ender sobre A y luego sobre B;
  * agachado + clic derecho con perla desenlaza. Sin puerto instalado en una
  * cara la tuberia sigue sin conectarse a contenedores.
  */
 public class WirelessPipeBlock extends PipeBlock {
+    /**
+     * Velocidad de una red formada solo por tuberias Ender: el throughput
+     * Netherite (32 items/ciclo, 64 items/s a ciclo de 10 ticks), con filtros
+     * y reglas de LineNetwork intactos. Cuando una tuberia Ender esta unida
+     * fisicamente a una linea de metal, la red conserva la velocidad y reglas
+     * del metal de esa linea (Cobre con su oxidacion, Hierro con Round-Robin,
+     * Oro con impulso de 5 ticks o Netherita), sin mezclar metales distintos.
+     */
+    public static final PipeTier ENDER_TIER = PipeTier.NETHERITE;
+
     private final WirelessRange range;
 
-    public WirelessPipeBlock(Properties properties, PipeTier tier, WirelessRange range) {
-        super(properties, tier, PipeThickness.NORMAL);
+    public WirelessPipeBlock(Properties properties, WirelessRange range) {
+        super(properties, ENDER_TIER, PipeThickness.NORMAL);
         this.range = range == null ? WirelessRange.T1 : range;
+    }
+
+    /** Constructor legado H5-F1: el metal se ignora, la familia Ender no tiene metal. */
+    public WirelessPipeBlock(Properties properties, PipeTier tier, WirelessRange range) {
+        this(properties, range);
     }
 
     public WirelessRange range() {

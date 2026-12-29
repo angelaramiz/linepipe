@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "linepipes:item/iron_wireless_line_pipe_t2"
-  }
-}

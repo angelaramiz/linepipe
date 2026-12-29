@@ -17,22 +17,24 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Enlaces inalambricos 1:1 entre tuberias inalambricas (H5-F1).
+ * Enlaces inalambricos 1:1 entre tuberias Ender (H5-F1, unificadas en H7-F1).
  *
- * <p>Dos tuberias inalambricas del mismo metal se emparejan guardando cada una
- * la posicion y dimension de la otra ({@code WirelessPeer} en NBT). El enlace
- * es mutual: solo se considera activo si ambos extremos se apuntan.
+ * <p>Dos tuberias Ender se emparejan guardando cada una la posicion y
+ * dimension de la otra ({@code WirelessPeer} en NBT, con las claves
+ * {@code Dimension}, {@code Pos}, {@code Tier} y {@code Range}). El enlace es
+ * mutual: solo se considera activo si ambos extremos se apuntan.
  *
  * <p>Reglas:
  * <ul>
  *   <li>Emparejamiento: clic derecho con Perla de Ender sobre el extremo A y
  *       luego sobre el B (agachado + perla desenlaza), o con los comandos
- *       {@code /linepipes wireless link|unlink|info}.</li>
+ *       {@code /linepipes wireless link|unlink|info}. La familia Ender no
+ *       tiene metal: cualquier par de tiers T1..T5 puede enlazarse.</li>
  *   <li>Los extremos deben estar en chunks cargados para poder emparejarlos;
  *       nunca se fuerza la carga de un chunk.</li>
- *   <li>El enlace solo transfiere si ambos chunks extremos estan cargados, el
- *       metal coincide y la distancia/dimension cae dentro del alcance efectivo
- *       (el menor tier de los dos extremos).</li>
+ *   <li>El enlace solo transfiere si ambos chunks extremos estan cargados y la
+ *       distancia/dimension cae dentro del alcance efectivo (el menor tier de
+ *       los dos extremos).</li>
  *   <li>Si el destino queda fuera de alcance, el enlace se conserva pero queda
  *       inactivo ({@link LinkStatus#OUT_OF_RANGE}) y no se extrae nada hacia el.</li>
  * </ul>
@@ -50,6 +52,7 @@ public final class WirelessLinks {
         OUT_OF_RANGE("out_of_range"),
         CHUNK_UNLOADED("chunk_unloaded"),
         BROKEN("broken"),
+        /** Legado H5-F1: se conserva el id para idiomas/compatibilidad. */
         WRONG_METAL("wrong_metal");
 
         private final String id;
@@ -75,6 +78,7 @@ public final class WirelessLinks {
     public enum PairResult {
         LINKED,
         NOT_WIRELESS,
+        /** Legado H5-F1: la familia Ender unificada ya no rechaza por metal. */
         DIFFERENT_METAL,
         SAME_POS,
         NOT_LOADED
@@ -112,9 +116,6 @@ public final class WirelessLinks {
         if (!peerPipe.hasWirelessPeer()
             || !peerPipe.wirelessPeer().equals(GlobalPos.of(level.dimension(), pos.immutable()))) {
             return LinkStatus.BROKEN;
-        }
-        if (peerBlock.tier() != wireless.tier()) {
-            return LinkStatus.WRONG_METAL;
         }
         WirelessRange effective = own.effective(peerBlock.range());
         if (!effective.within(level.dimension(), pos, peerDim, peer.pos())) {
@@ -169,9 +170,8 @@ public final class WirelessLinks {
             || !(bLevel.getBlockEntity(bPos) instanceof PipeBlockEntity bPipe)) {
             return PairResult.NOT_WIRELESS;
         }
-        if (aBlock.tier() != bBlock.tier()) {
-            return PairResult.DIFFERENT_METAL;
-        }
+        // H7-F1: una sola familia Ender sin metal; T1..T5 son compatibles entre
+        // si y el alcance efectivo sigue siendo el minimo de ambos extremos.
         clearPeerLink(aLevel, aPos, aPipe);
         clearPeerLink(bLevel, bPos, bPipe);
         aPipe.setWirelessPeer(GlobalPos.of(bLevel.dimension(), bPos.immutable()),
@@ -303,7 +303,7 @@ public final class WirelessLinks {
         LinkStatus linkStatus = status(level, pos, pipe);
         GlobalPos peer = pipe.hasWirelessPeer() ? pipe.wirelessPeer() : null;
         return Component.translatable("linepipes.message.wireless_status",
-            wireless.range().label(), wireless.tier().label(),
+            wireless.range().label(), wireless.range().rangeTextEs(),
             peerComponent(peer), linkStatus.label());
     }
 

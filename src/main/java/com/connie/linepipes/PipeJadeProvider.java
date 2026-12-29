@@ -114,8 +114,8 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             if (range == null) {
                 return;
             }
-            tooltip.add(Component.translatable("linepipes.jade.wireless_metal_range",
-                tier.label(), range.label()).withStyle(ChatFormatting.GOLD));
+            tooltip.add(Component.translatable("linepipes.jade.ender_range",
+                range.label()).withStyle(ChatFormatting.GOLD));
             tooltip.add(Component.translatable("linepipes.jade.capacity",
                 data.getInt(PipeDisplayData.PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.PER_SECOND)))

@@ -294,8 +294,13 @@ public class PipeBlock extends BaseEntityBlock {
                     Block neighbourBlock = level.getBlockState(neighbour).getBlock();
                     if (neighbourBlock instanceof PipeBlock other) {
                         // Sin Adaptador, solo se conectan tubos del mismo metal
-                        // y del mismo grosor.
-                        connect = other.tier() == ownTier && other.thickness() == ownThickness;
+                        // y del mismo grosor. La familia Ender (sin metal, H7-F1)
+                        // conserva las conexiones fisicas con cualquier metal del
+                        // mismo grosor; LineNetwork nunca mezcla metales distintos.
+                        connect = other.thickness() == ownThickness
+                            && (other.tier() == ownTier
+                                || state.getBlock() instanceof WirelessPipeBlock
+                                || neighbourBlock instanceof WirelessPipeBlock);
                     } else if (neighbourBlock instanceof AdapterBlock) {
                         // El Adaptador universal une grosores distintos del mismo
                         // metal; la red decide el tier al atravesarlo.
@@ -313,6 +318,21 @@ public class PipeBlock extends BaseEntityBlock {
             state = state.setValue(CONNECTIONS.get(direction), connect);
         }
         return state;
+    }
+
+    /**
+     * True cuando dos tuberias pueden unirse fisicamente sin Adaptador: mismo
+     * grosor y mismo metal, o cuando alguna de las dos es de la familia Ender
+     * (sin metal) que conserva conexiones fisicas con cualquier metal.
+     */
+    public static boolean physicallyCompatible(BlockState aState, PipeBlock a,
+                                               BlockState bState, PipeBlock b) {
+        if (a.thickness() != b.thickness()) {
+            return false;
+        }
+        return a.tier() == b.tier()
+            || aState.getBlock() instanceof WirelessPipeBlock
+            || bState.getBlock() instanceof WirelessPipeBlock;
     }
 
     /**
@@ -334,10 +354,10 @@ public class PipeBlock extends BaseEntityBlock {
         entity.setDisconnected(direction, disconnected);
         BlockPos neighbourPos = pos.relative(direction);
         PipeBlockEntity neighbourEntity = null;
-        if (isLoaded(level, neighbourPos)
-            && level.getBlockState(neighbourPos).getBlock() instanceof PipeBlock other
-            && other.tier() == pipe.tier()
-            && other.thickness() == pipe.thickness()
+        BlockState neighbourState = isLoaded(level, neighbourPos)
+            ? level.getBlockState(neighbourPos) : null;
+        if (neighbourState != null && neighbourState.getBlock() instanceof PipeBlock other
+            && physicallyCompatible(state, pipe, neighbourState, other)
             && level.getBlockEntity(neighbourPos) instanceof PipeBlockEntity otherEntity) {
             neighbourEntity = otherEntity;
             neighbourEntity.setDisconnected(direction.getOpposite(), disconnected);

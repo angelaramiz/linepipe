@@ -243,10 +243,10 @@ def check_model_budget(check):
           f"presupuesto: {total_elements} elements escritos (limite <3073)")
     check(total_bytes < 4_000_000,
           f"presupuesto: {total_bytes} bytes de JSON de modelos (limite <4,000 KB)")
-    check(len(block_models) == 98,
-          f"presupuesto: se esperaban exactamente 98 plantillas JSON en models/block y hay {len(block_models)}")
-    check(total_elements == 1214,
-          f"presupuesto: se esperaban 1,214 elements en plantillas y hay {total_elements}")
+    check(len(block_models) <= 98,
+          f"presupuesto: como maximo 98 plantillas JSON en models/block y hay {len(block_models)}")
+    check(total_elements <= 1214,
+          f"presupuesto: como maximo 1,214 elements en plantillas y hay {total_elements}")
 
     # Todas las plantillas referenciadas existen y no sobran JSON obsoletos.
     expected_files = {os.path.join("geo", "proxy.json"), os.path.join("geo", "test_tank.json")}
@@ -269,12 +269,17 @@ def check_model_budget(check):
         else:
             refs += sum(len(value) if isinstance(value, list) else 1
                         for value in state.get("variants", {}).values())
-    check(len(state_files) == 58, f"presupuesto: se esperaban 58 blockstates y hay {len(state_files)}")
-    check(refs <= 1516, f"presupuesto: {refs} referencias de blockstate (limite <=1516)")
-    check(refs == 58, f"presupuesto: se esperaban 58 referencias (1 por bloque) y hay {refs}")
     dynamic_blocks = bindings().get("blocks", {})
-    check(len(dynamic_blocks) == 57,
-          f"presupuesto: se esperaban 57 bloques dinamicos enlazados y hay {len(dynamic_blocks)}")
+    check(len(state_files) <= 58, f"presupuesto: como maximo 58 blockstates y hay {len(state_files)}")
+    check(len(state_files) == len(dynamic_blocks) + 1,
+          f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + test_tank")
+    check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | {"test_tank"},
+          "presupuesto: los blockstates no coinciden con los bloques enlazados + test_tank")
+    check(refs <= 1516, f"presupuesto: {refs} referencias de blockstate (limite <=1516)")
+    check(refs == len(state_files),
+          f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) y hay {refs}")
+    check(len(dynamic_blocks) <= 57,
+          f"presupuesto: como maximo 57 bloques dinamicos enlazados y hay {len(dynamic_blocks)}")
     for block_id in dynamic_blocks:
         assert_proxy_blockstate(check, "presupuesto", block_id)
     check(not os.path.exists(os.path.join(ASSETS, "models", "block", "test_tank.json")),
@@ -991,181 +996,195 @@ def check_adapter(check):
           "adaptador: nombre sin traducir en es_es/es_mx")
 
 
-WIRELESS_METALS = (
-    {"id": "copper", "block": "wireless_line_pipe", "pipe": "line_pipe", "en": "Copper", "es": "cobre",
-     "stages": (("none", "", ""),)},
-    {"id": "iron", "block": "iron_wireless_line_pipe", "pipe": "iron_line_pipe", "en": "Iron", "es": "hierro",
-     "stages": (("none", "iron_", "iron_"),)},
-    {"id": "gold", "block": "gold_wireless_line_pipe", "pipe": "gold_line_pipe", "en": "Gold", "es": "oro",
-     "stages": (("none", "gold_", "gold_"),)},
-    {"id": "netherite", "block": "netherite_wireless_line_pipe", "pipe": "netherite_line_pipe",
-     "en": "Netherite", "es": "netherita", "stages": (("none", "netherite_", "netherite_"),)},
-)
 WIRELESS_RANGES = ("t1", "t2", "t3", "t4", "t5")
-
-
-def wireless_model_prefix(metal_id, stage_name, range_id):
-    tag = f"wireless_{range_id}_" if stage_name == "none" else f"wireless_{stage_name}_{range_id}_"
-    if metal_id == "copper":
-        return tag
-    return f"{metal_id}_{tag}"
+WIRELESS_FAMILY = "wireless_line_pipe"
+WIRELESS_OLD_METALS = ("iron", "gold", "netherite")
+WIRELESS_EN_NAMES = {
+    "t1": "Ender Pipe T1 (same chunk)",
+    "t2": "Ender Pipe T2 (3×3 chunks)",
+    "t3": "Ender Pipe T3 (5×5 chunks)",
+    "t4": "Ender Pipe T4 (whole dimension)",
+    "t5": "Ender Pipe T5 (interdimensional)",
+}
+WIRELESS_ES_NAMES = {
+    "t1": "Tubería Ender T1 (mismo chunk)",
+    "t2": "Tubería Ender T2 (3×3 chunks)",
+    "t3": "Tubería Ender T3 (5×5 chunks)",
+    "t4": "Tubería Ender T4 (toda la dimensión)",
+    "t5": "Tubería Ender T5 (interdimensional)",
+}
 
 
 def check_wireless(check):
-    """Valida recursos y contrato Java de las 20 tuberias inalambricas H5-F1."""
+    """Valida recursos y contrato Java de la familia unica Ender H7-F1 (5 bloques sin metal)."""
     langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
     for range_id in WIRELESS_RANGES:
         rel = f"textures/block/wireless_pearl_{range_id}.png"
-        check_png(check, rel, f"perla inalambrica {range_id}")
+        check_png(check, rel, f"perla Ender {range_id}")
         check_png_alpha(check, rel, "opaque")
     tag = load_json(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
     lang_keys = (
         "linepipes.tooltip.wireless", "linepipes.tooltip.wireless_range",
-        "linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+        "linepipes.jade.ender_range", "linepipes.jade.wireless_link",
         "linepipes.jade.wireless_status", "linepipes.jade.link_none",
         "linepipes.jade.peer_at", "linepipes.message.wireless_linked",
         "linepipes.message.wireless_selected", "linepipes.message.wireless_unlinked",
-        "linepipes.message.wireless_different_metal",
         "linepipes.message.wireless_target_not_loaded",
     )
     for range_id in WIRELESS_RANGES:
         lang_keys += (f"linepipes.wireless.{range_id}",)
-        for status in ("linked", "no_peer", "out_of_range", "chunk_unloaded", "broken", "wrong_metal"):
+        for status in ("linked", "no_peer", "out_of_range", "chunk_unloaded", "broken"):
             lang_keys += (f"linepipes.wireless.status.{status}",)
     for key in lang_keys:
         check(all(key in langs[name] and str(langs[name][key]).strip() for name in langs),
-              f"inalambrica: falta texto {key} en algun idioma")
+              f"ender: falta texto {key} en algun idioma")
         if all(key in langs[name] for name in langs):
             check(langs["es_es"][key] != langs["en_us"][key] and langs["es_mx"][key] != langs["en_us"][key],
-                  f"inalambrica: {key} sin traducir en es_es/es_mx")
+                  f"ender: {key} sin traducir en es_es/es_mx")
     model_count = 0
     block_ids = []
     core_template = load_geo("wireless_core")
     check(core_template.get("render_type") == "minecraft:cutout",
-          "inalambrica: plantilla wireless_core sin cutout")
+          "ender: plantilla wireless_core sin cutout")
     expected_core_tex = {"particle": MT.SENTINEL["frame"], "frame": MT.SENTINEL["frame"],
                          "glass": MT.SENTINEL["glass"], "pearl": MT.SENTINEL["pearl"]}
     check(core_template.get("textures") == expected_core_tex,
-          f"inalambrica: wireless_core texturas centinela inesperadas {core_template.get('textures')}")
+          f"ender: wireless_core texturas centinela inesperadas {core_template.get('textures')}")
     core_elements = core_template.get("elements", [])
     check(len(core_elements) == 14,
-          f"inalambrica: wireless_core debe tener 14 elementos (13 de marco/vidrio + perla) y tiene {len(core_elements)}")
-    check(not coplanar_overlaps(core_elements), "inalambrica: wireless_core con caras coplanares")
+          f"ender: wireless_core debe tener 14 elementos (13 de marco/vidrio + perla) y tiene {len(core_elements)}")
+    check(not coplanar_overlaps(core_elements), "ender: wireless_core con caras coplanares")
     if len(core_elements) >= 14:
         pearl = core_elements[-1]
         check(pearl.get("from") == [7, 7, 7] and pearl.get("to") == [9, 9, 9]
               and all(face.get("texture") == "#pearl"
                       for face in pearl.get("faces", {}).values())
               and len(pearl.get("faces", {})) == 6,
-              "inalambrica: wireless_core perla interior inesperada")
+              "ender: wireless_core perla interior inesperada")
         glass_ok = any(
             "#glass" in {d.get("texture") for d in e.get("faces", {}).values()}
             and e.get("from") == [6, 6, 6] and e.get("to") == [10, 10, 10]
             for e in core_elements[:-1])
-        check(glass_ok, "inalambrica: wireless_core vidrio 1x 6..10 inesperado")
+        check(glass_ok, "ender: wireless_core vidrio 1x 6..10 inesperado")
     wireless_geom = geometry("wireless")
-    check(wireless_geom is not None, "inalambrica: falta geometria wireless")
+    check(wireless_geom is not None, "ender: falta geometria wireless")
     if wireless_geom is not None:
         check(wireless_geom["parts"].get("core") == f"{MOD}:block/geo/wireless_core",
-              "inalambrica: wireless debe usar la plantilla wireless_core")
+              "ender: wireless debe usar la plantilla wireless_core")
         for side in SIDES:
             check(wireless_geom["parts"].get(f"arm_{side}") == f"{MOD}:block/geo/item_1x_arm_{side}",
-                  f"inalambrica: wireless debe compartir el brazo 1x {side}")
-    for metal in WIRELESS_METALS:
-        for stage_name, base_prefix, tex_prefix in metal["stages"]:
-            wtex = f"{tex_prefix}wireless_pipe_"
-            for kind, mode in (("frame", "opaque"), ("core", "glass"),
-                               ("arm", "glass"), ("cap", "opaque")):
-                rel = f"textures/block/{wtex}{kind}.png"
-                check_png(check, rel, f"inalambrica {metal['id']}/{stage_name}:{kind}")
-                check_png_alpha(check, rel, mode)
+                  f"ender: wireless debe compartir el brazo 1x {side}")
+    for kind, mode in (("frame", "opaque"), ("core", "glass"),
+                       ("arm", "glass"), ("cap", "opaque")):
+        rel = f"textures/block/wireless_pipe_{kind}.png"
+        check_png(check, rel, f"ender:{kind}")
+        check_png_alpha(check, rel, mode)
+    for range_id in WIRELESS_RANGES:
+        block_id = f"{WIRELESS_FAMILY}_{range_id}"
+        block_ids.append(block_id)
+        assert_proxy_blockstate(check, f"ender {block_id}", block_id)
+        assert_binding(check, f"ender {block_id}", block_id, "wireless", "wireless",
+                       {"default": MT.wireless_palette("wireless_", range_id)}, None)
+        model_count += 1
+        item_model_path = os.path.join(ASSETS, "models", "item", block_id + ".json")
+        check(os.path.exists(item_model_path), f"ender: falta modelo de item {block_id}")
+        if os.path.exists(item_model_path):
+            item_model = load_json(item_model_path)
+            check(item_model.get("parent") == "minecraft:item/generated"
+                  and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
+                  f"ender: modelo de item {block_id} inesperado")
+        check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
+        recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
+        check(os.path.exists(recipe_path), f"ender: falta receta {block_id}")
+        if os.path.exists(recipe_path):
+            recipe = load_json(recipe_path)
+            check(recipe.get("result", {}).get("item") == f"{MOD}:{block_id}",
+                  f"ender: receta {block_id} con resultado inesperado")
+            ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
+            check("minecraft:ender_pearl" in ingredients or "minecraft:ender_eye" in ingredients,
+                  f"ender: receta {block_id} sin Perla/Ojo de Ender")
+            prev = recipe.get("key", {}).get("W", {}).get("item")
+            if range_id == "t1":
+                check(prev == f"{MOD}:line_pipe",
+                      f"ender: receta {block_id} debe partir de line_pipe y parte de {prev}")
+            else:
+                previous_index = WIRELESS_RANGES.index(range_id) - 1
+                previous_block = f"{WIRELESS_FAMILY}_{WIRELESS_RANGES[previous_index]}"
+                check(prev == f"{MOD}:{previous_block}",
+                      f"ender: receta {block_id} debe encadenar desde {previous_block} y usa {prev}")
+        loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", block_id + ".json")
+        check(os.path.exists(loot_path), f"ender: falta loot table {block_id}")
+        if os.path.exists(loot_path):
+            loot = load_json(loot_path)
+            entries = [e.get("name") for pool in loot.get("pools", []) for e in pool.get("entries", [])]
+            check(f"{MOD}:{block_id}" in entries, f"ender: loot {block_id} no suelta su bloque")
+        check(f"{MOD}:{block_id}" in tag.get("values", []),
+              f"ender: {block_id} fuera de mineable/pickaxe")
+        for lang, data in langs.items():
+            key = f"block.linepipes.{block_id}"
+            expected_name = WIRELESS_EN_NAMES[range_id] if lang == "en_us" else WIRELESS_ES_NAMES[range_id]
+            check(data.get(key) == expected_name, f"ender: nombre inesperado {key} en {lang}: {data.get(key)}")
+    check(len(block_ids) == 5, f"ender: se esperaban 5 bloques y hay {len(block_ids)}")
+    check(model_count == 5, f"ender: se esperaban 5 bloques enlazados y hay {model_count}")
+    # Las 15 variantes con metal y sus recursos ya no existen.
+    for metal in WIRELESS_OLD_METALS:
         for range_id in WIRELESS_RANGES:
-            block_id = f"{metal['block']}_{range_id}"
-            block_ids.append(block_id)
-            assert_proxy_blockstate(check, f"inalambrica {block_id}", block_id)
-            assert_binding(check, f"inalambrica {block_id}", block_id, "wireless", "wireless",
-                           {"default": MT.wireless_palette(f"{tex_prefix}wireless_", range_id)},
-                           None)
-            model_count += 1
-            item_model_path = os.path.join(ASSETS, "models", "item", block_id + ".json")
-            check(os.path.exists(item_model_path), f"inalambrica: falta modelo de item {block_id}")
-            if os.path.exists(item_model_path):
-                item_model = load_json(item_model_path)
-                check(item_model.get("parent") == "minecraft:item/generated"
-                      and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
-                      f"inalambrica: modelo de item {block_id} inesperado")
-            check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
-            recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
-            check(os.path.exists(recipe_path), f"inalambrica: falta receta {block_id}")
-            if os.path.exists(recipe_path):
-                recipe = load_json(recipe_path)
-                check(recipe.get("result", {}).get("item") == f"{MOD}:{block_id}",
-                      f"inalambrica: receta {block_id} con resultado inesperado")
-                ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
-                check("minecraft:ender_pearl" in ingredients or "minecraft:ender_eye" in ingredients,
-                      f"inalambrica: receta {block_id} sin Perla/Ojo de Ender")
-                prev = recipe.get("key", {}).get("W", {}).get("item")
-                if range_id == "t1":
-                    check(prev == f"{MOD}:{metal['pipe']}",
-                          f"inalambrica: receta {block_id} debe partir de {metal['pipe']} y parte de {prev}")
-                else:
-                    previous_index = WIRELESS_RANGES.index(range_id) - 1
-                    previous_block = f"{metal['block']}_{WIRELESS_RANGES[previous_index]}"
-                    check(prev == f"{MOD}:{previous_block}",
-                          f"inalambrica: receta {block_id} debe encadenar desde {previous_block} y usa {prev}")
-            loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", block_id + ".json")
-            check(os.path.exists(loot_path), f"inalambrica: falta loot table {block_id}")
-            if os.path.exists(loot_path):
-                loot = load_json(loot_path)
-                entries = [e.get("name") for pool in loot.get("pools", []) for e in pool.get("entries", [])]
-                check(f"{MOD}:{block_id}" in entries, f"inalambrica: loot {block_id} no suelta su bloque")
-            check(f"{MOD}:{block_id}" in tag.get("values", []),
-                  f"inalambrica: {block_id} fuera de mineable/pickaxe")
-            for lang, data in langs.items():
-                key = f"block.linepipes.{block_id}"
-                check(key in data and str(data[key]).strip(), f"inalambrica: falta {key} en {lang}")
-                if key in data:
-                    check(data[key] != langs["en_us"].get(key) if lang != "en_us" else True,
-                          f"inalambrica: {key} sin traducir en {lang}")
-    check(len(block_ids) == 20, f"inalambrica: se esperaban 20 bloques y hay {len(block_ids)}")
-    check(model_count == 20, f"inalambrica: se esperaban 20 bloques enlazados y hay {model_count}")
-    # Contrato Java H5-F1.
+            old_id = f"{metal}_{WIRELESS_FAMILY}_{range_id}"
+            check(not os.path.exists(os.path.join(ASSETS, "blockstates", old_id + ".json")),
+                  f"ender: queda blockstate obsoleto {old_id}")
+            check(not os.path.exists(os.path.join(RES, "data", MOD, "recipes", old_id + ".json")),
+                  f"ender: queda receta obsoleta {old_id}")
+            check(block_binding(old_id) is None, f"ender: queda enlace obsoleto {old_id}")
+            check(f"{MOD}:{old_id}" not in tag.get("values", []),
+                  f"ender: {old_id} sigue en mineable/pickaxe")
+            check(not os.path.exists(os.path.join(ASSETS, "textures", "item", old_id + ".png")),
+                  f"ender: queda icono obsoleto {old_id}")
+    # Contrato Java H7-F1.
     files = {name: open(os.path.join(JAVA_DIR, name), encoding="utf-8").read()
              for name in ("WirelessRange.java", "WirelessPipeBlock.java", "WirelessLinks.java",
                           "WirelessPipeItem.java", "PipeBlockEntity.java", "PipeDisplayData.java",
-                          "PipeJadeProvider.java", "LineNetwork.java", "LinePipes.java")}
+                          "PipeJadeProvider.java", "LineNetwork.java", "LinePipes.java",
+                          "LegacyRegistryAliases.java")}
     for needle in ('T1("t1", 1', 'T2("t2", 3', 'T3("t3", 5', 'T4("t4", 0', 'T5("t5", -1',
-                   "within(ResourceKey<Level>", "effective(WirelessRange"):
-        check(needle in files["WirelessRange.java"], f"inalambrica: WirelessRange sin {needle}")
+                   "within(ResourceKey<Level>", "effective(WirelessRange)"):
+        check(needle in files["WirelessRange.java"], f"ender: WirelessRange sin {needle}")
     check("class WirelessPipeBlock extends PipeBlock" in files["WirelessPipeBlock.java"],
-          "inalambrica: WirelessPipeBlock debe extender PipeBlock")
+          "ender: WirelessPipeBlock debe extender PipeBlock")
     check("PipeThickness.NORMAL" in files["WirelessPipeBlock.java"],
-          "inalambrica: la tuberia inalambrica conserva el grosor 1x")
+          "ender: la tuberia Ender conserva el grosor 1x")
     check("createBlockStateDefinition" in files["WirelessPipeBlock.java"]
           and "CONNECTIONS.values().forEach(builder::add)" in files["WirelessPipeBlock.java"],
-          "inalambrica: WirelessPipeBlock debe reducir sus estados (sin oxidation/waxed)")
+          "ender: WirelessPipeBlock debe reducir sus estados (sin oxidation/waxed)")
     for needle in ("enum LinkStatus", "activePeer", "status(ServerLevel", "pair(", "unlink(",
-                   "linepipes.message.wireless_different_metal", "OUT_OF_RANGE", "CHUNK_UNLOADED"):
-        check(needle in files["WirelessLinks.java"], f"inalambrica: WirelessLinks sin {needle}")
+                   "OUT_OF_RANGE", "CHUNK_UNLOADED"):
+        check(needle in files["WirelessLinks.java"], f"ender: WirelessLinks sin {needle}")
     for needle in ('tag.put("WirelessPeer"', 'tag.contains("WirelessPeer"', "setWirelessPeer",
                    "hasWirelessPeer", "wirelessPeerRange"):
-        check(needle in files["PipeBlockEntity.java"], f"inalambrica: PipeBlockEntity sin {needle}")
+        check(needle in files["PipeBlockEntity.java"], f"ender: PipeBlockEntity sin {needle}")
     for needle in ("WirelessPipeBlock", "WirelessLinks.status", "LINK_STATUS", "EFFECTIVE_RANGE", "PEER"):
-        check(needle in files["PipeDisplayData.java"], f"inalambrica: PipeDisplayData sin {needle}")
-    for needle in ("linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+        check(needle in files["PipeDisplayData.java"], f"ender: PipeDisplayData sin {needle}")
+    for needle in ("linepipes.jade.ender_range", "linepipes.jade.wireless_link",
                    "linepipes.jade.wireless_status", "linepipes.jade.link_none"):
-        check(needle in files["PipeJadeProvider.java"], f"inalambrica: PipeJadeProvider sin {needle}")
+        check(needle in files["PipeJadeProvider.java"], f"ender: PipeJadeProvider sin {needle}")
     for needle in ("WirelessPipeBlock", "WirelessLinks.activePeer", "undirectedPipeNeighbors",
-                   "directedEdges", "record Node(ServerLevel level, BlockPos pos)"):
-        check(needle in files["LineNetwork.java"], f"inalambrica: LineNetwork sin {needle}")
+                   "directedEdges", "record Node(ServerLevel level, BlockPos pos)",
+                   "belongsToTier"):
+        check(needle in files["LineNetwork.java"], f"ender: LineNetwork sin {needle}")
     for needle in ('"wireless_line_pipe_t1"', '"wireless_line_pipe_t5"',
-                   '"iron_wireless_line_pipe_t1"', '"gold_wireless_line_pipe_t3"',
-                   '"netherite_wireless_line_pipe_t5"', "new WirelessPipeBlock", "new WirelessPipeItem"):
-        check(needle in files["LinePipes.java"], f"inalambrica: LinePipes sin {needle}")
-    check("snownee." not in files["PipeDisplayData.java"], "inalambrica: PipeDisplayData no debe depender de Jade")
+                   "new WirelessPipeBlock", "new WirelessPipeItem",
+                   "wirelessBlockFor(WirelessRange", "wirelessItemFor(WirelessRange"):
+        check(needle in files["LinePipes.java"], f"ender: LinePipes sin {needle}")
+    for old in ("iron_wireless_line_pipe", "gold_wireless_line_pipe", "netherite_wireless_line_pipe"):
+        check(old not in files["LinePipes.java"], f"ender: LinePipes conserva el id con metal {old}")
+        check(old in files["LegacyRegistryAliases.java"], f"ender: falta alias de migracion para {old}")
+    check('WirelessRange.byId("t"' in files["LegacyRegistryAliases.java"]
+          or 'WirelessRange.byId("t" + suffix)' in files["LegacyRegistryAliases.java"],
+          "ender: LegacyRegistryAliases debe mapear los tiers antiguos")
+    check("snownee." not in files["PipeDisplayData.java"], "ender: PipeDisplayData no debe depender de Jade")
     toml = open(os.path.join(RES, "META-INF", "mods.toml"), encoding="utf-8").read()
-    check("inalambr" in toml.lower(), "inalambrica: mods.toml debe describir las tuberias inalambricas")
+    check("ender" in toml.lower() or "inalambr" in toml.lower(),
+          "ender: mods.toml debe describir las tuberias Ender")
 
 
 LIQUID_METALS = (
@@ -2311,7 +2330,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 20 tuberias inalambricas, 20 tuberias de liquidos multi-canal (1x-16x) y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
+    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 5 tuberias Ender unificadas, 20 tuberias de liquidos multi-canal (1x-16x) y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 

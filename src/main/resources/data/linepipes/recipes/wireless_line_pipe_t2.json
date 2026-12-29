@@ -1,14 +1,11 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "IPI",
+    "PPP",
     "PWP",
-    "IPI"
+    "PPP"
   ],
   "key": {
-    "I": {
-      "item": "minecraft:copper_ingot"
-    },
     "P": {
       "item": "minecraft:ender_pearl"
     },

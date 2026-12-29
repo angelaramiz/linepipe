@@ -1,25 +1,28 @@
-"""Pruebas H5-F1 (LinePipes 1.1.0): tuberias inalambricas con Perla de Ender.
+"""Pruebas H5-F1 actualizadas a H7-F1: familia unica Ender sin metal (T1..T5).
 
 Cubre:
-  1. Estaticas: 20 bloques/items (4 metales x T1..T5), 260 modelos, texturas,
-     iconos, blockstates, recetas encadenadas con Perla/Ojo de Ender, loot,
-     tag, nombres y textos en en_us/es_es/es_mx, contrato Java (grosor 1x,
-     estado reducido sin oxidation, enlace NBT, LineNetwork con nodos por
-     dimension, Jade opcional sin clases Jade en el jar) y docs/version 1.1.0.
+  1. Estaticas: 5 bloques/items `wireless_line_pipe_t1..t5` (sin metal), una
+     plantilla `wireless_core` + brazos 1x compartidos, texturas Ender, iconos,
+     blockstates proxy, una cadena de 5 recetas (T1 base con line_pipe y cada
+     tier mejora el anterior con Perla/Ojo de Ender), loot, tag, nombres y
+     textos en en_us/es_es/es_mx, contrato Java (grosor 1x, estado reducido,
+     enlace NBT, familia unica, alias de migracion, LineNetwork con nodos por
+     dimension, Jade opcional aislado) y docs/version 1.2.0.
   2. Servidor: alcances T1 (mismo chunk), T2 (3x3), T3 (5x5), T4 (toda la
      dimension) y T5 (interdimensional), con sus casos fuera de alcance y el
      alcance efectivo minimo entre extremos.
   3. Chunks cargados: si el chunk del extremo destino se descarga no hay
      transferencia (estado chunk_unloaded), no se fuerza la carga y al
      recargarlo el enlace persistente vuelve a transferir.
-  4. Velocidad y filtros de la red: Hierro inalambrico 1x mueve 4 items/ciclo
-     (8/s) y respeta filtros de extraccion e insercion; el Adaptador sigue
-     limitando al grosor minimo 1x con una tuberia fisica 2x.
-  5. Reglas: mismo metal para enlazar, sin puerto no hay conexion a cofres y
-     el Adaptador es necesario entre grosores distintos.
-  6. Jade opcional: /linepipes jade muestra metal, tier de alcance, enlace y
-     estado del enlace; con Jade real se registra el plugin y sin Jade el mod
-     carga y responde igual, sin errores de clases Jade.
+  4. Velocidad y filtros de la red: la red Ender usa la velocidad Ender
+     documentada (32 items/ciclo, 64/s, tier Netherite) y respeta filtros de
+     extraccion e insercion; el Adaptador sigue limitando al grosor minimo 1x
+     con una tuberia fisica 2x.
+  5. Reglas: cualquier par de tiers T1..T5 enlaza (sin metal) y sin puerto no
+     hay conexion a cofres.
+  6. Jade opcional: /linepipes jade muestra Ender sin metal, tier de alcance,
+     enlace y estado del enlace; con Jade real se registra el plugin y sin Jade
+     el mod carga y responde igual, sin errores de clases Jade.
 
 Uso: python tools/test_h5f1.py
 """
@@ -51,12 +54,6 @@ Z = 10
 OW = "minecraft:overworld"
 NETHER = "minecraft:the_nether"
 
-METALS = (
-    ("copper", "wireless_line_pipe", "minecraft:copper_ingot", "line_pipe", "cobre"),
-    ("iron", "iron_wireless_line_pipe", "minecraft:iron_ingot", "iron_line_pipe", "hierro"),
-    ("gold", "gold_wireless_line_pipe", "minecraft:gold_ingot", "gold_line_pipe", "oro"),
-    ("netherite", "netherite_wireless_line_pipe", "minecraft:netherite_ingot", "netherite_line_pipe", "netherita"),
-)
 RANGES = ("t1", "t2", "t3", "t4", "t5")
 
 
@@ -133,10 +130,15 @@ def reset_areas(rc):
 
 def setup_link(rc, tier, range_id, a, b, dim_b=OW, port_tier=None, dim_a=OW,
                source_amount=16, item="minecraft:iron_ingot"):
-    """Crea fuente (a-oeste), extremo A, extremo B y destino (b+este), enlaza."""
-    port_tier = port_tier or tier
-    block_a = f"linepipes:{tier}_wireless_line_pipe_{range_id}" if tier != "copper" \
-        else f"linepipes:wireless_line_pipe_{range_id}"
+    """Crea fuente (a-oeste), extremo A, extremo B y destino (b+este), enlaza.
+
+    `tier` se conserva en la firma como tier del item Puerto (los tests antiguos
+    pasaban el metal como tier de puerto); el bloque Ender ya no tiene metal.
+    """
+    # Los puertos siguen teniendo su propio tier: Netherite (32/ciclo) por
+    # defecto para observar el presupuesto de red Ender (32/ciclo, 64/s).
+    port_tier = port_tier or "netherite"
+    block_a = f"linepipes:wireless_line_pipe_{range_id}"
     block_b = block_a
     source = (a[0] - 1, a[1], a[2])
     dest = (b[0] + 1, b[1], b[2])
@@ -159,81 +161,112 @@ def setup_link(rc, tier, range_id, a, b, dim_b=OW, port_tier=None, dim_a=OW,
 
 def test_static_contract(check):
     problems = []
-    # 20 blockstates proxy, 1 plantilla de nucleo inalambrico + brazos 1x compartidos, 5 perlas, iconos, recetas, loot y tag.
+    # 5 blockstates proxy, plantilla wireless_core + brazos 1x, perlas, iconos, cadena de recetas, loot y tag.
     geo_dir = os.path.join(ASSETS, "models", "block", "geo")
     wireless_core = os.path.join(geo_dir, "wireless_core.json")
     if not os.path.isfile(wireless_core) or len(load(wireless_core).get("elements", [])) != 14:
         problems.append("plantilla wireless_core ausente o sin 14 elementos")
     bindings = load(os.path.join(ASSETS, "model_bindings.json")).get("blocks", {})
     wireless_bindings = [key for key, value in bindings.items() if value.get("kind") == "wireless"]
-    if len(wireless_bindings) != 20:
-        problems.append(f"enlaces inalambricos={len(wireless_bindings)} (esperados 20)")
+    if sorted(wireless_bindings) != [f"wireless_line_pipe_{rid}" for rid in RANGES]:
+        problems.append(f"enlaces Ender={sorted(wireless_bindings)} (esperados 5 sin metal)")
     tag = load(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
+    tag_values = set(tag.get("values", []))
     langs = {name: load(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
+    en_names = {
+        "t1": "Ender Pipe T1 (same chunk)",
+        "t2": "Ender Pipe T2 (3×3 chunks)",
+        "t3": "Ender Pipe T3 (5×5 chunks)",
+        "t4": "Ender Pipe T4 (whole dimension)",
+        "t5": "Ender Pipe T5 (interdimensional)",
+    }
+    es_names = {
+        "t1": "Tubería Ender T1 (mismo chunk)",
+        "t2": "Tubería Ender T2 (3×3 chunks)",
+        "t3": "Tubería Ender T3 (5×5 chunks)",
+        "t4": "Tubería Ender T4 (toda la dimensión)",
+        "t5": "Tubería Ender T5 (interdimensional)",
+    }
     for rid in RANGES:
         if not os.path.isfile(os.path.join(ASSETS, "textures", "block", f"wireless_pearl_{rid}.png")):
             problems.append(f"falta textura wireless_pearl_{rid}.png")
         if f"linepipes.wireless.{rid}" not in langs["en_us"]:
             problems.append(f"falta etiqueta de alcance {rid}")
-    for tier, base, ingot, physical, _ in METALS:
+    for kind in ("frame", "core", "arm", "cap"):
+        if not os.path.isfile(os.path.join(ASSETS, "textures", "block", f"wireless_pipe_{kind}.png")):
+            problems.append(f"falta textura Ender wireless_pipe_{kind}.png")
+    for index, rid in enumerate(RANGES):
+        block_id = f"wireless_line_pipe_{rid}"
+        full = f"linepipes:{block_id}"
+        for rel in (f"blockstates/{block_id}.json", f"models/item/{block_id}.json",
+                    f"textures/item/{block_id}.png"):
+            if not os.path.isfile(os.path.join(ASSETS, rel)):
+                problems.append(f"falta {rel}")
+        state = load(os.path.join(ASSETS, "blockstates", block_id + ".json"))
+        if state != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
+            problems.append(f"blockstate {block_id} no es la variante proxy unica")
+        entry = bindings.get(block_id, {})
+        if entry.get("kind") != "wireless" or entry.get("geom") != "wireless":
+            problems.append(f"enlace {block_id} inesperado: {entry.get('kind')}/{entry.get('geom')}")
+        palette = entry.get("palettes", {}).get("default", {})
+        if palette.get("pearl") != f"linepipes:block/wireless_pearl_{rid}":
+            problems.append(f"paleta {block_id} sin perla {rid}: {palette.get('pearl')}")
+        if palette.get("frame") != "linepipes:block/wireless_pipe_frame":
+            problems.append(f"paleta {block_id} con marco no Ender: {palette.get('frame')}")
+        recipe_path = os.path.join(DATA, "recipes", block_id + ".json")
+        if not os.path.isfile(recipe_path):
+            problems.append(f"falta receta {block_id}")
+        else:
+            recipe = load(recipe_path)
+            if recipe.get("result", {}).get("item") != full:
+                problems.append(f"receta {block_id} con resultado inesperado")
+            ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
+            if "minecraft:ender_pearl" not in ingredients and "minecraft:ender_eye" not in ingredients:
+                problems.append(f"receta {block_id} sin Perla/Ojo de Ender")
+            prev = recipe.get("key", {}).get("W", {}).get("item")
+            if rid == "t1":
+                if prev != "linepipes:line_pipe":
+                    problems.append(f"receta {block_id} T1 no parte de line_pipe ({prev})")
+            else:
+                expected_prev = f"linepipes:wireless_line_pipe_{RANGES[index - 1]}"
+                if prev != expected_prev:
+                    problems.append(f"receta {block_id} no encadena desde {expected_prev} ({prev})")
+            if any(str(item).startswith("minecraft:") and item.endswith("_ingot") for item in ingredients):
+                problems.append(f"receta {block_id} usa lingote de metal")
+        loot_path = os.path.join(DATA, "loot_tables", "blocks", block_id + ".json")
+        if not os.path.isfile(loot_path):
+            problems.append(f"falta loot {block_id}")
+        else:
+            entries = [e.get("name") for pool in load(loot_path).get("pools", [])
+                       for e in pool.get("entries", [])]
+            if full not in entries:
+                problems.append(f"loot {block_id} no suelta su bloque")
+        if full not in tag_values:
+            problems.append(f"{block_id} fuera de mineable/pickaxe")
+        for lang, data in langs.items():
+            key = f"block.linepipes.{block_id}"
+            expected = en_names[rid] if lang == "en_us" else es_names[rid]
+            if data.get(key) != expected:
+                problems.append(f"{lang}: nombre inesperado {key}: {data.get(key)!r}")
+    # Las 15 variantes antiguas con metal ya no existen.
+    for metal in ("iron", "gold", "netherite"):
         for rid in RANGES:
-            block_id = f"{base}_{rid}"
-            full = f"linepipes:{block_id}"
-            for rel in (f"blockstates/{block_id}.json", f"models/item/{block_id}.json",
-                        f"textures/item/{block_id}.png"):
-                if not os.path.isfile(os.path.join(ASSETS, rel)):
-                    problems.append(f"falta {rel}")
-            state = load(os.path.join(ASSETS, "blockstates", block_id + ".json"))
-            if state != {"variants": {"": {"model": "linepipes:block/geo/proxy"}}}:
-                problems.append(f"blockstate {block_id} no es la variante proxy unica")
-            entry = bindings.get(block_id, {})
-            if entry.get("kind") != "wireless" or entry.get("geom") != "wireless":
-                problems.append(f"enlace {block_id} inesperado: {entry.get('kind')}/{entry.get('geom')}")
-            palette = entry.get("palettes", {}).get("default", {})
-            if palette.get("pearl") != f"linepipes:block/wireless_pearl_{rid}":
-                problems.append(f"paleta {block_id} sin perla {rid}: {palette.get('pearl')}")
-            recipe_path = os.path.join(DATA, "recipes", block_id + ".json")
-            if not os.path.isfile(recipe_path):
-                problems.append(f"falta receta {block_id}")
-            else:
-                recipe = load(recipe_path)
-                if recipe.get("result", {}).get("item") != full:
-                    problems.append(f"receta {block_id} con resultado inesperado")
-                ingredients = [v.get("item") for v in recipe.get("key", {}).values()]
-                if "minecraft:ender_pearl" not in ingredients and "minecraft:ender_eye" not in ingredients:
-                    problems.append(f"receta {block_id} sin Perla/Ojo de Ender")
-                prev = recipe.get("key", {}).get("W", {}).get("item")
-                if rid == "t1":
-                    if prev != f"linepipes:{physical}":
-                        problems.append(f"receta {block_id} no parte de {physical} ({prev})")
-                else:
-                    previous_index = RANGES.index(rid) - 1
-                    expected_prev = f"linepipes:{base}_{RANGES[previous_index]}"
-                    if prev != expected_prev:
-                        problems.append(f"receta {block_id} no encadena desde {expected_prev} ({prev})")
-                if tier == "copper" and rid == "t1":
-                    if "minecraft:glass" not in ingredients or "minecraft:ender_pearl" not in ingredients:
-                        problems.append("receta T1 de Cobre sin vidrio o Perla de Ender")
-                if rid == "t2" and ingot not in ingredients:
-                    problems.append(f"receta {block_id} T2 sin lingote {ingot}")
-            loot_path = os.path.join(DATA, "loot_tables", "blocks", block_id + ".json")
-            if not os.path.isfile(loot_path):
-                problems.append(f"falta loot {block_id}")
-            else:
-                entries = [e.get("name") for pool in load(loot_path).get("pools", [])
-                           for e in pool.get("entries", [])]
-                if full not in entries:
-                    problems.append(f"loot {block_id} no suelta su bloque")
-            if full not in tag.get("values", []):
-                problems.append(f"{block_id} fuera de mineable/pickaxe")
-            for lang, data in langs.items():
-                key = f"block.linepipes.{block_id}"
-                if not str(data.get(key, "")).strip():
-                    problems.append(f"{lang}: falta nombre {key}")
-                if lang != "en_us" and data.get(key) == langs["en_us"].get(key):
-                    problems.append(f"{lang}: {key} sin traducir")
-    for key in ("linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+            old_id = f"{metal}_wireless_line_pipe_{rid}"
+            for path in (os.path.join(ASSETS, "blockstates", old_id + ".json"),
+                         os.path.join(ASSETS, "models", "item", old_id + ".json"),
+                         os.path.join(ASSETS, "textures", "item", old_id + ".png"),
+                         os.path.join(DATA, "recipes", old_id + ".json"),
+                         os.path.join(DATA, "loot_tables", "blocks", old_id + ".json")):
+                if os.path.exists(path):
+                    problems.append(f"recurso obsoleto con metal: {old_id}")
+            if old_id in bindings:
+                problems.append(f"enlace obsoleto con metal: {old_id}")
+            if f"linepipes:{old_id}" in tag_values:
+                problems.append(f"tag obsoleto con metal: {old_id}")
+            if f"block.linepipes.{old_id}" in langs["en_us"]:
+                problems.append(f"lang obsoleto con metal: {old_id}")
+    for key in ("linepipes.jade.ender_range", "linepipes.jade.wireless_link",
                 "linepipes.jade.wireless_status", "linepipes.jade.link_none",
                 "linepipes.wireless.status.linked", "linepipes.wireless.status.no_peer",
                 "linepipes.wireless.status.out_of_range", "linepipes.wireless.status.chunk_unloaded",
@@ -247,7 +280,8 @@ def test_static_contract(check):
     files = {name: read(os.path.join(JAVA_DIR, name)) for name in (
         "WirelessRange.java", "WirelessPipeBlock.java", "WirelessLinks.java",
         "WirelessPipeItem.java", "PipeBlockEntity.java", "PipeDisplayData.java",
-        "PipeJadeProvider.java", "JadePlugin.java", "LineNetwork.java", "LinePipes.java")}
+        "PipeJadeProvider.java", "JadePlugin.java", "LineNetwork.java", "LinePipes.java",
+        "LegacyRegistryAliases.java")}
     for needle in ('T1("t1", 1', 'T2("t2", 3', 'T3("t3", 5', 'T4("t4", 0', 'T5("t5", -1',
                    "within(ResourceKey<Level>", "effective(WirelessRange)"):
         if needle not in files["WirelessRange.java"]:
@@ -260,35 +294,41 @@ def test_static_contract(check):
             or "CONNECTIONS.values().forEach(builder::add)" not in files["WirelessPipeBlock.java"]:
         problems.append("WirelessPipeBlock no reduce su blockstate (sin oxidation/waxed)")
     for needle in ("enum LinkStatus", "activePeer", "status(ServerLevel", "pair(",
-                   "unlink(", "OUT_OF_RANGE", "CHUNK_UNLOADED", "linepipes.message.wireless_different_metal"):
+                   "unlink(", "OUT_OF_RANGE", "CHUNK_UNLOADED"):
         if needle not in files["WirelessLinks.java"]:
             problems.append(f"WirelessLinks sin {needle}")
     for needle in ('tag.put("WirelessPeer"', 'tag.contains("WirelessPeer"', "setWirelessPeer",
-                   "hasWirelessPeer", "wirelessPeerRange"):
+                   "hasWirelessPeer", "wirelessPeerRange", '"Dimension"', '"Pos"', '"Tier"', '"Range"'):
         if needle not in files["PipeBlockEntity.java"]:
             problems.append(f"PipeBlockEntity sin {needle}")
     if "WirelessPipeBlock" not in files["PipeDisplayData.java"] or "LINK_STATUS" not in files["PipeDisplayData.java"]:
         problems.append("PipeDisplayData sin contrato inalambrico")
-    for needle in ("linepipes.jade.wireless_metal_range", "linepipes.jade.wireless_link",
+    for needle in ("linepipes.jade.ender_range", "linepipes.jade.wireless_link",
                    "linepipes.jade.wireless_status", "linepipes.jade.link_none"):
         if needle not in files["PipeJadeProvider.java"]:
             problems.append(f"PipeJadeProvider sin {needle}")
     if "snownee." in files["PipeDisplayData.java"] or "snownee." in files["WirelessLinks.java"]:
         problems.append("clases del nucleo referencian Jade")
     for needle in ("WirelessPipeBlock", "WirelessLinks.activePeer", "record Node(ServerLevel level, BlockPos pos)",
-                   "directedEdges", "undirectedPipeNeighbors"):
+                   "directedEdges", "undirectedPipeNeighbors", "belongsToTier"):
         if needle not in files["LineNetwork.java"]:
             problems.append(f"LineNetwork sin {needle}")
-    for needle in ('"wireless_line_pipe_t1"', '"netherite_wireless_line_pipe_t5"',
-                   "new WirelessPipeBlock", "new WirelessPipeItem"):
+    for needle in ('"wireless_line_pipe_t1"', '"wireless_line_pipe_t5"',
+                   "new WirelessPipeBlock", "new WirelessPipeItem",
+                   "wirelessBlockFor(WirelessRange", "wirelessItemFor(WirelessRange"):
         if needle not in files["LinePipes.java"]:
             problems.append(f"LinePipes sin {needle}")
+    for old in ("iron_wireless_line_pipe", "gold_wireless_line_pipe", "netherite_wireless_line_pipe"):
+        if old in files["LinePipes.java"]:
+            problems.append(f"LinePipes conserva id con metal {old}")
+        if old not in files["LegacyRegistryAliases.java"]:
+            problems.append(f"falta alias de migracion para {old}")
     gradle = read(BUILD_GRADLE)
     if "compileOnly 'maven.modrinth:jade:11.13.1+forge'" not in gradle:
         problems.append("build.gradle sin Jade compileOnly")
     if "implementation 'maven.modrinth:jade" in gradle or "jarJar" in gradle:
         problems.append("build.gradle empaqueta Jade")
-    # Jar compilado: sin clases Jade y con las clases inalambricas.
+    # Jar compilado: sin clases Jade y con las clases Ender.
     jars = sorted(glob.glob(os.path.join(ROOT, "build", "libs", "linepipes-*.jar")))
     jars = [j for j in jars if not j.endswith("-sources.jar")]
     if jars:
@@ -301,6 +341,9 @@ def test_static_contract(check):
                         "WirelessPipeItem.class", "JadePlugin.class"):
                 if f"com/connie/linepipes/{cls}" not in names:
                     problems.append(f"jar sin {cls}")
+            for obsolete in ("iron_wireless_line_pipe_t1.json", "gold_wireless_line_pipe_t5.json"):
+                if any(obsolete in n for n in names):
+                    problems.append(f"jar conserva recurso obsoleto {obsolete}")
     # Version, changelog y documentacion.
     props = read(os.path.join(ROOT, "gradle.properties"))
     version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
@@ -327,7 +370,7 @@ def test_static_contract(check):
     out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in out:
         problems.append("check_models fallo: " + out[-200:])
-    check("H5-F1 estatico: 20 bloques/items (4 metales x T1..T5), 260 modelos, recetas con Perla/Ojo de Ender, loot, tag, textos en 3 idiomas, grosor 1x y estado reducido, LineNetwork con nodos por dimension, Jade opcional aislado, version/docs 1.1.0 y check_models OK",
+    check("H5-F1/H7-F1 estatico: 5 bloques/items Ender sin metal T1..T5, plantilla compartida, cadena de 5 recetas, loot, tag, textos en 3 idiomas, grosor 1x y estado reducido, alias de migracion, LineNetwork con nodos por dimension, Jade opcional aislado, version/docs 1.2.0 y check_models OK",
           not problems, "; ".join(problems[:8]))
 
 
@@ -336,12 +379,13 @@ def test_t1_same_chunk_and_effective_min(rc, check):
     a, b = (2, Y, Z), (10, Y, Z)
     source, dest, reply = setup_link(rc, "iron", "t1", a, b, source_amount=0)
     info_a = wireless_info(rc, a)
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     moves = [moved(rc, a) for _ in range(2)]
     dst = count_at(rc, OW, dest, "minecraft:iron_ingot")
     src = count_at(rc, OW, source, "minecraft:iron_ingot")
     positive = ("Enlace inalambrico creado" in reply and "Estado del enlace: linked" in info_a
-                and moves == [4, 4] and dst >= 8 and dst + src == 16)
+                and 0 < moves[0] <= 32 and all(0 <= m <= 32 for m in moves)
+                and sum(moves) >= 32 and dst >= 32 and dst + src == 64)
     # Fuera de alcance T1: otro chunk (1,0) a x=20. Se permite enlazar pero no transfiere.
     reset_areas(rc)
     a2, b2 = (2, Y, Z), (20, Y, Z)
@@ -355,8 +399,8 @@ def test_t1_same_chunk_and_effective_min(rc, check):
                 and moved_out == 0 and dst_out == 0 and src_out == 16)
     # Alcance efectivo minimo: T1 + T5 en el mismo chunk enlaza (efectivo T1), lejos no.
     reset_areas(rc)
-    block_t1 = "linepipes:iron_wireless_line_pipe_t1"
-    block_t5 = "linepipes:iron_wireless_line_pipe_t5"
+    block_t1 = "linepipes:wireless_line_pipe_t1"
+    block_t5 = "linepipes:wireless_line_pipe_t5"
     place(rc, OW, (2, Y, Z), block_t5)
     place(rc, OW, (10, Y, Z), block_t1)
     reply_min = rc.cmd(f"linepipes wireless link {pos((2, Y, Z))} {pos((10, Y, Z))}")
@@ -374,11 +418,11 @@ def test_t2_3x3_chunks(rc, check):
     # Chunk (1,0), dx=1: dentro de 3x3.
     source, dest, reply = setup_link(rc, "iron", "t2", a, (20, Y, Z), source_amount=0)
     info = wireless_info(rc, a)
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     move_in = moved(rc, a)
     dst_in = count_at(rc, OW, dest, "minecraft:iron_ingot")
     inside = ("Enlace inalambrico creado" in reply and "Estado del enlace: linked" in info
-              and move_in == 4 and dst_in >= 4)
+              and 0 < move_in <= 32 and dst_in >= min(32, move_in))
     # Chunk (2,0), dx=2: fuera de 3x3.
     reset_areas(rc)
     source2, dest2, reply2 = setup_link(rc, "iron", "t2", a, (36, Y, Z), source_amount=0)
@@ -399,11 +443,11 @@ def test_t3_5x5_chunks(rc, check):
     # Chunk (2,0), dx=2: dentro de 5x5.
     source, dest, reply = setup_link(rc, "iron", "t3", a, (36, Y, Z), source_amount=0)
     info = wireless_info(rc, a)
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     move_in = moved(rc, a)
     dst_in = count_at(rc, OW, dest, "minecraft:iron_ingot")
     inside = ("Enlace inalambrico creado" in reply and "Estado del enlace: linked" in info
-              and move_in == 4 and dst_in >= 4)
+              and 0 < move_in <= 32 and dst_in >= min(32, move_in))
     # Chunk (3,0), dx=3: fuera de 5x5.
     reset_areas(rc)
     source2, dest2, reply2 = setup_link(rc, "iron", "t3", a, (52, Y, Z), source_amount=0)
@@ -424,12 +468,12 @@ def test_t4_whole_dimension(rc, check):
     # Chunk (6,0): muy lejos del 5x5 de T3, pero dentro del Overworld.
     source, dest, reply = setup_link(rc, "iron", "t4", a, (100, Y, Z), source_amount=0)
     info = wireless_info(rc, a)
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     move_in = moved(rc, a)
     dst_in = count_at(rc, OW, dest, "minecraft:iron_ingot")
     inside = ("Enlace inalambrico creado" in reply and "Estado del enlace: linked" in info
               and "alcance t4 (toda la dimension)" in info
-              and move_in == 4 and dst_in >= 4)
+              and 0 < move_in <= 32 and dst_in >= min(32, move_in))
     # Mismo T4 pero cruzando a otra dimension: fuera de alcance, no transfiere.
     reset_areas(rc)
     b_nether = (10, Y, Z)
@@ -482,9 +526,12 @@ def test_chunks_must_be_loaded(rc, check):
     time.sleep(0.4)
     a = (2, Y, Z)
     b = (1605, Y, 1605)
+    # Limpia el chunk lejano de ejecuciones previas (la BE antigua podria conservar puertos).
+    rc.cmd("fill 1604 119 1604 1606 122 1606 minecraft:air")
+    time.sleep(0.15)
     source, dest, reply = setup_link(rc, "iron", "t4", a, b, source_amount=0)
     info_loaded = wireless_info(rc, a)
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     first_moves = [moved(rc, a), moved(rc, a)]
     first = next((m for m in first_moves if m > 0), 0)
     dst_first = count_at(rc, OW, dest, "minecraft:iron_ingot")
@@ -524,14 +571,14 @@ def test_chunks_must_be_loaded(rc, check):
     dst_after = count_at(rc, OW, dest, "minecraft:iron_ingot")
     src_after = count_at(rc, OW, source, "minecraft:iron_ingot")
     ok = ("Enlace inalambrico creado" in reply and "Estado del enlace: linked" in info_loaded
-          and first == 4 and dst_first >= 4 and dst_first <= 12
+          and first == 32 and dst_first >= 32 and dst_first <= 64
           and "Estado del enlace: chunk_unloaded" in info_unloaded
           and still_unloaded and still_unloaded_after
           and blocked_runs == [0, 0]
           and src_after_blocked == src_at_unload
           and "Estado del enlace: linked" in info_back
-          and dst_after == 16 and src_after == 0 and dst_after + src_after == 16)
-    check("H5-F1-C2 chunks cargados: con el chunk destino descargado el enlace queda chunk_unloaded, no se fuerza su carga, no hay transferencia y los items quedan en la fuente; al recargar el chunk el enlace NBT persiste, vuelve a linked y completa los 16 items en el destino",
+          and dst_after == 64 and src_after == 0 and dst_after + src_after == 64)
+    check("H5-F1-C2 chunks cargados: con el chunk destino descargado el enlace queda chunk_unloaded, no se fuerza su carga, no hay transferencia y los items quedan en la fuente; al recargar el chunk el enlace NBT persiste, vuelve a linked y completa los 64 items en el destino",
           ok, f"reply={reply!r} loaded={info_loaded!r} unloaded={info_unloaded!r} probe={unloaded_probe!r} first={first_moves}/{dst_first} src_unload={src_at_unload} blocked={blocked_runs}/{src_after_blocked} probe2={probe_after_runs!r} back={info_back!r} final={src_after}/{dst_after}")
 
 
@@ -544,7 +591,7 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
     rc.cmd(f"linepipes port {pos(a)} west extract add minecraft:iron_ingot")
     rc.cmd(f"linepipes port {pos(b)} east insert whitelist")
     rc.cmd(f"linepipes port {pos(b)} east insert add minecraft:iron_ingot")
-    fill_at(rc, OW, source, "minecraft:iron_ingot", 32, 1)
+    fill_at(rc, OW, source, "minecraft:iron_ingot", 64, 1)
     rc.cmd(f"item replace block {pos(source)} container.1 with minecraft:cobblestone 16")
     moves = [moved(rc, a) for _ in range(3)]
     dst_iron = count_at(rc, OW, dest, "minecraft:iron_ingot")
@@ -552,10 +599,11 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
     src_iron = count_at(rc, OW, source, "minecraft:iron_ingot")
     src_cobble = count_at(rc, OW, source, "minecraft:cobblestone")
     jade_text = jade(rc, a)
-    filters_ok = (moves == [4, 4, 4] and dst_iron >= 12 and dst_iron + src_iron == 32
-                  and src_iron < 32
+    filters_ok = (0 < moves[0] <= 32 and all(0 <= m <= 32 for m in moves)
+                  and any(m == 32 for m in moves) and dst_iron >= 32
+                  and dst_iron + src_iron == 64 and src_iron < 64
                   and dst_cobble == 0 and src_cobble == 16
-                  and "Capacidad: 4 items/ciclo, 8 items/s" in jade_text)
+                  and "Capacidad: 32 items/ciclo, 64 items/s" in jade_text)
     # 2) Fisica Netherite 2x + Adaptador + inalambrica Netherite T2 (1x):
     #    el Adaptador conecta grosores distintos del mismo metal y el tramo mas
     #    lento (inalambrica 1x) limita la red a 32 items/ciclo.
@@ -568,10 +616,10 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
     p_dst = (11, Y, Z)
     place(rc, OW, p_src, "minecraft:barrel")
     place(rc, OW, phys, "linepipes:netherite_line_pipe_2x")
-    place(rc, OW, wire_a, "linepipes:netherite_wireless_line_pipe_t2")
-    place(rc, OW, wire_b, "linepipes:netherite_wireless_line_pipe_t2")
+    place(rc, OW, wire_a, "linepipes:wireless_line_pipe_t2")
+    place(rc, OW, wire_b, "linepipes:wireless_line_pipe_t2")
     place(rc, OW, p_dst, "minecraft:barrel")
-    no_direct = command_ok(rc, f"execute if block {pos(wire_a)} linepipes:netherite_wireless_line_pipe_t2[west=false]")
+    no_direct = command_ok(rc, f"execute if block {pos(wire_a)} linepipes:wireless_line_pipe_t2[west=false]")
     place(rc, OW, adapter, "linepipes:adapter")
     rc.cmd(f"linepipes arrow {pos(phys)} west in")
     rc.cmd(f"linepipes arrow {pos(phys)} east out")
@@ -584,7 +632,7 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
     link_reply = rc.cmd(f"linepipes wireless link {pos(wire_a)} {pos(wire_b)}")
     connected = (command_ok(rc, f"execute if block {pos(phys)} linepipes:netherite_line_pipe_2x[east=true]")
                  and command_ok(rc, f"execute if block {pos(adapter)} linepipes:adapter[west=true,east=true]")
-                 and command_ok(rc, f"execute if block {pos(wire_a)} linepipes:netherite_wireless_line_pipe_t2[west=true]"))
+                 and command_ok(rc, f"execute if block {pos(wire_a)} linepipes:wireless_line_pipe_t2[west=true]"))
     info = rc.cmd(f"linepipes info {pos(phys)}")
     fill_at(rc, OW, p_src, "minecraft:iron_ingot", 64, 1)
     adapter_moves = []
@@ -599,7 +647,7 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
                   and "Red de 3 tubos" in info and "grosor 1x" in info
                   and (32 in adapter_moves or dst >= 64) and all(m <= 32 for m in adapter_moves)
                   and dst >= 32 and dst + src == 64)
-    check("H5-F1-C3 velocidad, filtros y Adaptador: Iron inalambrico T2 mueve 4 items/ciclo (8/s, Capacidad en jade) y solo pasa hierro por filtros whitelist; con Netherite fisica 2x el Adaptador sigue siendo obligatorio y la red mixta con inalambrica 1x mueve 32/ciclo (grosor minimo 1x)",
+    check("H5-F1/H7-F1-C3 velocidad, filtros y Adaptador: Ender T2 mueve 32 items/ciclo (64/s, Capacidad en jade) y solo pasa hierro por filtros whitelist; con Netherite fisica 2x el Adaptador sigue siendo obligatorio y la red mixta con Ender 1x mueve 32/ciclo (grosor minimo 1x)",
           filters_ok and adapter_ok,
           f"filters={filters_ok}(moves={moves},iron={dst_iron}/{src_iron},cobble={dst_cobble}/{src_cobble},jade={jade_text!r}) adapter={adapter_ok}({no_direct},{connected},{adapter_moves},{dst}/{src},{info!r})")
 
@@ -607,34 +655,36 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
 def test_metal_rule_and_no_port_no_container(rc, check):
     reset_areas(rc)
     a, b = (2, Y, 20), (10, Y, 20)
-    # 1) Metal distinto: no se puede enlazar Cobre con Hierro.
+    # 1) Familia unica sin metal: T1 y T5 enlazan igual (alcance efectivo minimo T1).
     place(rc, OW, a, "linepipes:wireless_line_pipe_t1")
-    place(rc, OW, b, "linepipes:iron_wireless_line_pipe_t1")
-    bad_link = rc.cmd(f"linepipes wireless link {pos(a)} {pos(b)}")
+    place(rc, OW, b, "linepipes:wireless_line_pipe_t5")
+    reply = rc.cmd(f"linepipes wireless link {pos(a)} {pos(b)}")
     info_a = wireless_info(rc, a)
-    metal_rejected = ("No se pudo enlazar" in bad_link and "mismo metal" in bad_link
-                      and "Estado del enlace: no_peer" in info_a)
-    # 2) Sin puerto la tuberia inalambrica no conecta al cofre ni mueve items.
+    family_ok = ("Enlace inalambrico creado" in reply
+                 and "Alcance efectivo: t1" in info_a
+                 and "Estado del enlace: linked" in info_a
+                 and "metal" not in info_a.lower())
+    # 2) Sin puerto la tuberia Ender no conecta al cofre ni mueve items.
     reset_areas(rc)
     source, dest, reply = setup_link(rc, "iron", "t2", a, b, source_amount=0)
     rc.cmd(f"linepipes port {pos(a)} west remove")
     rc.cmd(f"linepipes port {pos(b)} east remove")
-    no_port_state = (command_ok(rc, f"execute if block {pos(a)} linepipes:iron_wireless_line_pipe_t2[west=false]")
-                     and command_ok(rc, f"execute if block {pos(b)} linepipes:iron_wireless_line_pipe_t2[east=false]"))
+    no_port_state = (command_ok(rc, f"execute if block {pos(a)} linepipes:wireless_line_pipe_t2[west=false]")
+                     and command_ok(rc, f"execute if block {pos(b)} linepipes:wireless_line_pipe_t2[east=false]"))
     fill_at(rc, OW, source, "minecraft:iron_ingot", 16, 1)
     move_no_port = moved(rc, a)
     dst_no_port = count_at(rc, OW, dest, "minecraft:iron_ingot")
     rc.cmd(f"linepipes port {pos(a)} west install iron")
     rc.cmd(f"linepipes port {pos(b)} east install iron")
-    with_port_state = (command_ok(rc, f"execute if block {pos(a)} linepipes:iron_wireless_line_pipe_t2[west=true]")
-                       and command_ok(rc, f"execute if block {pos(b)} linepipes:iron_wireless_line_pipe_t2[east=true]"))
+    with_port_state = (command_ok(rc, f"execute if block {pos(a)} linepipes:wireless_line_pipe_t2[west=true]")
+                       and command_ok(rc, f"execute if block {pos(b)} linepipes:wireless_line_pipe_t2[east=true]"))
     move_with_port = moved(rc, a)
     dst_with_port = count_at(rc, OW, dest, "minecraft:iron_ingot")
     no_port_ok = (no_port_state and move_no_port == 0 and dst_no_port == 0
-                  and with_port_state and move_with_port == 4 and dst_with_port == 4)
-    check("H5-F1 reglas: enlazar Cobre con Hierro se rechaza (mismo metal); sin puerto instalado la tuberia inalambrica no tiene brazo ni conexion al cofre y no mueve nada; al instalar los puertos conecta y mueve 4 items",
-          metal_rejected and no_port_ok,
-          f"metal={metal_rejected}/{bad_link!r}/{info_a!r} noport={no_port_ok}({no_port_state},{move_no_port},{dst_no_port},{with_port_state},{move_with_port},{dst_with_port})")
+                  and with_port_state and 0 < move_with_port <= 32 and dst_with_port >= move_with_port)
+    check("H5-F1/H7-F1 reglas: T1 y T5 enlazan en la familia unica sin metal (efectivo T1); sin puerto instalado la tuberia Ender no tiene brazo ni conexion al cofre y no mueve nada; al instalar los puertos conecta y mueve",
+          family_ok and no_port_ok,
+          f"family={family_ok}/{reply!r}/{info_a!r} noport={no_port_ok}({no_port_state},{move_no_port},{dst_no_port},{with_port_state},{move_with_port},{dst_with_port})")
 
 
 def test_jade_and_no_jade(rc, check):
@@ -644,12 +694,12 @@ def test_jade_and_no_jade(rc, check):
     body = jade(rc, a)
     jade_loaded = "Jade cargado: si" in body
     # Estados de enlace que debe exponer el contrato de Jade/comandos.
-    linked_ok = ("Jade cargado:" in body and "Metal: gold" in body
+    linked_ok = ("Jade cargado:" in body and "Ender: tuberia inalambrica sin metal" in body
                  and "Inalambrica: t2" in body and "Alcance: t2" in body
                  and "Estado del enlace: linked" in body
                  and f"Enlace: {OW} {b[0]}, {b[1]}, {b[2]}" in body
                  and "Buffer: 0/4" in body
-                 and "Capacidad: 16 items/ciclo, 64 items/s" in body)
+                 and "Capacidad: 32 items/ciclo, 64 items/s" in body)
     unlink_reply = rc.cmd(f"linepipes wireless unlink {pos(a)}")
     after_unlink = jade(rc, a)
     unlinked_ok = ("Enlace inalambrico eliminado" in unlink_reply

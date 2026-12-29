@@ -1,18 +1,20 @@
-"""Genera los recursos de las tuberias inalambricas H5-F1 (LinePipes 1.1.0).
+"""Genera los recursos de las tuberias Ender (H7-F1; antes H5-F1).
 
-Cuatro metales x cinco tiers de alcance (T1..T5) = 20 bloques e items.
-Cada bloque conserva el grosor 1x de las tuberias fisicas (marco metalico +
-ventana de vidrio, con acento morado de Perla de Ender y una perla interior
-con 1..5 puntos segun el tier de alcance). La geometria es una plantilla
-compartida (nucleo con perla + brazos 1x) y cada bloque la enlaza a su paleta
-de texturas con blockstate proxy; no se duplican modelos por metal/etapa/tier.
-Genera ademas modelo e icono de item, receta con Perla de Ender, loot table,
-tag de pico y textos en en_us, es_es y es_mx.
+Una sola familia Ender sin metal con cinco tiers de alcance T1..T5 = 5 bloques
+e items (`wireless_line_pipe_t1..t5`). Cada bloque conserva el grosor 1x de las
+tuberias fisicas (nucleo con perla interior y brazos 1x), con acento morado de
+Perla de Ender y 1..5 puntos dorados segun el tier. La geometria es la
+plantilla compartida `wireless_core` + brazos `item_1x_arm_*` y cada bloque la
+enlaza a su paleta (texturas Ender genericas + perla del tier) con blockstate
+proxy; no se duplican modelos por metal/tier.
+
+Genera ademas modelo e icono de item, una unica cadena de 5 recetas (T1 base y
+cada tier mejora el anterior), loot table, tag de pico y textos en en_us,
+es_es y es_mx. Limpia los recursos obsoletos de las 20 variantes con metal.
 
 Uso: python tools/gen_wireless.py
 """
 
-import copy
 import json
 import os
 import sys
@@ -30,53 +32,29 @@ import model_templates as MT  # noqa: E402
 
 SIDES = ("north", "south", "east", "west", "up", "down")
 
-METALS = (
-    {
-        "id": "copper", "block": "wireless_line_pipe", "pipe": "line_pipe",
-        "ingot": "minecraft:copper_ingot", "prefix": "",
-        "en": "Copper", "es": "cobre",
-        "palette": ((236, 164, 120), (184, 104, 66), (120, 62, 40)),
-        "stages": (
-            ("none", "", "", "wireless_{r}_"),
-        ),
-    },
-    {
-        "id": "iron", "block": "iron_wireless_line_pipe", "pipe": "iron_line_pipe",
-        "ingot": "minecraft:iron_ingot", "prefix": "iron_",
-        "en": "Iron", "es": "hierro",
-        "palette": ((203, 213, 226), (140, 150, 164), (74, 82, 94)),
-        "stages": (("none", "iron_", "iron_", "iron_wireless_{r}_"),),
-    },
-    {
-        "id": "gold", "block": "gold_wireless_line_pipe", "pipe": "gold_line_pipe",
-        "ingot": "minecraft:gold_ingot", "prefix": "gold_",
-        "en": "Gold", "es": "oro",
-        "palette": ((255, 224, 120), (224, 178, 62), (140, 104, 30)),
-        "stages": (("none", "gold_", "gold_", "gold_wireless_{r}_"),),
-    },
-    {
-        "id": "netherite", "block": "netherite_wireless_line_pipe", "pipe": "netherite_line_pipe",
-        "ingot": "minecraft:netherite_ingot", "prefix": "netherite_",
-        "en": "Netherite", "es": "netherita",
-        "palette": ((168, 154, 178), (102, 88, 112), (54, 46, 62)),
-        "stages": (("none", "netherite_", "netherite_", "netherite_wireless_{r}_"),),
-    },
-)
+BLOCK_BASE = "wireless_line_pipe"
+TEXTURE_PREFIX = "wireless_pipe_"
+# Paleta Ender neutra del icono (sin metal): marco violaceo, cristal morado.
+ENDER_PALETTE = ((168, 128, 214), (104, 70, 154), (52, 34, 86))
 
 # id, chunk span (0 = toda la dimension), etiqueta EN, etiqueta ES,
 # descripcion de alcance EN, descripcion de alcance ES.
 RANGES = (
-    ("t1", 1, "Same Chunk (1x1)", "mismo chunk (1x1)",
+    ("t1", 1, "Same Chunk (1x1)", "mismo chunk (1×1)",
      "T1 · same chunk (1×1)", "T1 · mismo chunk (1×1)"),
-    ("t2", 3, "3x3 Chunks", "3×3 chunks (fragmentos)",
+    ("t2", 3, "3x3 Chunks", "3×3 chunks",
      "T2 · 3×3 chunks", "T2 · 3×3 chunks (fragmentos)"),
-    ("t3", 5, "5x5 Chunks", "5×5 chunks (fragmentos)",
+    ("t3", 5, "5x5 Chunks", "5×5 chunks",
      "T3 · 5×5 chunks", "T3 · 5×5 chunks (fragmentos)"),
     ("t4", 0, "Whole Dimension", "toda la dimensión",
      "T4 · whole dimension", "T4 · toda la dimensión"),
-    ("t5", -1, "Interdimensional", "entre dimensiones",
-     "T5 · interdimensional", "T5 · entre dimensiones (interdimensional)"),
+    ("t5", -1, "Interdimensional", "interdimensional",
+     "T5 · interdimensional", "T5 · interdimensional (entre dimensiones)"),
 )
+
+OLD_METALS = ("iron", "gold", "netherite")
+NEW_IDS = [f"{BLOCK_BASE}_{rid}" for rid, *_ in RANGES]
+OLD_IDS = [f"{metal}_{BLOCK_BASE}_{rid}" for metal in OLD_METALS for rid, *_ in RANGES]
 
 PURPLE_DARK = (48, 22, 86)
 PURPLE = (124, 63, 201)
@@ -174,14 +152,18 @@ def transform_texture(src_path, kind):
 
 def generate_textures():
     block_tex = os.path.join(ASSETS, "textures", "block")
-    for metal in METALS:
-        for _, base_prefix, _tex_prefix, _ in metal["stages"]:
-            wireless_prefix = f"{base_prefix}wireless_pipe_"
-            for kind in ("frame", "core", "arm", "cap"):
-                src = os.path.join(block_tex, f"{base_prefix}pipe_{kind}.png")
-                width, height, pixels = transform_texture(src, kind)
-                write_png(os.path.join(block_tex, f"{wireless_prefix}{kind}.png"),
-                          width, height, pixels)
+    # Una unica paleta Ender generica (sin prefijo de metal).
+    for kind in ("frame", "core", "arm", "cap"):
+        src = os.path.join(block_tex, f"pipe_{kind}.png")
+        width, height, pixels = transform_texture(src, kind)
+        write_png(os.path.join(block_tex, f"{TEXTURE_PREFIX}{kind}.png"),
+                  width, height, pixels)
+    # Limpia paletas de bloque de los antiguos metales inalambricos.
+    for metal in OLD_METALS:
+        for kind in ("frame", "core", "arm", "cap"):
+            stale = os.path.join(block_tex, f"{metal}_{TEXTURE_PREFIX}{kind}.png")
+            if os.path.exists(stale):
+                os.remove(stale)
     # Perlas interiores por tier de alcance: 1..5 puntos dorados visibles.
     for index, (rid, *_rest) in enumerate(RANGES, start=1):
         width = height = 16
@@ -208,16 +190,16 @@ def generate_textures():
                   width, height, pixels)
 
 
-def icon_for(metal, index):
+def icon_for(index):
     width = height = 16
     pixels = bytearray(width * height * 4)  # transparente
-    light, base, dark = metal["palette"]
+    light, base, dark = ENDER_PALETTE
 
     def put(x, y, color):
         if 0 <= x < width and 0 <= y < height:
             set_px(pixels, width, x, y, color)
 
-    # Marco metalico 12x10 con esquinas recortadas.
+    # Marco Ender 12x10 con esquinas recortadas.
     for y in range(3, 13):
         for x in range(2, 14):
             if (x, y) in ((2, 3), (13, 3), (2, 12), (13, 12)):
@@ -255,9 +237,28 @@ def icon_for(metal, index):
     return width, height, pixels
 
 
-def wireless_texture_prefix(metal, stage_index, range_id):
-    _, _, _, model_pattern = metal["stages"][stage_index]
-    return model_pattern.format(r=range_id)
+def remove_stale():
+    """Elimina blockstates, items, iconos, recetas, loot y enlaces de los 15 ids con metal."""
+    dirs = {
+        "blockstates": os.path.join(ASSETS, "blockstates"),
+        "item_models": os.path.join(ASSETS, "models", "item"),
+        "icons": os.path.join(ASSETS, "textures", "item"),
+        "recipes": os.path.join(DATA, "recipes"),
+        "loot": os.path.join(DATA, "loot_tables", "blocks"),
+    }
+    for block_id in OLD_IDS:
+        for folder in dirs.values():
+            path = os.path.join(folder, block_id + ".json")
+            if os.path.exists(path):
+                os.remove(path)
+        icon = os.path.join(dirs["icons"], block_id + ".png")
+        if os.path.exists(icon):
+            os.remove(icon)
+    data = MT.load_bindings()
+    for block_id in list(data["blocks"]):
+        if data["blocks"][block_id].get("kind") == "wireless" and block_id not in NEW_IDS:
+            del data["blocks"][block_id]
+    MT.save_bindings(data)
 
 
 def generate_models_and_blocks():
@@ -267,7 +268,8 @@ def generate_models_and_blocks():
     recipes_dir = os.path.join(DATA, "recipes")
     loot_dir = os.path.join(DATA, "loot_tables", "blocks")
 
-    # Plantilla unica del nucleo inalambrico: nucleo 1x + perla interior.
+    remove_stale()
+    # Plantilla unica del nucleo Ender: nucleo 1x + perla interior.
     geometry = MT.onex_geometry()
     elements = geometry["core"] + [{
         "from": [7, 7, 7],
@@ -284,95 +286,93 @@ def generate_models_and_blocks():
     geometries = {"wireless": {"slots": MT.WIRELESS_SLOTS, "parts": parts}}
     blocks_bindings = {}
 
-    for metal in METALS:
-        for range_id, _span, _en, _es, _en_desc, _es_desc in RANGES:
-            block_id = f"{metal['block']}_{range_id}"
-            for stage_name, _base_prefix, tex_prefix, _ in metal["stages"]:
-                MT.proxy_blockstate(block_id)
-                blocks_bindings[block_id] = {
-                    "kind": "wireless", "geom": "wireless",
-                    "palettes": {"default": MT.wireless_palette(
-                        f"{tex_prefix}wireless_", range_id)},
-                }
-            write_json(os.path.join(item_models, f"{block_id}.json"), {
-                "parent": "minecraft:item/generated",
-                "textures": {"layer0": f"linepipes:item/{block_id}"},
-            })
-            width, height, pixels = icon_for(metal, int(range_id[1]))
-            write_png(os.path.join(icons, f"{block_id}.png"), width, height, pixels)
+    for range_id, _span, _en, _es, _en_desc, _es_desc in RANGES:
+        block_id = f"{BLOCK_BASE}_{range_id}"
+        MT.proxy_blockstate(block_id)
+        blocks_bindings[block_id] = {
+            "kind": "wireless", "geom": "wireless",
+            "palettes": {"default": MT.wireless_palette("wireless_", range_id)},
+        }
+        write_json(os.path.join(item_models, f"{block_id}.json"), {
+            "parent": "minecraft:item/generated",
+            "textures": {"layer0": f"linepipes:item/{block_id}"},
+        })
+        width, height, pixels = icon_for(int(range_id[1]))
+        write_png(os.path.join(icons, f"{block_id}.png"), width, height, pixels)
 
-            range_index = int(range_id[1])
-            previous = (f"linepipes:{metal['pipe']}" if range_index == 1 else
-                        f"linepipes:{metal['block']}_t{range_index - 1}")
-            if range_index == 1:
-                pattern = ["GPG", "PWP", "GPG"]
-                key = {
-                    "G": {"item": "minecraft:glass"},
-                    "P": {"item": "minecraft:ender_pearl"},
-                    "W": {"item": previous},
-                }
-            elif range_index == 2:
-                pattern = ["IPI", "PWP", "IPI"]
-                key = {
-                    "I": {"item": metal["ingot"]},
-                    "P": {"item": "minecraft:ender_pearl"},
-                    "W": {"item": previous},
-                }
-            elif range_index == 3:
-                pattern = ["PPP", "PWP", "PPP"]
-                key = {
-                    "P": {"item": "minecraft:ender_pearl"},
-                    "W": {"item": previous},
-                }
-            elif range_index == 4:
-                pattern = ["EPE", "PWP", "EPE"]
-                key = {
-                    "E": {"item": "minecraft:ender_eye"},
-                    "P": {"item": "minecraft:ender_pearl"},
-                    "W": {"item": previous},
-                }
-            else:
-                pattern = ["EEE", "EWE", "EEE"]
-                key = {
-                    "E": {"item": "minecraft:ender_eye"},
-                    "W": {"item": previous},
-                }
-            write_json(os.path.join(recipes_dir, f"{block_id}.json"), {
-                "type": "minecraft:crafting_shaped",
-                "pattern": pattern,
-                "key": key,
-                "result": {"item": f"linepipes:{block_id}", "count": 1},
-            })
-            write_json(os.path.join(loot_dir, f"{block_id}.json"), {
-                "type": "minecraft:block",
-                "pools": [{
-                    "rolls": 1,
-                    "entries": [{"type": "minecraft:item", "name": f"linepipes:{block_id}"}],
-                    "conditions": [{"condition": "minecraft:survives_explosion"}],
-                }],
-            })
+        range_index = int(range_id[1])
+        if range_index == 1:
+            pattern = ["GPG", "PWP", "GPG"]
+            key = {
+                "G": {"item": "minecraft:glass"},
+                "P": {"item": "minecraft:ender_pearl"},
+                "W": {"item": "linepipes:line_pipe"},
+            }
+        elif range_index == 2:
+            pattern = ["PPP", "PWP", "PPP"]
+            key = {
+                "P": {"item": "minecraft:ender_pearl"},
+                "W": {"item": f"linepipes:{BLOCK_BASE}_t1"},
+            }
+        elif range_index == 3:
+            pattern = ["EPE", "PWP", "EPE"]
+            key = {
+                "E": {"item": "minecraft:ender_eye"},
+                "P": {"item": "minecraft:ender_pearl"},
+                "W": {"item": f"linepipes:{BLOCK_BASE}_t2"},
+            }
+        elif range_index == 4:
+            pattern = ["EEE", "EWE", "EEE"]
+            key = {
+                "E": {"item": "minecraft:ender_eye"},
+                "W": {"item": f"linepipes:{BLOCK_BASE}_t3"},
+            }
+        else:
+            pattern = ["OEO", "EWE", "OEO"]
+            key = {
+                "O": {"item": "minecraft:obsidian"},
+                "E": {"item": "minecraft:ender_eye"},
+                "W": {"item": f"linepipes:{BLOCK_BASE}_t4"},
+            }
+        write_json(os.path.join(recipes_dir, f"{block_id}.json"), {
+            "type": "minecraft:crafting_shaped",
+            "pattern": pattern,
+            "key": key,
+            "result": {"item": f"linepipes:{block_id}", "count": 1},
+        })
+        write_json(os.path.join(loot_dir, f"{block_id}.json"), {
+            "type": "minecraft:block",
+            "pools": [{
+                "rolls": 1,
+                "entries": [{"type": "minecraft:item", "name": f"linepipes:{block_id}"}],
+                "conditions": [{"condition": "minecraft:survives_explosion"}],
+            }],
+        })
     MT.update_bindings(geometries=geometries, blocks=blocks_bindings)
-    return 1
+    return len(NEW_IDS)
 
 
 def update_tag_and_lang():
     tag_path = os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json")
     tag = read_json(tag_path)
-    for metal in METALS:
-        for range_id, *_rest in RANGES:
-            block_id = f"linepipes:{metal['block']}_{range_id}"
-            if block_id not in tag["values"]:
-                tag["values"].append(block_id)
+    values = [value for value in tag.get("values", [])
+              if not (value.startswith("linepipes:") and "wireless_line_pipe_" in value)]
+    for block_id in NEW_IDS:
+        full = f"linepipes:{block_id}"
+        if full not in values:
+            values.append(full)
+    tag["values"] = values
     write_json(tag_path, tag)
 
     wireless_en = (
-        "Wireless pipe: right-click another wireless pipe of the same metal with an Ender Pearl to link them "
-        "(sneak + right-click with a pearl to unlink). It only transfers while both endpoint chunks are loaded."
+        "Ender pipe (no metal): right-click another Ender pipe with an Ender Pearl to link them "
+        "(sneak + right-click with a pearl to unlink). It only transfers while both endpoint chunks are loaded. "
+        "It keeps physical connections to pipes of any metal without mixing metals in one network."
     )
     wireless_es = (
-        "Tubería inalámbrica: haz clic derecho en otra tubería inalámbrica del mismo metal con una perla de ender "
+        "Tubería Ender (sin metal): haz clic derecho en otra tubería Ender con una perla de ender "
         "para enlazarlas (agachado + clic derecho con perla para desenlazar). Solo transfiere mientras los chunks "
-        "de ambos extremos están cargados."
+        "de ambos extremos están cargados. Conserva conexiones físicas con tuberías de cualquier metal sin mezclar metales en una red."
     )
     common = {
         "linepipes.tooltip.wireless": wireless_en,
@@ -382,7 +382,8 @@ def update_tag_and_lang():
         "linepipes.wireless.t3": RANGES[2][4],
         "linepipes.wireless.t4": RANGES[3][4],
         "linepipes.wireless.t5": RANGES[4][4],
-        "linepipes.jade.wireless_metal_range": "Metal: %s · Range tier: %s",
+        "linepipes.jade.ender_range": "Ender · Range tier: %s",
+        "linepipes.jade.wireless_metal_range": "Range tier: %s",
         "linepipes.jade.wireless_link": "Wireless link: %s",
         "linepipes.jade.wireless_status": "Link status: %s",
         "linepipes.jade.link_none": "no partner",
@@ -392,17 +393,17 @@ def update_tag_and_lang():
         "linepipes.wireless.status.out_of_range": "out of range",
         "linepipes.wireless.status.chunk_unloaded": "endpoint chunk not loaded",
         "linepipes.wireless.status.broken": "broken link",
-        "linepipes.wireless.status.wrong_metal": "different metal",
-        "linepipes.message.wireless_selected": "Endpoint A selected. Right-click another wireless pipe with the Ender Pearl to link it.",
+        "linepipes.wireless.status.wrong_metal": "incompatible link",
+        "linepipes.message.wireless_selected": "Endpoint A selected. Right-click another Ender pipe with the Ender Pearl to link it.",
         "linepipes.message.wireless_selection_cleared": "Wireless selection cancelled.",
         "linepipes.message.wireless_linked": "Wireless link created: %s <-> %s.",
-        "linepipes.message.wireless_unlinked": "Wireless link removed.",
-        "linepipes.message.wireless_no_link": "That wireless pipe has no link to remove.",
-        "linepipes.message.wireless_different_metal": "Wireless link rejected: both endpoints must use the same metal.",
+        "linepipes.message.wireless_unlinked": "Ender link removed.",
+        "linepipes.message.wireless_no_link": "That Ender pipe has no link to remove.",
+        "linepipes.message.wireless_different_metal": "Wireless link rejected: invalid legacy metal restriction.",
         "linepipes.message.wireless_target_not_loaded": "The target endpoint chunk is not loaded; both chunks must be loaded to link.",
-        "linepipes.message.wireless_not_wireless": "That block is not a wireless pipe.",
-        "linepipes.message.wireless_self": "A wireless pipe cannot be linked to itself.",
-        "linepipes.message.wireless_status": "Wireless %s (%s) · Link: %s · Status: %s",
+        "linepipes.message.wireless_not_wireless": "That block is not an Ender pipe.",
+        "linepipes.message.wireless_self": "An Ender pipe cannot be linked to itself.",
+        "linepipes.message.wireless_status": "Ender %s (%s) · Link: %s · Status: %s",
     }
     common_mx = {
         "linepipes.tooltip.wireless": wireless_es,
@@ -412,7 +413,8 @@ def update_tag_and_lang():
         "linepipes.wireless.t3": RANGES[2][5],
         "linepipes.wireless.t4": RANGES[3][5],
         "linepipes.wireless.t5": RANGES[4][5],
-        "linepipes.jade.wireless_metal_range": "Metal: %s · Tier de alcance: %s",
+        "linepipes.jade.ender_range": "Ender · Tier de alcance: %s",
+        "linepipes.jade.wireless_metal_range": "Tier de alcance: %s",
         "linepipes.jade.wireless_link": "Enlace inalámbrico: %s",
         "linepipes.jade.wireless_status": "Estado del enlace: %s",
         "linepipes.jade.link_none": "sin pareja",
@@ -422,34 +424,59 @@ def update_tag_and_lang():
         "linepipes.wireless.status.out_of_range": "fuera de alcance",
         "linepipes.wireless.status.chunk_unloaded": "chunk extremo descargado",
         "linepipes.wireless.status.broken": "enlace roto",
-        "linepipes.wireless.status.wrong_metal": "metal incompatible",
-        "linepipes.message.wireless_selected": "Extremo A seleccionado. Haz clic derecho en otra tubería inalámbrica con la perla de ender para enlazarla.",
+        "linepipes.wireless.status.wrong_metal": "enlace incompatible",
+        "linepipes.message.wireless_selected": "Extremo A seleccionado. Haz clic derecho en otra tubería Ender con la perla de ender para enlazarla.",
         "linepipes.message.wireless_selection_cleared": "Selección inalámbrica cancelada.",
         "linepipes.message.wireless_linked": "Enlace inalámbrico creado: %s <-> %s.",
-        "linepipes.message.wireless_unlinked": "Enlace inalámbrico eliminado.",
-        "linepipes.message.wireless_no_link": "Esa tubería inalámbrica no tiene enlace que quitar.",
-        "linepipes.message.wireless_different_metal": "Enlace rechazado: ambos extremos deben ser del mismo metal.",
+        "linepipes.message.wireless_unlinked": "Enlace Ender eliminado.",
+        "linepipes.message.wireless_no_link": "Esa tubería Ender no tiene enlace que quitar.",
+        "linepipes.message.wireless_different_metal": "Enlace rechazado: restricción antigua de metal ya no aplica.",
         "linepipes.message.wireless_target_not_loaded": "El chunk del extremo destino no está cargado; ambos chunks deben estar cargados para enlazar.",
-        "linepipes.message.wireless_not_wireless": "Ese bloque no es una tubería inalámbrica.",
-        "linepipes.message.wireless_self": "Una tubería inalámbrica no puede enlazarse consigo misma.",
-        "linepipes.message.wireless_status": "Inalámbrica %s (%s) · Enlace: %s · Estado: %s",
+        "linepipes.message.wireless_not_wireless": "Ese bloque no es una tubería Ender.",
+        "linepipes.message.wireless_self": "Una tubería Ender no puede enlazarse consigo misma.",
+        "linepipes.message.wireless_status": "Ender %s (%s) · Enlace: %s · Estado: %s",
     }
+    names = [
+        ("T1", RANGES[0][2], RANGES[0][3]),
+        ("T2", RANGES[1][2], RANGES[1][3]),
+        ("T3", RANGES[2][2], RANGES[2][3]),
+        ("T4", RANGES[3][2], RANGES[3][3]),
+        ("T5", RANGES[4][2], RANGES[4][3]),
+    ]
     for lang in ("en_us", "es_es", "es_mx"):
         path = os.path.join(ASSETS, "lang", lang + ".json")
         data = read_json(path)
-        if lang == "en_us":
-            texts = dict(common)
-        else:
-            texts = dict(common_mx)
+        # Limpia nombres de las antiguas variantes con metal.
+        for key in list(data):
+            if key.startswith("block.linepipes.") and "wireless_line_pipe_" in key:
+                block = key[len("block.linepipes."):]
+                if block not in NEW_IDS:
+                    del data[key]
+        texts = dict(common) if lang == "en_us" else dict(common_mx)
         data.update(texts)
-        for metal in METALS:
-            for range_id, _span, en_label, es_label, _en_desc, _es_desc in RANGES:
-                block_id = f"{metal['block']}_{range_id}"
-                key = f"block.linepipes.{block_id}"
-                if lang == "en_us":
-                    data[key] = f"{metal['en']} Wireless Line Pipe {range_id.upper()} ({en_label})"
+        for range_id, _span, en_label, es_label, _en_desc, _es_desc in RANGES:
+            block_id = f"{BLOCK_BASE}_{range_id}"
+            tier = range_id.upper()
+            if lang == "en_us":
+                en_names = {
+                    "T1": "Ender Pipe T1 (same chunk)",
+                    "T2": "Ender Pipe T2 (3×3 chunks)",
+                    "T3": "Ender Pipe T3 (5×5 chunks)",
+                    "T4": "Ender Pipe T4 (whole dimension)",
+                    "T5": "Ender Pipe T5 (interdimensional)",
+                }
+                data[f"block.linepipes.{block_id}"] = en_names[tier]
+            else:
+                if tier == "T1":
+                    data[f"block.linepipes.{block_id}"] = "Tubería Ender T1 (mismo chunk)"
+                elif tier == "T2":
+                    data[f"block.linepipes.{block_id}"] = "Tubería Ender T2 (3×3 chunks)"
+                elif tier == "T3":
+                    data[f"block.linepipes.{block_id}"] = "Tubería Ender T3 (5×5 chunks)"
+                elif tier == "T4":
+                    data[f"block.linepipes.{block_id}"] = "Tubería Ender T4 (toda la dimensión)"
                 else:
-                    data[key] = f"Tubería inalámbrica de {metal['es']} {range_id.upper()} ({es_label})"
+                    data[f"block.linepipes.{block_id}"] = "Tubería Ender T5 (interdimensional)"
         # test_v051 exige que ninguna frase en es_mx coincida con en_us.
         write_json(path, data)
     for lang in ("es_es", "es_mx"):
@@ -478,7 +505,7 @@ def main():
     total = generate_models_and_blocks()
     update_tag_and_lang()
     update_generator_filters()
-    print(f"LinePipes: recursos inalambricos generados (20 bloques, {total} plantilla de nucleo, geometria compartida 1x, texturas, iconos, recetas, loot, tag, idiomas).")
+    print(f"LinePipes: recursos Ender generados ({total} bloques sin metal T1-T5, plantilla wireless_core compartida, texturas, iconos, cadena de 5 recetas, loot, tag, idiomas).")
 
 
 if __name__ == "__main__":

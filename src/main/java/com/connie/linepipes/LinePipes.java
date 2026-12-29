@@ -165,47 +165,17 @@ public final class LinePipes {
         () -> new BlockItem(ADAPTER.get(), new Item.Properties()));
 
 
-    // --- Tuberias inalambricas H5-F1: 4 metales x 5 tiers de alcance -------
+    // --- Tuberias Ender H7-F1: una sola familia sin metal, 5 tiers de alcance -
     public static final RegistryObject<Block> WIRELESS_LINE_PIPE_T1 =
-        wirelessPipeBlock("wireless_line_pipe_t1", PipeTier.COPPER, WirelessRange.T1);
+        wirelessPipeBlock("wireless_line_pipe_t1", WirelessRange.T1);
     public static final RegistryObject<Block> WIRELESS_LINE_PIPE_T2 =
-        wirelessPipeBlock("wireless_line_pipe_t2", PipeTier.COPPER, WirelessRange.T2);
+        wirelessPipeBlock("wireless_line_pipe_t2", WirelessRange.T2);
     public static final RegistryObject<Block> WIRELESS_LINE_PIPE_T3 =
-        wirelessPipeBlock("wireless_line_pipe_t3", PipeTier.COPPER, WirelessRange.T3);
+        wirelessPipeBlock("wireless_line_pipe_t3", WirelessRange.T3);
     public static final RegistryObject<Block> WIRELESS_LINE_PIPE_T4 =
-        wirelessPipeBlock("wireless_line_pipe_t4", PipeTier.COPPER, WirelessRange.T4);
+        wirelessPipeBlock("wireless_line_pipe_t4", WirelessRange.T4);
     public static final RegistryObject<Block> WIRELESS_LINE_PIPE_T5 =
-        wirelessPipeBlock("wireless_line_pipe_t5", PipeTier.COPPER, WirelessRange.T5);
-    public static final RegistryObject<Block> IRON_WIRELESS_LINE_PIPE_T1 =
-        wirelessPipeBlock("iron_wireless_line_pipe_t1", PipeTier.IRON, WirelessRange.T1);
-    public static final RegistryObject<Block> IRON_WIRELESS_LINE_PIPE_T2 =
-        wirelessPipeBlock("iron_wireless_line_pipe_t2", PipeTier.IRON, WirelessRange.T2);
-    public static final RegistryObject<Block> IRON_WIRELESS_LINE_PIPE_T3 =
-        wirelessPipeBlock("iron_wireless_line_pipe_t3", PipeTier.IRON, WirelessRange.T3);
-    public static final RegistryObject<Block> IRON_WIRELESS_LINE_PIPE_T4 =
-        wirelessPipeBlock("iron_wireless_line_pipe_t4", PipeTier.IRON, WirelessRange.T4);
-    public static final RegistryObject<Block> IRON_WIRELESS_LINE_PIPE_T5 =
-        wirelessPipeBlock("iron_wireless_line_pipe_t5", PipeTier.IRON, WirelessRange.T5);
-    public static final RegistryObject<Block> GOLD_WIRELESS_LINE_PIPE_T1 =
-        wirelessPipeBlock("gold_wireless_line_pipe_t1", PipeTier.GOLD, WirelessRange.T1);
-    public static final RegistryObject<Block> GOLD_WIRELESS_LINE_PIPE_T2 =
-        wirelessPipeBlock("gold_wireless_line_pipe_t2", PipeTier.GOLD, WirelessRange.T2);
-    public static final RegistryObject<Block> GOLD_WIRELESS_LINE_PIPE_T3 =
-        wirelessPipeBlock("gold_wireless_line_pipe_t3", PipeTier.GOLD, WirelessRange.T3);
-    public static final RegistryObject<Block> GOLD_WIRELESS_LINE_PIPE_T4 =
-        wirelessPipeBlock("gold_wireless_line_pipe_t4", PipeTier.GOLD, WirelessRange.T4);
-    public static final RegistryObject<Block> GOLD_WIRELESS_LINE_PIPE_T5 =
-        wirelessPipeBlock("gold_wireless_line_pipe_t5", PipeTier.GOLD, WirelessRange.T5);
-    public static final RegistryObject<Block> NETHERITE_WIRELESS_LINE_PIPE_T1 =
-        wirelessPipeBlock("netherite_wireless_line_pipe_t1", PipeTier.NETHERITE, WirelessRange.T1);
-    public static final RegistryObject<Block> NETHERITE_WIRELESS_LINE_PIPE_T2 =
-        wirelessPipeBlock("netherite_wireless_line_pipe_t2", PipeTier.NETHERITE, WirelessRange.T2);
-    public static final RegistryObject<Block> NETHERITE_WIRELESS_LINE_PIPE_T3 =
-        wirelessPipeBlock("netherite_wireless_line_pipe_t3", PipeTier.NETHERITE, WirelessRange.T3);
-    public static final RegistryObject<Block> NETHERITE_WIRELESS_LINE_PIPE_T4 =
-        wirelessPipeBlock("netherite_wireless_line_pipe_t4", PipeTier.NETHERITE, WirelessRange.T4);
-    public static final RegistryObject<Block> NETHERITE_WIRELESS_LINE_PIPE_T5 =
-        wirelessPipeBlock("netherite_wireless_line_pipe_t5", PipeTier.NETHERITE, WirelessRange.T5);
+        wirelessPipeBlock("wireless_line_pipe_t5", WirelessRange.T5);
     public static final RegistryObject<Item> WIRELESS_LINE_PIPE_T1_ITEM =
         wirelessPipeItem("wireless_line_pipe_t1", WIRELESS_LINE_PIPE_T1, WirelessRange.T1);
     public static final RegistryObject<Item> WIRELESS_LINE_PIPE_T2_ITEM =
@@ -216,36 +186,6 @@ public final class LinePipes {
         wirelessPipeItem("wireless_line_pipe_t4", WIRELESS_LINE_PIPE_T4, WirelessRange.T4);
     public static final RegistryObject<Item> WIRELESS_LINE_PIPE_T5_ITEM =
         wirelessPipeItem("wireless_line_pipe_t5", WIRELESS_LINE_PIPE_T5, WirelessRange.T5);
-    public static final RegistryObject<Item> IRON_WIRELESS_LINE_PIPE_T1_ITEM =
-        wirelessPipeItem("iron_wireless_line_pipe_t1", IRON_WIRELESS_LINE_PIPE_T1, WirelessRange.T1);
-    public static final RegistryObject<Item> IRON_WIRELESS_LINE_PIPE_T2_ITEM =
-        wirelessPipeItem("iron_wireless_line_pipe_t2", IRON_WIRELESS_LINE_PIPE_T2, WirelessRange.T2);
-    public static final RegistryObject<Item> IRON_WIRELESS_LINE_PIPE_T3_ITEM =
-        wirelessPipeItem("iron_wireless_line_pipe_t3", IRON_WIRELESS_LINE_PIPE_T3, WirelessRange.T3);
-    public static final RegistryObject<Item> IRON_WIRELESS_LINE_PIPE_T4_ITEM =
-        wirelessPipeItem("iron_wireless_line_pipe_t4", IRON_WIRELESS_LINE_PIPE_T4, WirelessRange.T4);
-    public static final RegistryObject<Item> IRON_WIRELESS_LINE_PIPE_T5_ITEM =
-        wirelessPipeItem("iron_wireless_line_pipe_t5", IRON_WIRELESS_LINE_PIPE_T5, WirelessRange.T5);
-    public static final RegistryObject<Item> GOLD_WIRELESS_LINE_PIPE_T1_ITEM =
-        wirelessPipeItem("gold_wireless_line_pipe_t1", GOLD_WIRELESS_LINE_PIPE_T1, WirelessRange.T1);
-    public static final RegistryObject<Item> GOLD_WIRELESS_LINE_PIPE_T2_ITEM =
-        wirelessPipeItem("gold_wireless_line_pipe_t2", GOLD_WIRELESS_LINE_PIPE_T2, WirelessRange.T2);
-    public static final RegistryObject<Item> GOLD_WIRELESS_LINE_PIPE_T3_ITEM =
-        wirelessPipeItem("gold_wireless_line_pipe_t3", GOLD_WIRELESS_LINE_PIPE_T3, WirelessRange.T3);
-    public static final RegistryObject<Item> GOLD_WIRELESS_LINE_PIPE_T4_ITEM =
-        wirelessPipeItem("gold_wireless_line_pipe_t4", GOLD_WIRELESS_LINE_PIPE_T4, WirelessRange.T4);
-    public static final RegistryObject<Item> GOLD_WIRELESS_LINE_PIPE_T5_ITEM =
-        wirelessPipeItem("gold_wireless_line_pipe_t5", GOLD_WIRELESS_LINE_PIPE_T5, WirelessRange.T5);
-    public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T1_ITEM =
-        wirelessPipeItem("netherite_wireless_line_pipe_t1", NETHERITE_WIRELESS_LINE_PIPE_T1, WirelessRange.T1);
-    public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T2_ITEM =
-        wirelessPipeItem("netherite_wireless_line_pipe_t2", NETHERITE_WIRELESS_LINE_PIPE_T2, WirelessRange.T2);
-    public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T3_ITEM =
-        wirelessPipeItem("netherite_wireless_line_pipe_t3", NETHERITE_WIRELESS_LINE_PIPE_T3, WirelessRange.T3);
-    public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T4_ITEM =
-        wirelessPipeItem("netherite_wireless_line_pipe_t4", NETHERITE_WIRELESS_LINE_PIPE_T4, WirelessRange.T4);
-    public static final RegistryObject<Item> NETHERITE_WIRELESS_LINE_PIPE_T5_ITEM =
-        wirelessPipeItem("netherite_wireless_line_pipe_t5", NETHERITE_WIRELESS_LINE_PIPE_T5, WirelessRange.T5);
 
     // --- Tuberias de liquidos multi-canal H6-F1: 4 metales x 5 grosores ----
     public static final RegistryObject<Block> LIQUID_LINE_PIPE =
@@ -369,22 +309,7 @@ public final class LinePipes {
                 WIRELESS_LINE_PIPE_T2.get(),
                 WIRELESS_LINE_PIPE_T3.get(),
                 WIRELESS_LINE_PIPE_T4.get(),
-                WIRELESS_LINE_PIPE_T5.get(),
-                IRON_WIRELESS_LINE_PIPE_T1.get(),
-                IRON_WIRELESS_LINE_PIPE_T2.get(),
-                IRON_WIRELESS_LINE_PIPE_T3.get(),
-                IRON_WIRELESS_LINE_PIPE_T4.get(),
-                IRON_WIRELESS_LINE_PIPE_T5.get(),
-                GOLD_WIRELESS_LINE_PIPE_T1.get(),
-                GOLD_WIRELESS_LINE_PIPE_T2.get(),
-                GOLD_WIRELESS_LINE_PIPE_T3.get(),
-                GOLD_WIRELESS_LINE_PIPE_T4.get(),
-                GOLD_WIRELESS_LINE_PIPE_T5.get(),
-                NETHERITE_WIRELESS_LINE_PIPE_T1.get(),
-                NETHERITE_WIRELESS_LINE_PIPE_T2.get(),
-                NETHERITE_WIRELESS_LINE_PIPE_T3.get(),
-                NETHERITE_WIRELESS_LINE_PIPE_T4.get(),
-                NETHERITE_WIRELESS_LINE_PIPE_T5.get())
+                WIRELESS_LINE_PIPE_T5.get())
             .build(null));
 
     public static final RegistryObject<MenuType<PortMenu>> PORT_MENU =
@@ -406,10 +331,8 @@ public final class LinePipes {
                 output.accept(PORT_MARKER.get());
                 output.accept(PIPE_WRENCH.get());
                 output.accept(ADAPTER_ITEM.get());
-                for (PipeTier tier : PipeTier.values()) {
-                    for (WirelessRange range : WirelessRange.values()) {
-                        output.accept(wirelessItemFor(tier, range));
-                    }
+                for (WirelessRange range : WirelessRange.values()) {
+                    output.accept(wirelessItemFor(range));
                 }
                 for (PipeTier tier : PipeTier.values()) {
                     for (PipeThickness thickness : PipeThickness.LIQUID_VALUES) {
@@ -428,8 +351,9 @@ public final class LinePipes {
         return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
     }
 
-    private static RegistryObject<Block> wirelessPipeBlock(String id, PipeTier tier, WirelessRange range) {
-        return BLOCKS.register(id, () -> new WirelessPipeBlock(pipeProperties(tier), tier, range));
+    private static RegistryObject<Block> wirelessPipeBlock(String id, WirelessRange range) {
+        return BLOCKS.register(id, () -> new WirelessPipeBlock(
+            pipeProperties(WirelessPipeBlock.ENDER_TIER), range));
     }
 
     private static RegistryObject<Item> wirelessPipeItem(String id, RegistryObject<Block> block,
@@ -478,7 +402,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
-        LOGGER.info("LinePipes 1.2.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, tuberias inalambricas T1-T5, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba y Jade opcional cargados.");
+        LOGGER.info("LinePipes 1.2.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, familia unica de tuberias Ender T1-T5 sin metal, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba y Jade opcional cargados.");
     }
 
     /** Block item registered for a pipe tier at 1x. */
@@ -559,71 +483,31 @@ public final class LinePipes {
         };
     }
 
-    /** Bloque de tuberia inalambrica para un metal y tier de alcance. */
-    public static Block wirelessBlockFor(PipeTier tier, WirelessRange range) {
-        return switch (tier) {
-            case COPPER -> switch (range) {
-                case T1 -> WIRELESS_LINE_PIPE_T1.get();
-                case T2 -> WIRELESS_LINE_PIPE_T2.get();
-                case T3 -> WIRELESS_LINE_PIPE_T3.get();
-                case T4 -> WIRELESS_LINE_PIPE_T4.get();
-                case T5 -> WIRELESS_LINE_PIPE_T5.get();
-            };
-            case IRON -> switch (range) {
-                case T1 -> IRON_WIRELESS_LINE_PIPE_T1.get();
-                case T2 -> IRON_WIRELESS_LINE_PIPE_T2.get();
-                case T3 -> IRON_WIRELESS_LINE_PIPE_T3.get();
-                case T4 -> IRON_WIRELESS_LINE_PIPE_T4.get();
-                case T5 -> IRON_WIRELESS_LINE_PIPE_T5.get();
-            };
-            case GOLD -> switch (range) {
-                case T1 -> GOLD_WIRELESS_LINE_PIPE_T1.get();
-                case T2 -> GOLD_WIRELESS_LINE_PIPE_T2.get();
-                case T3 -> GOLD_WIRELESS_LINE_PIPE_T3.get();
-                case T4 -> GOLD_WIRELESS_LINE_PIPE_T4.get();
-                case T5 -> GOLD_WIRELESS_LINE_PIPE_T5.get();
-            };
-            case NETHERITE -> switch (range) {
-                case T1 -> NETHERITE_WIRELESS_LINE_PIPE_T1.get();
-                case T2 -> NETHERITE_WIRELESS_LINE_PIPE_T2.get();
-                case T3 -> NETHERITE_WIRELESS_LINE_PIPE_T3.get();
-                case T4 -> NETHERITE_WIRELESS_LINE_PIPE_T4.get();
-                case T5 -> NETHERITE_WIRELESS_LINE_PIPE_T5.get();
-            };
+    /** Bloque Ender para un tier de alcance (familia unica sin metal, H7-F1). */
+    public static Block wirelessBlockFor(WirelessRange range) {
+        if (range == null) {
+            return WIRELESS_LINE_PIPE_T1.get();
+        }
+        return switch (range) {
+            case T1 -> WIRELESS_LINE_PIPE_T1.get();
+            case T2 -> WIRELESS_LINE_PIPE_T2.get();
+            case T3 -> WIRELESS_LINE_PIPE_T3.get();
+            case T4 -> WIRELESS_LINE_PIPE_T4.get();
+            case T5 -> WIRELESS_LINE_PIPE_T5.get();
         };
     }
 
-    /** Item de bloque de tuberia inalambrica para un metal y tier de alcance. */
-    public static Item wirelessItemFor(PipeTier tier, WirelessRange range) {
-        return switch (tier) {
-            case COPPER -> switch (range) {
-                case T1 -> WIRELESS_LINE_PIPE_T1_ITEM.get();
-                case T2 -> WIRELESS_LINE_PIPE_T2_ITEM.get();
-                case T3 -> WIRELESS_LINE_PIPE_T3_ITEM.get();
-                case T4 -> WIRELESS_LINE_PIPE_T4_ITEM.get();
-                case T5 -> WIRELESS_LINE_PIPE_T5_ITEM.get();
-            };
-            case IRON -> switch (range) {
-                case T1 -> IRON_WIRELESS_LINE_PIPE_T1_ITEM.get();
-                case T2 -> IRON_WIRELESS_LINE_PIPE_T2_ITEM.get();
-                case T3 -> IRON_WIRELESS_LINE_PIPE_T3_ITEM.get();
-                case T4 -> IRON_WIRELESS_LINE_PIPE_T4_ITEM.get();
-                case T5 -> IRON_WIRELESS_LINE_PIPE_T5_ITEM.get();
-            };
-            case GOLD -> switch (range) {
-                case T1 -> GOLD_WIRELESS_LINE_PIPE_T1_ITEM.get();
-                case T2 -> GOLD_WIRELESS_LINE_PIPE_T2_ITEM.get();
-                case T3 -> GOLD_WIRELESS_LINE_PIPE_T3_ITEM.get();
-                case T4 -> GOLD_WIRELESS_LINE_PIPE_T4_ITEM.get();
-                case T5 -> GOLD_WIRELESS_LINE_PIPE_T5_ITEM.get();
-            };
-            case NETHERITE -> switch (range) {
-                case T1 -> NETHERITE_WIRELESS_LINE_PIPE_T1_ITEM.get();
-                case T2 -> NETHERITE_WIRELESS_LINE_PIPE_T2_ITEM.get();
-                case T3 -> NETHERITE_WIRELESS_LINE_PIPE_T3_ITEM.get();
-                case T4 -> NETHERITE_WIRELESS_LINE_PIPE_T4_ITEM.get();
-                case T5 -> NETHERITE_WIRELESS_LINE_PIPE_T5_ITEM.get();
-            };
+    /** Item de bloque Ender para un tier de alcance (familia unica sin metal). */
+    public static Item wirelessItemFor(WirelessRange range) {
+        if (range == null) {
+            return WIRELESS_LINE_PIPE_T1_ITEM.get();
+        }
+        return switch (range) {
+            case T1 -> WIRELESS_LINE_PIPE_T1_ITEM.get();
+            case T2 -> WIRELESS_LINE_PIPE_T2_ITEM.get();
+            case T3 -> WIRELESS_LINE_PIPE_T3_ITEM.get();
+            case T4 -> WIRELESS_LINE_PIPE_T4_ITEM.get();
+            case T5 -> WIRELESS_LINE_PIPE_T5_ITEM.get();
         };
     }
 
@@ -734,10 +618,8 @@ public final class LinePipes {
                 }
             }
             event.accept(ADAPTER_ITEM.get());
-            for (PipeTier tier : PipeTier.values()) {
-                for (WirelessRange range : WirelessRange.values()) {
-                    event.accept(wirelessItemFor(tier, range));
-                }
+            for (WirelessRange range : WirelessRange.values()) {
+                event.accept(wirelessItemFor(range));
             }
             for (PipeTier tier : PipeTier.values()) {
                 for (PipeThickness thickness : PipeThickness.LIQUID_VALUES) {

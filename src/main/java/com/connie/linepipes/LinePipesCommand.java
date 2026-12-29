@@ -367,7 +367,7 @@ public final class LinePipesCommand {
         if (result != WirelessLinks.PairResult.LINKED) {
             String reason = switch (result) {
                 case NOT_WIRELESS -> "ambos extremos deben ser tuberias inalambricas";
-                case DIFFERENT_METAL -> "ambos extremos deben ser del mismo metal";
+                case DIFFERENT_METAL -> "ambos extremos deben ser de la familia Ender";
                 case SAME_POS -> "una tuberia no puede enlazarse consigo misma";
                 case NOT_LOADED -> "ambos chunks extremos deben estar cargados";
                 default -> "enlace rechazado";
@@ -415,7 +415,7 @@ public final class LinePipesCommand {
         GlobalPos peer = pipe.hasWirelessPeer() ? pipe.wirelessPeer() : null;
         String peerText = peer == null ? "sin pareja" : WirelessLinks.formatPos(peer);
         String[] lines = {
-            "Tuberia inalambrica: metal " + wireless.tier().id() + ", alcance " + wireless.range().id()
+            "Tuberia Ender: alcance " + wireless.range().id()
                 + " (" + wireless.range().rangeTextEs() + ")",
             "Alcance efectivo: " + effective.id() + " (" + effective.rangeTextEs() + ")",
             "Enlace: " + peerText,

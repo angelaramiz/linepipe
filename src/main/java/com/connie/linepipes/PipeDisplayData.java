@@ -183,9 +183,11 @@ public final class PipeDisplayData {
         StringBuilder out = new StringBuilder();
         boolean wireless = data.getBoolean(WIRELESS);
         out.append("Jade cargado: ").append(jadeLoaded ? "si" : "no").append('\n');
-        out.append("Metal: ").append(data.getString(TIER)).append('\n');
         if (wireless) {
+            out.append("Ender: tuberia inalambrica sin metal\n");
             out.append("Inalambrica: ").append(data.getString(RANGE)).append('\n');
+        } else {
+            out.append("Metal: ").append(data.getString(TIER)).append('\n');
         }
         out.append("Grosor: ").append(data.getString(THICKNESS)).append('\n');
         out.append("Capacidad: ").append(data.getInt(PER_CYCLE)).append(" items/ciclo, ")
