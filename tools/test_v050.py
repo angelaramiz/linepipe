@@ -52,10 +52,13 @@ def pos(p):
 
 
 def clean(rc):
-    rc.cmd(ARENA_CLEAR)
-    rc.cmd(ARENA_FLOOR)
-    rc.cmd("kill @e[type=minecraft:item,x=4,y=100,z=0,distance=..40]")
-    time.sleep(0.1)
+    # H8-F6: romper una tuberia con puertos/acoples coloca un bloque suelto en
+    # el tick siguiente; se limpia dos veces para no dejar restos entre pruebas.
+    for _ in range(2):
+        rc.cmd(ARENA_CLEAR)
+        rc.cmd(ARENA_FLOOR)
+        rc.cmd("kill @e[type=minecraft:item,x=4,y=100,z=0,distance=..40]")
+        time.sleep(0.12)
 
 
 def kill_drops(rc, p=PIPE, radius=6):

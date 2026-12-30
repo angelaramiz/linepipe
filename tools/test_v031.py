@@ -53,6 +53,9 @@ def setup(rc, a_block="minecraft:barrel"):
     """Tubo 0 -> 1 -> 2 con fuente en SRC, destinos en A y B y puertos puestos."""
     rc.cmd("forceload add -2 -2 8 8")
     rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
+    # H8-F6: al romper una tuberia con puertos queda un bloque suelto; una
+    # segunda pasada de aire deja el area limpia antes de montar la siguiente.
+    rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
     rc.cmd("setblock 0 100 0 minecraft:barrel")
     rc.cmd(f"setblock {pos(A)} {a_block}")
     rc.cmd(f"setblock {pos(B)} minecraft:barrel")
@@ -125,16 +128,22 @@ def main():
     rc = Rcon()
     results = []
 
-    # --- 1: rotura sin jugador (setblock): se mantienen todos los drops
+    # --- 1: rotura sin jugador (setblock): H8-F6 deja el puerto en un bloque suelto
     setup(rc)
     port(rc, P2, "south", "extract add minecraft:iron_ingot")
     port(rc, P2, "south", "insert add minecraft:copper_ingot")
     kill_drops(rc, P2)
     rc.cmd(f"setblock {pos(P2)} minecraft:air")
+    time.sleep(0.15)
     got = drops(rc, P2)
-    ok = got == {"linepipes:port": 1, "minecraft:iron_ingot": 1, "minecraft:copper_ingot": 1}
-    results.append(("Rotura sin jugador: caen el puerto instalado y los objetos de sus filtros",
-                    ok, f"drops={got}"))
+    loose = rc.cmd(f"execute if block {pos(P2)} linepipes:loose_attachment")
+    ports = rc.cmd(f"data get block {pos(P2)} Ports")
+    filters = rc.cmd(f"data get block {pos(P2)} PortFilters")
+    ok = (got == {} and "Test passed" in loose and "south" in filters
+          and "iron_ingot" in filters and "copper_ingot" in filters
+          and "1B" in ports)
+    results.append(("Rotura sin jugador: el puerto y sus filtros quedan intactos en el bloque suelto, sin drops",
+                    ok, f"drops={got} loose={loose.strip()} ports={ports[-40:]!r} filters_ok={'iron_ingot' in filters and 'copper_ingot' in filters}"))
 
     # --- 2: comando port ... remove: devuelve el item del puerto y los filtros
     setup(rc)
@@ -219,8 +228,8 @@ def main():
 
     # --- 5 y 6: rotura real por jugador (bot) en supervivencia y en creativo
     for gamemode, label, expect_drops in (
-            ("survival", "Jugador en supervivencia rompe la tuberia: caen puerto y filtros", True),
-            ("creative", "Jugador en creativo rompe la tuberia: NO cae ningun puerto ni filtro", False)):
+            ("survival", "Jugador en supervivencia rompe la tuberia: cae solo la tuberia; puerto y filtros quedan en el bloque suelto", True),
+            ("creative", "Jugador en creativo rompe la tuberia: no cae nada; puerto y filtros quedan en el bloque suelto", False)):
         setup(rc)
         port(rc, P2, "south", "extract add minecraft:iron_ingot")
         port(rc, P2, "south", "insert add minecraft:copper_ingot")
@@ -230,12 +239,12 @@ def main():
             continue
         broke = break_with_bot(rc, P2, gamemode)
         got = drops(rc, P2)
-        # En supervivencia tambien cae el item de la propia tuberia (loot table).
-        missing = {"linepipes:port": 1, "minecraft:iron_ingot": 1, "minecraft:copper_ingot": 1}
-        if expect_drops:
-            missing["linepipes:line_pipe"] = 1
-        ok = bool(broke) and (got == missing if expect_drops else not got)
-        results.append((label, ok, f"roto={broke} drops={got}"))
+        # H8-F6: el puerto/filtros quedan en el bloque suelto; en supervivencia
+        # solo cae el item de la tuberia, en creativo no cae nada.
+        loose = "Test passed" in rc.cmd(f"execute if block {pos(P2)} linepipes:loose_attachment")
+        missing = {"linepipes:line_pipe": 1} if expect_drops else {}
+        ok = bool(broke) and got == missing and loose
+        results.append((label, ok, f"roto={broke} drops={got} loose={loose}"))
 
     print("\n=== RESUMEN ===")
     failed = 0

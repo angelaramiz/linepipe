@@ -179,7 +179,7 @@ def test_static_contract(check):
     sources = {name: read(os.path.join(JAVA_DIR, name)) for name in (
         "PipeTier.java", "PipeBlock.java", "PipeBlockEntity.java", "LineNetwork.java",
         "PortFilter.java", "PortMenu.java", "PortScreen.java", "PipePortRenderer.java",
-        "LinePipes.java", "PortItem.java", "PipeWrenchItem.java",
+        "LinePipes.java", "PortItem.java", "PipeWrenchItem.java", "LooseAdoption.java",
     )}
     tier_java_ok = all(
         re.search(r'%s\("%s",\s*"%s",\s*"%s",\s*%d,\s*%d,\s*%d,\s*%d,' % (
@@ -199,7 +199,7 @@ def test_static_contract(check):
         and "portTier.itemsPerCycleAtThickness(thickness)" in sources["LineNetwork.java"]
         and "pipeItemFor(tier, thickness)" in sources["LinePipes.java"]
         and "portItemFor(tier)" in sources["LinePipes.java"]
-        and "portItemFor(pipe.portTier(direction))" in sources["PipeBlock.java"]
+        and "portItemFor(loose.portTier(face))" in sources["LooseAdoption.java"]
         and "installPort(face, tier)" in sources["PortItem.java"]
         and "uninstallPort(level, port, player)" in sources["PipeWrenchItem.java"]
     )
@@ -633,11 +633,22 @@ def test_drops_all_port_tiers(rc, check):
     kill_drops(rc, P, radius=6)
     rc.cmd(f"setblock {pos(P)} minecraft:air")
     time.sleep(0.2)
+    got_break_pipe = drops(rc, P, radius=6)
+    loose_ok = "Test passed" in rc.cmd(f"execute if block {pos(P)} linepipes:loose_attachment")
+    loose_ports = rc.cmd(f"data get block {pos(P)} Ports")
+    loose_filters = rc.cmd(f"data get block {pos(P)} PortFilters")
+    # H8-F6: al romper la tuberia los 4 puertos y filtros quedan en el bloque
+    # suelto; al romper el bloque suelto caen los 4 items port con NBT.
+    rc.cmd(f"setblock {pos(P)} minecraft:air")
+    time.sleep(0.2)
     got_break = drops(rc, P, radius=6)
     expected_break = {"linepipes:port": 1, "linepipes:iron_port": 1,
                       "linepipes:gold_port": 1, "linepipes:netherite_port": 1,
                       "minecraft:iron_ingot": 1}
-    break_ok = got_break == expected_break
+    loose_drop = rc.cmd(f"execute as @e[type=minecraft:item,x={P[0]},y={P[1]},z={P[2]},distance=..6] run data get entity @s Item")
+    break_ok = (got_break_pipe == {} and loose_ok and loose_ports.count("1B") == 4
+                and "iron_ingot" in loose_filters
+                and got_break == expected_break and "LoosePort" in loose_drop)
 
     # b) Quitar por comando (sin jugador): cae exactamente el item del tier instalado y el filtro.
     clean(rc)
@@ -656,7 +667,7 @@ def test_drops_all_port_tiers(rc, check):
                  and port_bytes(rc, P)[WEST] == "0b"
                  and tier_bytes(rc, P)[WEST] == 0
                  and filter_items(rc, P, "west", "Extract") == [])
-    check("Drops exactos al romper (4 puertos, uno por tier) y al retirar por comando: item del PortTier correcto sin duplicar ni perder",
+    check("Drops exactos H8-F6: romper la tuberia deja los 4 puertos (uno por tier) y su filtro en el bloque suelto; romper el bloque suelto suelta los 4 items port con NBT; retirar por comando sigue dando el port y filtro",
           break_ok and remove_ok, f"romper={break_ok} {got_break} quitar={remove_ok} {got_remove} tiers={tier_bytes(rc, P)}")
 
 
@@ -681,11 +692,13 @@ def test_break_survival_and_creative_bot(rc, check):
         time.sleep(0.35)
         got = drops(rc, pipe, radius=6)
         results[gamemode] = (broke, got)
-    expected_survival = {"linepipes:netherite_line_pipe": 1, "linepipes:netherite_port": 1,
-                         "minecraft:iron_ingot": 1}
+    expected_survival = {"linepipes:netherite_line_pipe": 1}
+    # El puerto netherita y su filtro quedan en el bloque suelto en ambos modos.
+    loose_survival = "Test passed" in rc.cmd(f"execute if block {pos(pipe)} linepipes:loose_attachment")
     ok = (results["survival"][0] is True and results["survival"][1] == expected_survival
-          and results["creative"][0] is True and results["creative"][1] == {})
-    check("Rotura real con jugador: supervivencia dropea tuberia, puerto netherita y filtro; creativo no dropea nada",
+          and results["creative"][0] is True and results["creative"][1] == {}
+          and loose_survival)
+    check("Rotura real con jugador H8-F6: supervivencia solo dropea la tuberia; creativo no dropea nada; el puerto netherita y su filtro quedan en el bloque suelto",
           ok, f"resultados={results}")
 
 
@@ -798,6 +811,9 @@ def test_nbt_migration_and_persistence(rc, check):
     # b) Persistencia real en disco (chunk lejano): puerto netherita con 4 filtros
     #    sobrevive a descargar y recargar; luego migracion a cobre tambien persiste.
     rc.cmd(f"forceload add {FAR_CHUNK}")
+    rc.cmd("fill 1603 99 1603 1605 102 1605 minecraft:air")
+    rc.cmd("fill 1603 99 1603 1605 102 1605 minecraft:air")
+    rc.cmd(f"kill @e[type=minecraft:item,x={FAR_PIPE[0]},y={FAR_PIPE[1]},z={FAR_PIPE[2]},distance=..6]")
     rc.cmd(f"setblock {pos(FAR_INV)} minecraft:barrel")
     rc.cmd(f"setblock {pos(FAR_PIPE)} linepipes:netherite_line_pipe")
     rc.cmd(f"linepipes arrow {pos(FAR_PIPE)} west in")

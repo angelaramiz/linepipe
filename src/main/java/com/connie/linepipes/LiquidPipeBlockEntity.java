@@ -61,6 +61,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
     private boolean suppressDrops;
+    private boolean playerBroken;
 
     public LiquidPipeBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.LIQUID_PIPE_ENTITY.get(), pos, state);
@@ -607,6 +608,14 @@ public class LiquidPipeBlockEntity extends BlockEntity {
 
     public boolean dropsSuppressed() {
         return suppressDrops;
+    }
+
+    public void markPlayerBroken() {
+        this.playerBroken = true;
+    }
+
+    public boolean playerBroken() {
+        return playerBroken;
     }
 
     @Override

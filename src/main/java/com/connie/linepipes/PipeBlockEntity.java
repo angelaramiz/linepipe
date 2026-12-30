@@ -67,6 +67,8 @@ public class PipeBlockEntity extends BlockEntity {
     private int lastMoved;
     /** Set when a creative player breaks the pipe: the break must not drop ports or filters. */
     private boolean suppressDrops;
+    /** Set when a survival player breaks the pipe: drop the pipe item even if loose attachment takes its pos. */
+    private boolean playerBroken;
     /**
      * Set when a chunk loads a pipe; the visual state is refreshed on the next
      * server tick instead of inside chunk loading (which would block on the
@@ -482,6 +484,14 @@ public class PipeBlockEntity extends BlockEntity {
 
     public boolean dropsSuppressed() {
         return suppressDrops;
+    }
+
+    public void markPlayerBroken() {
+        this.playerBroken = true;
+    }
+
+    public boolean playerBroken() {
+        return playerBroken;
     }
 
     /**

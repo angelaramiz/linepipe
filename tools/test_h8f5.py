@@ -184,8 +184,9 @@ def test_item_chest_without_pipe_adopts(rc, bot, check):
     # Flujo real con el puerto adoptado + salida al barril.
     rc.cmd(f"linepipes port {pos(PIPE)} east install iron")
     rc.cmd(f"linepipes arrow {pos(PIPE)} east out")
+    time.sleep(0.2)
     fill(rc, SRC, "minecraft:iron_ingot", 4, 1)
-    time.sleep(0.1)
+    time.sleep(0.2)
     moved = sum(max(0, moved_in_run(rc, PIPE)) for _ in range(8))
     flow = moved >= 1 and count_items(rc, DST).get("minecraft:iron_ingot", 0) >= 1
     check("H8-F5 cofre sin tuberia: Shift+clic con puerto de oro crea el bloque suelto en la posicion de la tuberia (tier/modo, 0/9 filtros, limite 16), repetir no consume, la tuberia nueva lo adopta al colocarse con limite efectivo 4 y transfiere",

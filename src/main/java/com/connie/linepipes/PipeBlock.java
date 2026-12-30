@@ -492,9 +492,13 @@ public class PipeBlock extends BaseEntityBlock {
      */
     @Override
     public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
-        if (!level.isClientSide && player != null && player.isCreative()
+        if (!level.isClientSide && player != null
             && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
-            pipe.suppressDrops();
+            if (player.isCreative()) {
+                pipe.suppressDrops();
+            } else {
+                pipe.markPlayerBroken();
+            }
         }
         super.playerWillDestroy(level, pos, state, player);
     }
@@ -504,22 +508,29 @@ public class PipeBlock extends BaseEntityBlock {
         if (!level.isClientSide) {
             LineNetwork.invalidate(level);
         }
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe
-            && !pipe.dropsSuppressed()) {
-            pipe.dropBuffer(level, pos);
-            pipe.dropFilters(level, pos);
-            for (Direction direction : Direction.values()) {
-                if (pipe.hasPort(direction)) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                        pos.getZ() + 0.5, new ItemStack(LinePipes.portItemFor(pipe.portTier(direction))));
-                }
-                if (pipe.couplingTier(direction) > 0) {
-                    Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                        pos.getZ() + 0.5, new ItemStack(LinePipes.itemCouplingFor(pipe.couplingTier(direction))));
-                }
+        PipeBlockEntity removedPipe = null;
+        boolean wasSuppressed = false;
+        if (!state.is(newState.getBlock())
+            && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            removedPipe = pipe;
+            wasSuppressed = pipe.dropsSuppressed();
+            if (!wasSuppressed) {
+                pipe.dropBuffer(level, pos);
             }
         }
         super.onRemove(state, level, pos, newState, isMoving);
+        if (removedPipe != null && !level.isClientSide && removedPipe.playerBroken()
+            && !removedPipe.dropsSuppressed()) {
+            ItemStack stack = new ItemStack(state.getBlock().asItem());
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5D, pos.getY() + 0.5D,
+                    pos.getZ() + 0.5D, stack);
+            }
+        }
+        if (removedPipe != null && level instanceof ServerLevel server
+            && state.getBlock() instanceof PipeBlock block) {
+            LooseAdoption.onPipeRemoved(server, pos, state, newState, block, removedPipe);
+        }
     }
 
     @Override

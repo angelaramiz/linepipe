@@ -120,10 +120,12 @@ def static_checks(check):
     for needle in ("PipeCouplings.liquidCoupled(level, pos, direction)",
                    "PipeCouplings.activeLiquidTier(level, pos, direction)",
                    "refreshCouplingAt(ServerLevel server", "LiquidNetwork.invalidate(server)",
-                   "LinePipes.liquidCouplingFor(pipe.couplingTier(direction))",
-                   "PipePortShapes.withPorts("):
+                   "LooseAdoption.onPipeRemoved(server", "PipePortShapes.withPorts("):
         if needle not in blk:
             problems.append(f"LiquidPipeBlock sin {needle}")
+    loose = read("LooseAdoption.java")
+    if "liquidCouplingFor(loose.couplingTier(face))" not in loose:
+        problems.append("LooseAdoption sin liquidCouplingFor")
     net = read("LiquidNetwork.java")
     for needle in ("liquidEdgeAllowed(", "liquidCoupled(", "effectiveFluidPerCycle",
                    "component.effectiveFluidPerCycle", "maxChannels",
@@ -264,12 +266,14 @@ def test_channels_retention(rc, bot, check):
     rc.cmd(f"linepipes arrow {pos(B)} east out")
     coupled = (coupling_bytes(rc, A) == [0, 0, 0, 0, 0, 2]
                and block_is(rc, A, "liquid_line_pipe_4x", "east_arm=out"))
+    # Fija lastNaturalDispatchTick ya (red acoplada) para que un tick natural
+    # no se cuele antes del ciclo forzado que mide el limite exacto.
+    run_force(rc, A)
     # Carga NBT directa: 1000 mB agua en canal 0, 1000 mB lava en canal 1.
     rc.cmd(f'data merge block {pos(A)} {{Channels:[{{Channel:0,Fluid:"minecraft:water",Amount:1000}},{{Channel:1,Fluid:"minecraft:lava",Amount:1000}}]}}')
-    time.sleep(0.15)
+    time.sleep(0.05)
     before = rc.cmd(f"data get block {pos(A)} Channels")
     tank_empty(rc, DST)
-    time.sleep(0.1)
     moved = run_force(rc, A)
     time.sleep(0.1)
     after = rc.cmd(f"data get block {pos(A)} Channels")
@@ -316,7 +320,9 @@ def test_liquid_shapes_break_reload(rc, bot, check):
     rc.cmd(f"setblock {pos(A)} minecraft:air")
     time.sleep(0.3)
     drop = rc.cmd("data get entity @e[type=minecraft:item,x=1,y=100,z=0,distance=..4,limit=1] Item")
-    break_ok = "linepipes:liquid_coupling_t1" in drop
+    # H8-F6: el acople queda en la tuberia vecina B, sin soltar item.
+    break_ok = (coupling_bytes(rc, B)[WEST] == 1
+                and "linepipes:liquid_coupling_t1" not in drop)
     # NBT persistente en chunk lejano.
     rc.cmd("forceload add 1600 1600")
     time.sleep(0.3)
@@ -342,7 +348,7 @@ def test_liquid_shapes_break_reload(rc, bot, check):
                 and block_is(rc, (1604, 120, 1604), "liquid_line_pipe_2x", "east_arm=out"))
     rc.cmd("fill 1604 119 1604 1606 122 1606 minecraft:air")
     rc.cmd("forceload remove 1600 1600")
-    check("H8-F2 formas/hit/rotura/NBT liquidos: seleccion==colision con reductor/collar en ambas caras, hit COUPLING east/west, romper suelta liquid_coupling_t1 y Couplings persiste tras recargar chunk",
+    check("H8-F2 formas/hit/rotura/NBT liquidos: seleccion==colision con reductor/collar en ambas caras, hit COUPLING east/west, romper conserva el acople en la vecina (H8-F6) y Couplings persiste tras recargar chunk",
           shapes_ok and hits and break_ok and saved and reloaded,
           f"shapes={shapes_ok} hits={hit_a!r}/{hit_b!r} drop={break_ok}/{drop[:120]!r} save={saved} reload={reloaded}")
 

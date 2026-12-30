@@ -35,9 +35,10 @@ def pos(p):
 
 
 def clean(rc):
-    rc.cmd(ARENA_CLEAR)
-    rc.cmd("kill @e[type=minecraft:item,x=4,y=100,z=0,distance=..40]")
-    time.sleep(0.1)
+    for _ in range(2):
+        rc.cmd(ARENA_CLEAR)
+        rc.cmd("kill @e[type=minecraft:item,x=4,y=100,z=0,distance=..40]")
+        time.sleep(0.12)
 
 
 def moved_in_run(rc, origin):
@@ -484,9 +485,12 @@ def test_break_drops_no_player(rc, check):
     rc.cmd("setblock 2 100 0 minecraft:air")
     time.sleep(0.2)
     got = drops(rc, (2, 100, 0))
-    expected = {"linepipes:port": 2, **DROP_FILTERS}
-    check("Rotura sin jugador: caen los 2 puertos y los 4 objetos de filtro una sola vez",
-          got == expected, f"drops={got}")
+    loose = "Test passed" in rc.cmd("execute if block 2 100 0 linepipes:loose_attachment")
+    ports = rc.cmd("data get block 2 100 0 Ports")
+    filters = rc.cmd("data get block 2 100 0 PortFilters")
+    preserved = (loose and "1B, 1B" in ports and all(k in filters for k in DROP_FILTERS))
+    check("Rotura sin jugador (H8-F6): los 2 puertos y los 4 filtros quedan intactos en el bloque suelto, sin drops",
+          got == {} and preserved, f"drops={got} loose={loose} filters_ok={all(k in filters for k in DROP_FILTERS)}")
 
 
 def test_break_drops_with_bot(rc, check):
@@ -498,17 +502,20 @@ def test_break_drops_with_bot(rc, check):
         return
     for gamemode, label, expect in (
             ("survival",
-             "Jugador en supervivencia rompe la tuberia con 2 puertos: caen tuberia, puertos y filtros",
-             {"linepipes:line_pipe": 1, "linepipes:port": 2, **DROP_FILTERS}),
+             "Jugador en supervivencia rompe la tuberia con 2 puertos: cae solo la tuberia; puertos y filtros quedan en el bloque suelto",
+             {"linepipes:line_pipe": 1}),
             ("creative",
-             "Jugador en creativo rompe la tuberia con 2 puertos: no cae ningun objeto",
+             "Jugador en creativo rompe la tuberia con 2 puertos: no cae ningun objeto; puertos y filtros quedan en el bloque suelto",
              {})):
         setup_drop_pipe(rc)
         broke = break_with_bot(rc, (2, 100, 0), gamemode)
         time.sleep(0.3)
         got = drops(rc, (2, 100, 0))
-        ok = bool(broke) and got == expect
-        check(label, ok, f"roto={broke} drops={got}")
+        loose = "Test passed" in rc.cmd("execute if block 2 100 0 linepipes:loose_attachment")
+        ports = rc.cmd("data get block 2 100 0 Ports")
+        filters = rc.cmd("data get block 2 100 0 PortFilters")
+        ok = bool(broke) and got == expect and loose and "1B, 1B" in ports             and all(k in filters for k in DROP_FILTERS)
+        check(label, ok, f"roto={broke} drops={got} loose={loose}")
 
 
 def test_port_remove_drops(rc, check):
@@ -542,13 +549,15 @@ def test_port_remove_drops(rc, check):
     rc.cmd(f"setblock {pos(pipe)} minecraft:air")
     time.sleep(0.15)
     got_break = drops(rc, pipe)
-    expected_break = {"linepipes:port": 1, "minecraft:diamond": 1,
-                      "minecraft:emerald": 1, "minecraft:lapis_lazuli": 1}
-    ok = (got_remove == expected_remove and got_break == expected_break
+    # H8-F6: el puerto sur y sus filtros quedan en el bloque suelto, sin drops.
+    loose_south = "Test passed" in rc.cmd(f"execute if block {pos(pipe)} linepipes:loose_attachment")
+    south_filters = rc.cmd(f"data get block {pos(pipe)} PortFilters")
+    ok = (got_remove == expected_remove and got_break == {}
           and "diamond" in south_extract and "1/3" in south_extract
           and "emerald" in south_insert and "lapis_lazuli" in south_insert
+          and loose_south and "diamond" in south_filters and "lapis_lazuli" in south_filters
           and ports_mid == ["0b", "0b", "0b", "1b", "0b", "0b"])
-    check("Quitar un puerto: caen solo su puerto y sus filtros; romper despues no duplica nada",
+    check("Quitar un puerto: caen su puerto y sus filtros; al romper la tuberia el otro puerto queda en el bloque suelto sin duplicar items",
           ok, f"quitar={got_remove} romper={got_break} puertos={ports_mid} "
               f"sur_extraer={south_extract!r} sur_insertar={south_insert!r}")
 
@@ -592,7 +601,7 @@ def test_port_clear_drops(rc, check):
     for part in (got_clear_extract, got_clear_insert, got_remove_south, got_break):
         for key, value in part.items():
             total[key] = total.get(key, 0) + value
-    expected_total = {"linepipes:port": 2, "minecraft:iron_ingot": 1,
+    expected_total = {"linepipes:port": 1, "minecraft:iron_ingot": 1,
                       "minecraft:gold_ingot": 1, "minecraft:copper_ingot": 1,
                       "minecraft:diamond": 1, "minecraft:emerald": 1,
                       "minecraft:lapis_lazuli": 1}
@@ -600,7 +609,7 @@ def test_port_clear_drops(rc, check):
           and got_clear_insert == {"minecraft:copper_ingot": 1}
           and got_remove_south == {"linepipes:port": 1, "minecraft:diamond": 1,
                                    "minecraft:emerald": 1, "minecraft:lapis_lazuli": 1}
-          and got_break == {"linepipes:port": 1}
+          and got_break == {}
           and total == expected_total
           and "0/3" in west_extract and "1/3" in west_insert
           and ports_after_clear == ["0b", "0b", "0b", "1b", "1b", "0b"])

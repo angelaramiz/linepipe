@@ -77,21 +77,24 @@ bot.once("spawn", async () => {
     dbg(`posicion ${bot.entity.position}, suelo ${bot.entity.onGround}`);
 
     // mineflayer no conoce los estados de bloque del mod (linepipes), asi que
-    // no puede reconocer la tuberia por nombre: se guia por el id de estado
-    // (0 = aire). La barrera es el unico bloque solido encima del objetivo.
-    const present = (blk) => Boolean(blk) && blk.stateId !== 0;
+    // se guia por el id de estado. Al romper una tuberia con H8-F6 puede quedar
+    // un bloque suelto (loose_attachment) u otro estado: cualquier cambio de
+    // stateId respecto al bloque original cuenta como roto.
+    const exists = (blk) => Boolean(blk) && blk.stateId !== 0;
     let block = null;
-    for (let i = 0; i < 60 && !present(block); i++) {
+    for (let i = 0; i < 60 && !exists(block); i++) {
       block = bot.blockAt(target);
-      if (!present(block)) {
+      if (!exists(block)) {
         await bot.waitForTicks(2);
       }
     }
     dbg(`bloque estado ${block && block.stateId}`);
-    if (!present(block)) {
+    if (!exists(block)) {
       finish(1, `BOT: no veo ninguna tuberia en ${target} (pos ${bot.entity.position})`);
       return;
     }
+    const initialId = block.stateId;
+    const stillPipe = (blk) => exists(blk) && blk.stateId === initialId;
     await bot.lookAt(new Vec3(target.x + 0.5, target.y + 0.5, target.z + 0.5), true);
 
     // Rotura como jugador: START_DESTROY_BLOCK al empezar. En creativo el
@@ -102,17 +105,17 @@ bot.once("spawn", async () => {
       bot._client.write("block_dig", { status, location: target, face: 1, sequence });
     dig(0, 0);
     const hold = gamemode === "creative" ? 6 : 60;
-    for (let i = 0; i < hold && present(bot.blockAt(target)); i++) {
+    for (let i = 0; i < hold && stillPipe(bot.blockAt(target)); i++) {
       await bot.waitForTicks(1);
     }
-    if (gamemode !== "creative" && present(bot.blockAt(target))) {
+    if (gamemode !== "creative" && stillPipe(bot.blockAt(target))) {
       dig(2, 1);
-      for (let i = 0; i < 20 && present(bot.blockAt(target)); i++) {
+      for (let i = 0; i < 20 && stillPipe(bot.blockAt(target)); i++) {
         await bot.waitForTicks(1);
       }
     }
     await bot.waitForTicks(6);
-    if (present(bot.blockAt(target))) {
+    if (stillPipe(bot.blockAt(target))) {
       finish(1, "BOT: la tuberia sigue puesta");
     } else {
       finish(0, `BOT: tuberia rota en modo ${gamemode}`);

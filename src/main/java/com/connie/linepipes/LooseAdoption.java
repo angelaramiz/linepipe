@@ -142,6 +142,101 @@ public final class LooseAdoption {
         return loose.snapshot();
     }
 
+    /** Conserva puertos/acoples al romper una tuberia de items/Ender (H8-F6). */
+    public static void onPipeRemoved(ServerLevel server, BlockPos pos, BlockState oldState,
+                                     BlockState newState, PipeBlock block, PipeBlockEntity pipe) {
+        CompoundTag snapshot = snapshotPipe(block, oldState, pipe, pos);
+        LooseAttachmentBlockEntity data = new LooseAttachmentBlockEntity(pos, oldState);
+        data.load(snapshot);
+        if (data.isEmpty()) {
+            return;
+        }
+        boolean newItemPipe = newState.getBlock() instanceof PipeBlock
+            && !(newState.getBlock() instanceof LiquidPipeBlock);
+        if (newItemPipe) {
+            stash(server, pos, snapshot);
+            return;
+        }
+        {
+            boolean movedCoupling = false;
+            for (Direction face : Direction.values()) {
+                if (!data.hasCoupling(face)) {
+                    continue;
+                }
+                BlockPos neighborPos = pos.relative(face);
+                if (!server.isLoaded(neighborPos)) {
+                    continue;
+                }
+                BlockState neighborState = server.getBlockState(neighborPos);
+                if (neighborState.getBlock() instanceof PipeBlock
+                    && server.getBlockEntity(neighborPos) instanceof PipeBlockEntity other
+                    && other.couplingTier(face.getOpposite()) <= 0
+                    && other.installCoupling(face.getOpposite(), data.couplingTier(face))) {
+                    data.removeCoupling(face);
+                    movedCoupling = true;
+                }
+            }
+            if (movedCoupling) {
+                LineNetwork.invalidate(server);
+            }
+            if (data.isEmpty()) {
+                return;
+            }
+            if (server.getBlockState(pos).isAir()) {
+                LooseAttachmentBlock.placeLoose(server, pos, data.snapshot());
+            } else if (!(server.getBlockState(pos).getBlock() instanceof PipeBlock)) {
+                dropAll(server, pos, data);
+            }
+        }
+    }
+
+    /** Conserva puertos/acoples al romper una tuberia de liquidos (H8-F6). */
+    public static void onPipeRemoved(ServerLevel server, BlockPos pos, BlockState oldState,
+                                     BlockState newState, LiquidPipeBlock block,
+                                     LiquidPipeBlockEntity pipe) {
+        CompoundTag snapshot = snapshotLiquid(block, oldState, pipe, pos);
+        LooseAttachmentBlockEntity data = new LooseAttachmentBlockEntity(pos, oldState);
+        data.load(snapshot);
+        if (data.isEmpty()) {
+            return;
+        }
+        if (newState.getBlock() instanceof LiquidPipeBlock) {
+            stash(server, pos, snapshot);
+            return;
+        }
+        {
+            boolean movedCoupling = false;
+            for (Direction face : Direction.values()) {
+                if (!data.hasCoupling(face)) {
+                    continue;
+                }
+                BlockPos neighborPos = pos.relative(face);
+                if (!server.isLoaded(neighborPos)) {
+                    continue;
+                }
+                BlockState neighborState = server.getBlockState(neighborPos);
+                if (neighborState.getBlock() instanceof LiquidPipeBlock
+                    && server.getBlockEntity(neighborPos) instanceof LiquidPipeBlockEntity other
+                    && other.couplingTier(face.getOpposite()) <= 0
+                    && other.installCoupling(face.getOpposite(), data.couplingTier(face))) {
+                    data.removeCoupling(face);
+                    movedCoupling = true;
+                }
+            }
+            if (movedCoupling) {
+                LiquidNetwork.invalidate(server);
+            }
+            if (data.isEmpty()) {
+                return;
+            }
+            if (server.getBlockState(pos).isAir()) {
+                LooseAttachmentBlock.placeLoose(server, pos, data.snapshot());
+            } else if (!(server.getBlockState(pos).getBlock() instanceof LiquidPipeBlock)) {
+                dropAll(server, pos, data);
+            }
+        }
+    }
+
     public static void dropAll(ServerLevel level, BlockPos pos, LooseAttachmentBlockEntity loose) {
         for (ItemStack stack : dropStacks(loose)) {
             Containers.dropItemStack(level, pos.getX() + 0.5D, pos.getY() + 0.5D,

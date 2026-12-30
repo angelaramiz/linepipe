@@ -137,9 +137,13 @@ def static_checks(check):
     for needle in ("PipeCouplings.itemCoupled(level, pos, direction)",
                    "PipeCouplings.activeItemTier(level, pos, direction)",
                    "refreshCouplingAt(ServerLevel server", "LineNetwork.invalidate(server)",
-                   "LinePipes.itemCouplingFor(pipe.couplingTier(direction))"):
+                   "LooseAdoption.onPipeRemoved(server"):
         if needle not in pb:
             problems.append(f"PipeBlock sin {needle}")
+    loose = read("LooseAdoption.java")
+    for needle in ("itemCouplingFor(loose.couplingTier(face))", "couplingStackFromLoose"):
+        if needle not in loose:
+            problems.append(f"LooseAdoption sin {needle}")
     hit = read("PipeHitTest.java")
     for needle in ("COUPLING", "isCoupling()", "PipeCouplingShapes.itemBoxes"):
         if needle not in hit:
@@ -292,6 +296,7 @@ def test_port_conflicts(rc, bot, check):
     coupled = coupling_bytes(rc, A) == [0, 0, 0, 0, 0, 1]
     rc.cmd(f"setblock {pos(B)} minecraft:barrel")
     time.sleep(0.2)
+    bot_reset(rc, bot, x=3.5, z=0.5)
     give(rc, bot, "linepipes:port", 1)
     bot.cmd(f"USE {pos(A)} {EAST}")
     time.sleep(0.3)
@@ -327,12 +332,16 @@ def test_break_shapes_and_reload(rc, bot, check):
     hit_a = rc.cmd(f"linepipes hit {A[0]} {A[1]} {A[2]} {A[0] + 0.94} 100.5 0.5 east")
     hit_b = rc.cmd(f"linepipes hit {B[0]} {B[1]} {B[2]} {B[0] + 0.06} 100.5 0.5 west")
     hits_ok = "Hit: COUPLING east" in hit_a and "Hit: COUPLING west" in hit_b
-    # Romper A suelta el acople (mismo tier 2).
+    # H8-F6: romper A no suelta el acople; se conserva en la tuberia vecina B
+    # (el puerto oeste de A queda en el bloque suelto).
     rc.cmd("kill @e[type=minecraft:item,x=1,y=100,z=0,distance=..5]")
     rc.cmd(f"setblock {pos(A)} minecraft:air")
     time.sleep(0.3)
     drop = rc.cmd("data get entity @e[type=minecraft:item,x=1,y=100,z=0,distance=..4,limit=1] Item")
-    break_ok = "linepipes:item_coupling_t2" in drop
+    break_ok = (coupling_bytes(rc, B)[WEST] == 2
+                and "linepipes:item_coupling_t2" not in drop
+                and not block_is(rc, A, "loose_attachment")
+                and not block_is(rc, A, "line_pipe"))
     # Persistencia NBT al descargar/recargar chunk lejano.
     rc.cmd("forceload add 1600 1600")
     time.sleep(0.3)
@@ -360,7 +369,7 @@ def test_break_shapes_and_reload(rc, bot, check):
                 and block_is(rc, (1605, 120, 1604), "iron_line_pipe_2x", "west=true"))
     rc.cmd("fill 1604 119 1604 1606 122 1606 minecraft:air")
     rc.cmd("forceload remove 1600 1600")
-    check("H8-F1 formas/hit/rotura/NBT: seleccion==colision con reductor/collar en ambas caras, hit-test devuelve COUPLING east/west, romper suelta item_coupling_t2 y Couplings persiste tras descargar/recargar chunk",
+    check("H8-F1 formas/hit/rotura/NBT: seleccion==colision con reductor/collar en ambas caras, hit-test devuelve COUPLING east/west, romper conserva el acople en la vecina (H8-F6) y Couplings persiste tras descargar/recargar chunk",
           shapes_ok and hits_ok and break_ok and saved_ok and reloaded,
           f"shapes={shapes_ok} hits={hit_a!r}/{hit_b!r} drop={break_ok}/{drop[:120]!r} save={saved_ok} reload={reloaded}")
 
