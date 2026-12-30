@@ -271,10 +271,11 @@ def check_model_budget(check):
                         for value in state.get("variants", {}).values())
     dynamic_blocks = bindings().get("blocks", {})
     check(len(state_files) <= 58, f"presupuesto: como maximo 58 blockstates y hay {len(state_files)}")
-    check(len(state_files) == len(dynamic_blocks) + 1,
-          f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + test_tank")
-    check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | {"test_tank"},
-          "presupuesto: los blockstates no coinciden con los bloques enlazados + test_tank")
+    extra_states = {"test_tank", "loose_attachment"}
+    check(len(state_files) == len(dynamic_blocks) + len(extra_states),
+          f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + {sorted(extra_states)}")
+    check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | extra_states,
+          f"presupuesto: los blockstates no coinciden con los bloques enlazados + {sorted(extra_states)}")
     check(refs <= 1516, f"presupuesto: {refs} referencias de blockstate (limite <=1516)")
     check(refs == len(state_files),
           f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) y hay {refs}")
@@ -287,6 +288,9 @@ def check_model_budget(check):
     tank_state = load_json(blockstates_root, "test_tank.json")
     check(tank_state.get("variants", {}).get("", {}).get("model") == f"{MOD}:block/geo/test_tank",
           "presupuesto: test_tank debe apuntar a geo/test_tank")
+    loose_state = load_json(blockstates_root, "loose_attachment.json")
+    check(loose_state == {"variants": {"": {"model": f"{MOD}:block/geo/proxy"}}},
+          "presupuesto: loose_attachment debe usar el proxy vacio (render por codigo)")
 
     # Plantillas: padre, cutout, texturas centinela y ranuras declaradas.
     for geo_name, geo in bindings().get("geometries", {}).items():

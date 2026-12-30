@@ -142,6 +142,16 @@ public class PortFilter implements Container {
         return (whitelist ? "blanca" : "negra") + " " + count + (matchNbt ? " con meta" : " sin meta");
     }
 
+    /** Vacia todas las entradas y restaura lista blanca sin metadatos. */
+    public void clear() {
+        for (int slot = 0; slot < MAX_SIZE; slot++) {
+            items.set(slot, ItemStack.EMPTY);
+        }
+        whitelist = true;
+        matchNbt = false;
+        changed.run();
+    }
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         ListTag list = new ListTag();

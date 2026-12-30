@@ -418,7 +418,10 @@ public final class LinePipesCommand {
             hasHit = false;
         }
         String summary;
-        if (entity instanceof LiquidPipeBlockEntity liquid) {
+        if (entity instanceof LooseAttachmentBlockEntity loose) {
+            Vec3 point = hasHit ? new Vec3(hx, hy, hz) : Vec3.atCenterOf(pos);
+            summary = PipeDisplayData.summaryLoose(loose, point, hface, loaded);
+        } else if (entity instanceof LiquidPipeBlockEntity liquid) {
             summary = hasHit
                 ? PipeDisplayData.summaryAt(liquid, level.getBlockState(pos), level, pos,
                     new Vec3(hx, hy, hz), hface, loaded)

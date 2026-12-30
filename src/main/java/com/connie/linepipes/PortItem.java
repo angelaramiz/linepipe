@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
@@ -116,8 +118,80 @@ public class PortItem extends Item {
             }
             return installOnLiquidPipe(context, level, pipePos, pipe, face, player);
         }
+        if (pipeState.getBlock() instanceof LooseAttachmentBlock) {
+            if (level.isClientSide) {
+                return InteractionResult.sidedSuccess(true);
+            }
+            if (!(level.getBlockEntity(pipePos) instanceof LooseAttachmentBlockEntity loose)) {
+                return InteractionResult.PASS;
+            }
+            boolean fluidCap = hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.FLUID_HANDLER);
+            boolean itemCap = hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.ITEM_HANDLER);
+            boolean liquidFamily = fluidCap && !itemCap;
+            if (loose.liquid() != liquidFamily || loose.hasPort(face)
+                || (liquidFamily && !fluidCap) || (!liquidFamily && !itemCap)) {
+                if (player != null && loose.hasPort(face)) {
+                    player.displayClientMessage(Component.translatable(
+                        "linepipes.message.port_already_installed",
+                        Component.translatable("linepipes.face." + face.getName()),
+                        loose.portTier(face).label()), true);
+                }
+                return InteractionResult.CONSUME;
+            }
+            loose.setPort(face, tier, PortMode.PULL, FlowArrow.IN, null, null);
+            LooseAdoption.applyPortTag(loose, face, context.getItemInHand());
+            if (!player.getAbilities().instabuild) {
+                context.getItemInHand().shrink(1);
+            }
+            level.playSound(null, pipePos, SoundEvents.ITEM_FRAME_ADD_ITEM,
+                SoundSource.BLOCKS, 0.7F, 1.15F);
+            player.displayClientMessage(Component.translatable("linepipes.message.port_left_for_pipe",
+                Component.translatable("linepipes.face." + face.getName()),
+                clickedState.getBlock().getName()), true);
+            return InteractionResult.CONSUME;
+        }
         if (!(pipeState.getBlock() instanceof PipeBlock)) {
-            return InteractionResult.PASS;
+            // H8-F5: sin tuberia, el puerto queda listo como bloque ligero en
+            // la cara del cofre/tanque y la primera tuberia que se coloque ahi
+            // lo adopta sin reinstalarlo.
+            boolean fluidCap = hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.FLUID_HANDLER);
+            boolean itemCap = hasCapability(level, clickedPos, clickedFace, ForgeCapabilities.ITEM_HANDLER);
+            if (!fluidCap && !itemCap) {
+                return InteractionResult.PASS;
+            }
+            if (!pipeState.isAir()) {
+                return InteractionResult.PASS;
+            }
+            if (level.isClientSide) {
+                return InteractionResult.sidedSuccess(true);
+            }
+            if (!(level instanceof ServerLevel server)) {
+                return InteractionResult.PASS;
+            }
+            boolean liquidFamily = fluidCap && !itemCap;
+            if (!server.setBlock(pipePos, LinePipes.LOOSE_ATTACHMENT.get().defaultBlockState(),
+                Block.UPDATE_ALL)) {
+                return InteractionResult.PASS;
+            }
+            if (!(server.getBlockEntity(pipePos) instanceof LooseAttachmentBlockEntity loose)) {
+                return InteractionResult.PASS;
+            }
+            loose.setLiquid(liquidFamily);
+            loose.setThickness(PipeThickness.NORMAL);
+            loose.setPipeKind(liquidFamily ? PipeDisplayData.PORT_KIND_LIQUID : PipeDisplayData.PORT_KIND_ITEM);
+            loose.setPipeTier(tier.id());
+            loose.setPort(face, tier, PortMode.PULL, FlowArrow.IN, null, null);
+            LooseAdoption.applyPortTag(loose, face, context.getItemInHand());
+            loose.sync();
+            if (!player.getAbilities().instabuild) {
+                context.getItemInHand().shrink(1);
+            }
+            level.playSound(null, pipePos, SoundEvents.ITEM_FRAME_ADD_ITEM,
+                SoundSource.BLOCKS, 0.7F, 1.15F);
+            player.displayClientMessage(Component.translatable("linepipes.message.port_left_for_pipe",
+                Component.translatable("linepipes.face." + face.getName()),
+                clickedState.getBlock().getName()), true);
+            return InteractionResult.CONSUME;
         }
         if (level.isClientSide) {
             return InteractionResult.sidedSuccess(true);
@@ -182,6 +256,9 @@ public class PortItem extends Item {
                     pipe.portTier(face).label()), true);
             }
             return InteractionResult.CONSUME;
+        }
+        if (level instanceof ServerLevel server) {
+            LooseAdoption.applyPortTag(pipe, face, context.getItemInHand(), server, pos);
         }
         if (player != null && !player.getAbilities().instabuild) {
             context.getItemInHand().shrink(1);
@@ -249,6 +326,9 @@ public class PortItem extends Item {
                     pipe.portTier(face).label()), true);
             }
             return InteractionResult.CONSUME;
+        }
+        if (level instanceof ServerLevel server) {
+            LooseAdoption.applyPortTag(pipe, face, context.getItemInHand(), server, pos);
         }
         if (player != null && !player.getAbilities().instabuild) {
             context.getItemInHand().shrink(1);

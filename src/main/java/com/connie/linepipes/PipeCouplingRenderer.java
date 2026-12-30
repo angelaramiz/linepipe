@@ -65,7 +65,7 @@ public final class PipeCouplingRenderer {
         }
     }
 
-    private static TextureAtlasSprite sprite(String textureId) {
+    static TextureAtlasSprite sprite(String textureId) {
         ResourceLocation location = ResourceLocation.tryParse(textureId);
         if (location == null) {
             location = new ResourceLocation(LinePipes.MOD_ID, "block/port_collar");
@@ -73,7 +73,7 @@ public final class PipeCouplingRenderer {
         return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(location);
     }
 
-    private static void drawBoxes(VertexConsumer consumer, PoseStack.Pose poseState,
+    static void drawBoxes(VertexConsumer consumer, PoseStack.Pose poseState,
                                   List<float[]> boxes, TextureAtlasSprite sprite,
                                   int light, int overlay) {
         Matrix4f matrix = poseState.pose();

@@ -221,5 +221,8 @@
   "linepipes.jade.port.footer.liquid": "in %s Liquid Pipe (%s)",
   "linepipes.jade.coupling.unit.items": "items/s",
   "linepipes.jade.coupling.unit.fluid": "mB/s",
-  "linepipes.jade.ender_name": "Ender"
+  "linepipes.jade.ender_name": "Ender",
+  "block.linepipes.loose_attachment": "Loose Port/Coupling",
+  "linepipes.message.port_left_for_pipe": "%s port ready on %s; place a pipe here to connect it.",
+  "linepipes.jade.port.footer.loose": "loose port (no pipe)"
 }

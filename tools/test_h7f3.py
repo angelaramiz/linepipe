@@ -165,7 +165,7 @@ def test_barrel_and_no_targets(rc, bot, check):
     barrel_ok = (port_bytes(rc, PIPE) == ["0b", "0b", "0b", "0b", "1b", "0b"]
                  and port_count(rc) == 0
                  and block_is(rc, PIPE, "gold_line_pipe", "west=true"))
-    # Sin tuberia adyacente: no consume ni instala nada.
+    # Sin tuberia adyacente (H8-F5): el puerto queda listo en un bloque suelto.
     clean(rc)
     rc.cmd(f"setblock {pos(SRC)} minecraft:chest")
     bot_reset(rc, bot, x=3.5, z=0.5)
@@ -173,8 +173,8 @@ def test_barrel_and_no_targets(rc, bot, check):
     bot.cmd(f"REMOVE {pos(SRC)} {EAST}")
     time.sleep(0.3)
     bot.cmd("CLOSE")
-    no_pipe_ok = (port_count(rc) == 1
-                  and command_ok(rc, f"execute if block {pos(PIPE)} minecraft:air"))
+    no_pipe_ok = (port_count(rc) == 0
+                  and command_ok(rc, f"execute if block {pos(PIPE)} linepipes:loose_attachment"))
     # Bloque adyacente que no es tuberia (piedra): no consume.
     clean(rc)
     rc.cmd(f"setblock {pos(SRC)} minecraft:chest")
@@ -186,7 +186,7 @@ def test_barrel_and_no_targets(rc, bot, check):
     bot.cmd("CLOSE")
     stone_ok = (port_count(rc) == 1
                 and command_ok(rc, f"execute if block {pos(PIPE)} minecraft:stone"))
-    check("H7-F3 barril y fallos: Shift+clic con Puerto sobre un barril instala en la tuberia adyacente; sin tuberia al lado o con piedra no consume ni modifica nada",
+    check("H7-F3 barril y fallos: Shift+clic con Puerto sobre un barril instala en la tuberia adyacente; sin tuberia al lado (H8-F5) queda un puerto suelto listo y con piedra no consume ni modifica nada",
           barrel_ok and no_pipe_ok and stone_ok,
           f"barrel={barrel_ok} nopipe={no_pipe_ok}/{port_count(rc)} stone={stone_ok}")
 

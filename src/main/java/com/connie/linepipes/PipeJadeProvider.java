@@ -45,6 +45,25 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         PipeHitTest.Hit pointed = hit == null ? null
             : PipeHitTest.test(accessor.getBlockState(), accessor.getLevel(),
                 accessor.getPosition(), hit);
+        if (accessor.getBlockEntity() instanceof LooseAttachmentBlockEntity loose) {
+            if (hit != null) {
+                PipeHitTest.Hit point = loose.hitAt(hit.getLocation(), hit.getDirection());
+                if (point.isPort() && point.direction() != null) {
+                    CompoundTag port = PipeDisplayData.buildLoosePort(loose, point.direction());
+                    if (port.getBoolean(PipeDisplayData.PORT_POINTED)) {
+                        data.merge(port);
+                        return;
+                    }
+                } else if (point.isCoupling() && point.direction() != null) {
+                    CompoundTag coupling = PipeDisplayData.buildLooseCoupling(loose, point.direction());
+                    if (coupling.contains(PipeDisplayData.COUPLINGS)) {
+                        data.merge(coupling);
+                        return;
+                    }
+                }
+            }
+            return;
+        }
         if (accessor.getBlockState().getBlock() instanceof LiquidPipeBlock
             && accessor.getBlockEntity() instanceof LiquidPipeBlockEntity liquid) {
             if (pointed != null && pointed.isPort()) {
@@ -82,6 +101,11 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 return IElementHelper.get().item(new ItemStack(LinePipes.portItemFor(tier)));
             }
         }
+        if (data.contains(PipeDisplayData.LOOSE_COUPLING_TIER)) {
+            int tier = data.getInt(PipeDisplayData.LOOSE_COUPLING_TIER);
+            return IElementHelper.get().item(new ItemStack(data.getBoolean(PipeDisplayData.LOOSE_COUPLING_LIQUID)
+                ? LinePipes.liquidCouplingFor(tier) : LinePipes.itemCouplingFor(tier)));
+        }
         return currentIcon;
     }
 
@@ -99,6 +123,12 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 for (int i = 1; i < lines.size(); i++) {
                     tooltip.add(lines.get(i));
                 }
+            }
+            return;
+        }
+        if (data.getBoolean(PipeDisplayData.LOOSE_COUPLING)) {
+            for (Component line : PipeDisplayData.couplingLines(data)) {
+                tooltip.add(line);
             }
             return;
         }

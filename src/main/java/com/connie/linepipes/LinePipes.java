@@ -171,6 +171,15 @@ public final class LinePipes {
     public static final RegistryObject<Item> LIQUID_COUPLING_T4 = ITEMS.register("liquid_coupling_t4",
         () -> new CouplingItem(new Item.Properties(), true, 4));
 
+    /** Bloque ligero para puertos/acoples que quedan sin tuberia (H8-F5/F6). */
+    public static final RegistryObject<Block> LOOSE_ATTACHMENT = BLOCKS.register("loose_attachment",
+        () -> new LooseAttachmentBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL)
+            .strength(0.3F)
+            .sound(SoundType.METAL)
+            .noOcclusion()
+            .dynamicShape()));
+
     /** Adaptador universal entre grosores del mismo metal (H4-F3). */
     public static final RegistryObject<Block> ADAPTER = BLOCKS.register("adapter",
         () -> new AdapterBlock(BlockBehaviour.Properties.of()
@@ -310,6 +319,10 @@ public final class LinePipes {
                 NETHERITE_LIQUID_LINE_PIPE_4X.get(), NETHERITE_LIQUID_LINE_PIPE_8X.get(),
                 NETHERITE_LIQUID_LINE_PIPE_16X.get())
             .build(null));
+
+    public static final RegistryObject<BlockEntityType<LooseAttachmentBlockEntity>> LOOSE_ATTACHMENT_ENTITY =
+        BLOCK_ENTITIES.register("loose_attachment", () -> BlockEntityType.Builder
+            .of(LooseAttachmentBlockEntity::new, LOOSE_ATTACHMENT.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<TestTankBlockEntity>> TEST_TANK_ENTITY =
         BLOCK_ENTITIES.register("test_tank", () -> BlockEntityType.Builder

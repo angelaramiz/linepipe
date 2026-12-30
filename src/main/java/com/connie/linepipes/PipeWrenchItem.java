@@ -50,6 +50,9 @@ public class PipeWrenchItem extends Item {
         Level level = context.getLevel();
         BlockPos pos = context.getClickedPos();
         BlockState state = level.getBlockState(pos);
+        if (state.getBlock() instanceof LooseAttachmentBlock) {
+            return useOnLoose(context, level, pos);
+        }
         boolean liquid = state.getBlock() instanceof LiquidPipeBlock;
         if (!(state.getBlock() instanceof PipeBlock) && !liquid) {
             return InteractionResult.PASS;
@@ -118,6 +121,62 @@ public class PipeWrenchItem extends Item {
             rotateItemArm(level, pos, state, pipe, arm, player);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Llave sobre un puerto/acople de un bloque suelto (H8-F6): misma logica que en tuberia. */
+    private static InteractionResult useOnLoose(UseOnContext context, Level level, BlockPos pos) {
+        Player player = context.getPlayer();
+        if (!(level.getBlockEntity(pos) instanceof LooseAttachmentBlockEntity loose)) {
+            return InteractionResult.PASS;
+        }
+        PipeHitTest.Hit pointed = loose.hitAt(context.getClickLocation(), context.getClickedFace());
+        if (pointed.isPort() && pointed.direction() != null) {
+            Direction face = pointed.direction();
+            if (player != null && player.isShiftKeyDown()) {
+                if (!level.isClientSide) {
+                    LooseAdoption.removePort(loose, level, pos, face, player);
+                    level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+                        SoundSource.BLOCKS, 0.7F, 1.0F);
+                    player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
+                        Component.translatable("linepipes.face." + face.getName())), true);
+                }
+                return InteractionResult.sidedSuccess(level.isClientSide);
+            }
+            if (!level.isClientSide) {
+                loose.togglePort(face);
+                level.playSound(null, pos, SoundEvents.SPYGLASS_USE,
+                    SoundSource.BLOCKS, 0.6F, 1.35F);
+                if (player != null) {
+                    FlowArrow next = loose.arrow(face);
+                    Component message = Component.translatable("linepipes.message.arrow",
+                        Component.translatable("linepipes.face." + face.getName()), next.label());
+                    if (loose.mode(face) != PortMode.OFF) {
+                        Component mode = Component.translatable(next == FlowArrow.IN
+                            ? "linepipes.mode.pull" : "linepipes.mode.push");
+                        message = Component.translatable("linepipes.message.arrow_mode",
+                            Component.translatable("linepipes.face." + face.getName()),
+                            next.label(), mode);
+                    }
+                    player.displayClientMessage(message, true);
+                }
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (pointed.isCoupling() && pointed.direction() != null && player != null
+            && player.isShiftKeyDown()) {
+            Direction face = pointed.direction();
+            if (!level.isClientSide) {
+                int tier = loose.couplingTier(face);
+                LooseAdoption.removeCoupling(loose, level, pos, face, player);
+                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM,
+                    SoundSource.BLOCKS, 0.7F, 1.0F);
+                player.displayClientMessage(Component.translatable("linepipes.message.coupling_removed",
+                    Component.translatable("linepipes.face." + face.getName()),
+                    Component.translatable("linepipes.coupling.tier", tier)), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        return InteractionResult.PASS;
     }
 
     private static InteractionResult rotateItemArm(Level level, BlockPos pos, BlockState state,

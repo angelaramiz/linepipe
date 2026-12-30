@@ -238,6 +238,13 @@ public final class PipeCouplingShapes {
         };
     }
 
+    /** True si el punto local (px 0..16) cae dentro de la caja de un acople. */
+    public static boolean containsBox(float[] box, float x, float y, float z) {
+        return x >= box[0] - 1e-4F && x <= box[3] + 1e-4F
+            && y >= box[1] - 1e-4F && y <= box[4] + 1e-4F
+            && z >= box[2] - 1e-4F && z <= box[5] + 1e-4F;
+    }
+
     public static float[][] itemBoxesForMask(PipeThickness own, int couplingMask,
                                              int[] neighborThicknessOrdinal) {
         List<float[]> boxes = new ArrayList<>();

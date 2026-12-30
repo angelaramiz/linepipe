@@ -87,6 +87,10 @@ public final class PipeDisplayData {
     public static final String PORT_PIPE_KIND = "PortPipeKind";
     public static final String PORT_PIPE_TIER = "PortPipeTier";
     public static final String PORT_PIPE_THICKNESS = "PortPipeThickness";
+    public static final String PORT_LOOSE = "PortLoose";
+    public static final String LOOSE_COUPLING = "LooseCouplingInfo";
+    public static final String LOOSE_COUPLING_TIER = "LooseCouplingTier";
+    public static final String LOOSE_COUPLING_LIQUID = "LooseCouplingLiquid";
     public static final String PORT_KIND_ITEM = "item";
     public static final String PORT_KIND_ENDER = "ender";
     public static final String PORT_KIND_LIQUID = "liquid";
@@ -575,6 +579,144 @@ public final class PipeDisplayData {
         return data;
     }
 
+    /** NBT de presentacion de un puerto que quedo en un bloque suelto (H8-F5/F6). */
+    public static CompoundTag buildLoosePort(LooseAttachmentBlockEntity loose, Direction face) {
+        CompoundTag data = new CompoundTag();
+        if (!loose.hasPort(face)) {
+            return data;
+        }
+        PipeTier portTier = loose.portTier(face);
+        PipeTier pipeTier = PipeTier.byName(loose.pipeTier());
+        if (pipeTier == null) {
+            pipeTier = PipeTier.COPPER;
+        }
+        PipeThickness thickness = loose.thickness();
+        data.putBoolean(PORT_POINTED, true);
+        data.putBoolean(PORT_LOOSE, true);
+        data.putString(PORT_TIER, portTier.id());
+        data.putString(PORT_FACE, face.getName());
+        PortMode mode = loose.mode(face);
+        if (mode == PortMode.AUTO) {
+            mode = loose.arrow(face) == FlowArrow.IN ? PortMode.PULL : PortMode.PUSH;
+        }
+        data.putString(PORT_MODE, switch (mode) {
+            case PULL -> "pull";
+            case PUSH -> "push";
+            default -> "off";
+        });
+        data.putString(PORT_BLOCK, destinationBlockId(loose.getLevel(), loose.getBlockPos(), face));
+        boolean extractSide = mode == PortMode.PULL
+            || (mode == PortMode.OFF && loose.arrow(face) == FlowArrow.IN);
+        data.putString(PORT_FILTER_SIDE, extractSide ? "extract" : "insert");
+        ListTag entries = new ListTag();
+        int multiplier = thickness.multiplier();
+        if (loose.liquid()) {
+            FluidFilter filter = extractSide ? loose.fluidExtractFilter(face) : loose.fluidInsertFilter(face);
+            data.putInt(PORT_SLOTS_USED, filter.entryCount());
+            data.putInt(PORT_SLOTS_TOTAL, portTier.filterSlots());
+            data.putBoolean(PORT_FILTER_WHITELIST, filter.isWhitelist());
+            data.putBoolean(PORT_FILTER_MATCH_NBT, false);
+            for (String id : filter.entries()) {
+                if (!id.isEmpty()) {
+                    entries.add(StringTag.valueOf(id));
+                }
+            }
+            data.putInt(PORT_LIMIT_PER_CYCLE, Math.min(portTier.fluidPerCycleAtThickness(multiplier),
+                pipeTier.fluidPerCycleAtThickness(multiplier)));
+            int channel = 1;
+            for (Direction direction : Direction.values()) {
+                if (direction.ordinal() < face.ordinal() && loose.hasPort(direction)) {
+                    channel++;
+                }
+            }
+            data.putInt(PORT_CHANNEL, channel);
+            data.putString(PORT_PIPE_KIND, PORT_KIND_LIQUID);
+        } else {
+            PortFilter filter = extractSide ? loose.extractFilter(face) : loose.insertFilter(face);
+            data.putInt(PORT_SLOTS_USED, filter.entryCount());
+            data.putInt(PORT_SLOTS_TOTAL, portTier.filterSlots());
+            data.putBoolean(PORT_FILTER_WHITELIST, filter.isWhitelist());
+            data.putBoolean(PORT_FILTER_MATCH_NBT, filter.isMatchNbt());
+            for (int slot = 0; slot < Math.min(filter.activeSlots(), filter.getContainerSize()); slot++) {
+                ItemStack stack = filter.getItem(slot);
+                if (!stack.isEmpty()) {
+                    ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                    entries.add(StringTag.valueOf(key.toString()));
+                }
+            }
+            data.putInt(PORT_LIMIT_PER_CYCLE, Math.min(portTier.itemsPerCycleAtThickness(multiplier),
+                pipeTier.itemsPerCycleAtThickness(multiplier)));
+            data.putString(PORT_PIPE_KIND,
+                PORT_KIND_ENDER.equals(loose.pipeKind()) ? PORT_KIND_ENDER : PORT_KIND_ITEM);
+        }
+        data.put(PORT_FILTER_ENTRIES, entries);
+        data.putString(PORT_PIPE_TIER, pipeTier.id());
+        data.putString(PORT_PIPE_THICKNESS, thickness.id());
+        return data;
+    }
+
+    /** NBT de presentacion de un acople que quedo en un bloque suelto (H8-F6). */
+    public static CompoundTag buildLooseCoupling(LooseAttachmentBlockEntity loose, Direction face) {
+        CompoundTag data = new CompoundTag();
+        int tier = loose.couplingTier(face);
+        if (tier <= 0) {
+            return data;
+        }
+        data.putBoolean(LOOSE_COUPLING, true);
+        data.putInt(LOOSE_COUPLING_TIER, tier);
+        data.putBoolean(LOOSE_COUPLING_LIQUID, loose.liquid());
+        PipeTier ownTier = PipeTier.byName(loose.pipeTier());
+        if (ownTier == null) {
+            ownTier = PipeTier.COPPER;
+        }
+        PipeThickness ownThickness = loose.thickness();
+        double rateA = loose.liquid() ? PipeCouplings.liquidPipePerSecond(ownTier, ownThickness)
+            : ownTier.itemsPerSecondAtThickness(ownThickness.multiplier());
+        String metalB = "unknown";
+        String thicknessB = "?";
+        double limit = rateA;
+        int openChannels = 0;
+        int maxChannels = 0;
+        if (loose.getLevel() != null) {
+            BlockPos neighborPos = loose.getBlockPos().relative(face);
+            if (loose.getLevel().isLoaded(neighborPos)) {
+                BlockState neighbor = loose.getLevel().getBlockState(neighborPos);
+                if (loose.liquid() && neighbor.getBlock() instanceof LiquidPipeBlock other) {
+                    metalB = other.tier().id();
+                    thicknessB = other.thickness().id();
+                    limit = Math.min(rateA,
+                        PipeCouplings.liquidPipePerSecond(other.tier(), other.thickness()));
+                    int ca = ownThickness.liquidChannels();
+                    int cb = other.thickness().liquidChannels();
+                    openChannels = Math.min(ca, cb);
+                    maxChannels = Math.max(ca, cb);
+                } else if (!loose.liquid() && neighbor.getBlock() instanceof PipeBlock other) {
+                    metalB = other instanceof WirelessPipeBlock ? "ender" : other.tier().id();
+                    thicknessB = other.thickness().id();
+                    limit = Math.min(rateA, other.tier().itemsPerSecondAtThickness(
+                        other.thickness().multiplier()));
+                }
+            }
+        }
+        CompoundTag entry = new CompoundTag();
+        entry.putString("Face", face.getName());
+        entry.putInt("Tier", tier);
+        entry.putString("SideAMetal", loose.liquid() ? ownTier.id() : loose.pipeTier());
+        entry.putString("SideAThickness", ownThickness.id());
+        entry.putString("SideBMetal", metalB);
+        entry.putString("SideBThickness", thicknessB);
+        entry.putDouble("EffectiveLimit", limit);
+        entry.putBoolean("Liquid", loose.liquid());
+        if (loose.liquid()) {
+            entry.putInt("OpenChannels", openChannels);
+            entry.putInt("MaxChannels", maxChannels);
+        }
+        ListTag list = new ListTag();
+        list.add(entry);
+        data.put(COUPLINGS, list);
+        return data;
+    }
+
     private static String destinationBlockId(@Nullable Level level, BlockPos pos, Direction face) {
         if (level != null) {
             BlockPos neighbor = pos.relative(face);
@@ -618,6 +760,27 @@ public final class PipeDisplayData {
             }
         }
         return summary(pipe, state, jadeLoaded);
+    }
+
+    /** Resumen textual de un bloque suelto para /linepipes jade y pruebas. */
+    public static String summaryLoose(LooseAttachmentBlockEntity loose, Vec3 hitLocation,
+                                      @Nullable Direction hitFace, boolean jadeLoaded) {
+        PipeHitTest.Hit pointed = loose.hitAt(hitLocation, hitFace);
+        if (pointed.isPort() && pointed.direction() != null) {
+            CompoundTag port = buildLoosePort(loose, pointed.direction());
+            if (port.getBoolean(PORT_POINTED)) {
+                return portSummary(port, jadeLoaded);
+            }
+        }
+        if (pointed.isCoupling() && pointed.direction() != null) {
+            CompoundTag coupling = buildLooseCoupling(loose, pointed.direction());
+            StringBuilder out = new StringBuilder("Jade cargado: ").append(jadeLoaded ? "si" : "no");
+            for (Component line : couplingLines(coupling)) {
+                out.append('\n').append(line.getString());
+            }
+            return out.toString();
+        }
+        return "Bloque suelto sin puerto ni acople apuntado";
     }
 
     /** Lineas del tooltip del puerto (titulo, modo, cara, filtros, limite, canal, pie). */
@@ -714,6 +877,9 @@ public final class PipeDisplayData {
             footer = Component.translatable("linepipes.jade.port.footer.liquid", metal, thickness);
         } else {
             footer = Component.translatable("linepipes.jade.port.footer.item", metal, thickness);
+        }
+        if (data.getBoolean(PORT_LOOSE)) {
+            footer = Component.translatable("linepipes.jade.port.footer.loose");
         }
         lines.add(footer.copy().withStyle(ChatFormatting.GRAY));
         return lines;

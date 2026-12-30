@@ -34,8 +34,8 @@ import org.joml.Matrix4f;
  */
 public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
     // from/to boxes in model pixels (0..16) for each face, keyed by Direction.
-    private static final Map<Direction, float[][]> COLLARS = new EnumMap<>(Direction.class);
-    private static final Map<Direction, float[][]> BANDS = new EnumMap<>(Direction.class);
+    static final Map<Direction, float[][]> COLLARS = new EnumMap<>(Direction.class);
+    static final Map<Direction, float[][]> BANDS = new EnumMap<>(Direction.class);
     private static final Map<Direction, float[][]> SOCKETS = new EnumMap<>(Direction.class);
 
     static {
@@ -116,7 +116,7 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
     }
 
     /** Escala alrededor del centro (0.5,0.5,0.5) solo los ejes perpendiculares a la cara. */
-    private static void scalePerpendicular(PoseStack pose, Direction direction, float scale) {
+    static void scalePerpendicular(PoseStack pose, Direction direction, float scale) {
         if (Math.abs(scale - 1.0F) < 1e-5F) {
             return;
         }
@@ -128,12 +128,12 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
         pose.translate(-0.5D, -0.5D, -0.5D);
     }
 
-    private static TextureAtlasSprite sprite(String path) {
+    static TextureAtlasSprite sprite(String path) {
         return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
             .apply(new ResourceLocation(LinePipes.MOD_ID, path));
     }
 
-    private static void drawBox(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
+    static void drawBox(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
                                 float[][] box, TextureAtlasSprite sprite, int light, int overlay) {
         float[] a = box[0];
         float[] b = box[1];
@@ -171,7 +171,7 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
      * towards {@code port}. The two caps parallel to the port axis keep the
      * standard mapping of {@link #drawBox}.
      */
-    private static void drawBandBox(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
+    static void drawBandBox(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
                                     float[][] box, TextureAtlasSprite sprite, int light, int overlay,
                                     Direction port) {
         float[] a = box[0];

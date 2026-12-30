@@ -21,6 +21,7 @@ public final class JadePlugin implements IWailaPlugin {
     public void register(IWailaCommonRegistration registration) {
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, PipeBlockEntity.class);
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class);
+        registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, LooseAttachmentBlockEntity.class);
     }
 
     @Override
@@ -32,5 +33,7 @@ public final class JadePlugin implements IWailaPlugin {
         // PipeBlock y queda cubierto por el registro de PipeBlock.
         registration.registerBlockIcon(PipeJadeProvider.INSTANCE, PipeBlock.class);
         registration.registerBlockIcon(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class);
+        registration.registerBlockComponent(PipeJadeProvider.INSTANCE, LooseAttachmentBlock.class);
+        registration.registerBlockIcon(PipeJadeProvider.INSTANCE, LooseAttachmentBlock.class);
     }
 }

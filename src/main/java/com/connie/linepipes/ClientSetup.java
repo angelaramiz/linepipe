@@ -25,6 +25,8 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(LinePipes.PIPE_ENTITY.get(), PipePortRenderer::new);
         event.registerBlockEntityRenderer(LinePipes.LIQUID_PIPE_ENTITY.get(),
             PipeCouplingRenderer.Liquid::new);
+        event.registerBlockEntityRenderer(LinePipes.LOOSE_ATTACHMENT_ENTITY.get(),
+            LooseAttachmentRenderer::new);
     }
 
     /** Hornea una sola vez las 98 plantillas de geometria compartidas. */

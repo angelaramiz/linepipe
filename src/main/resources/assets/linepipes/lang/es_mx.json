@@ -221,5 +221,8 @@
   "linepipes.jade.port.footer.liquid": "en Tubería de líquidos de %s (%s)",
   "linepipes.jade.coupling.unit.items": "ítems/s",
   "linepipes.jade.coupling.unit.fluid": "mB/s por canal",
-  "linepipes.jade.ender_name": "Ender (sin metal)"
+  "linepipes.jade.ender_name": "Ender (sin metal)",
+  "block.linepipes.loose_attachment": "Puerto/Acople suelto",
+  "linepipes.message.port_left_for_pipe": "Puerto %s listo en %s; coloca una tubería aquí para conectarlo.",
+  "linepipes.jade.port.footer.loose": "puerto suelto (sin tubería)"
 }
