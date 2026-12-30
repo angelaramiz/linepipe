@@ -711,3 +711,9 @@ Primera versión jugable del prototipo.
 
 - `test_port_marks.py` ya no depende del directorio hermano fijo `../prueba_servidor/world`: usa `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (por defecto `../server/world` relativo al repo) para localizar `data/linepipes_port_marks.dat`.
 - `test_v041.py` y `test_h8f5.py` dejan de depender de que todo el movimiento ocurra en ciclos forzados: validan los inventarios/tanques finales (4 items en destino y fuente vacia), evitando falsos fallos cuando el despacho natural del servidor adelanta trabajo.
+
+### H8-F6 correccion QA ronda 2 - diferimiento real al siguiente tick
+
+- `LooseAdoption.stash` ya no usa `MinecraftServer.execute()`: en el hilo del servidor `ReentrantBlockableEventLoop` lo ejecutaba de inmediato. Ahora encola `PendingAdoption` en una `ConcurrentLinkedQueue` con `dueTick = getTickCount() + 1`; `LooseAdoption.onServerTick` (registrado en `LinePipes`, `TickEvent.ServerTickEvent` fase END) llama a `adoptPending` al final del tick siguiente.
+- `LooseAttachmentBlock.placeLoose` guarda el estado `old` (aire), coloca el bloque con `UPDATE_ALL`, aplica el snapshot, envia `level.sendBlockUpdated(pos, old, placed, 3)` y el `ClientboundBlockEntityDataPacket` al cliente.
+- `test_h8f6.py` valida la cola/tick y la sincronizacion (sin `getServer().execute`), 5/5 OK. Evidencia en cliente Forge real `-Xmx4G` con capturas inmediatas sin recargar chunk: `f6-fix-creative_immediate.png` y `f6-fix-survival_immediate.png` (Jade muestra `Iron Port (Tier 2)` / `loose port (no pipe)` y el puerto se ve en el mundo).

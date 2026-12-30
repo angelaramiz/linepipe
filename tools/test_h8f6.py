@@ -82,6 +82,7 @@ def item_dump(rc, p, radius=4):
 
 def static_checks(check):
     problems = []
+    lp = read("LinePipes.java")
     pb = read("PipeBlock.java")
     lb = read("LiquidPipeBlock.java")
     for label, src in (("PipeBlock", pb), ("LiquidPipeBlock", lb)):
@@ -98,13 +99,18 @@ def static_checks(check):
     adopt = read("LooseAdoption.java")
     for needle in ("onPipeRemoved(ServerLevel", "PORT_TAG", "COUPLING_TAG", "portStackFromLoose",
                    "couplingStackFromLoose", "applyToPipe", "applyToLiquid", "installCoupling",
-                   "stash(server, pos, data.snapshot())"):
+                   "stash(server, pos, data.snapshot())", "ConcurrentLinkedQueue",
+                   "TickEvent.ServerTickEvent", "getTickCount() + 1"):
         if needle not in adopt:
             problems.append(f"LooseAdoption sin {needle}")
     if adopt.count("LooseAttachmentBlock.placeLoose(server, pos, data.snapshot())") > 0:
         problems.append("LooseAdoption.onPipeRemoved sigue colocando el bloque suelto sincronicamente")
+    if "getServer().execute(" in adopt:
+        problems.append("LooseAdoption sigue usando execute() (inmediato en el hilo del servidor)")
+    if "LooseAdoption::onServerTick" not in lp:
+        problems.append("LinePipes no registra LooseAdoption::onServerTick")
     loose_block = read("LooseAttachmentBlock.java")
-    for needle in ("ClientboundBlockEntityDataPacket.create(loose)", "sendBlockUpdated(pos, placed, placed"):
+    for needle in ("ClientboundBlockEntityDataPacket.create(loose)", "sendBlockUpdated(pos, old, placed, 3)"):
         if needle not in loose_block:
             problems.append(f"LooseAttachmentBlock sin sincronizacion {needle}")
     be = read("LooseAttachmentBlockEntity.java")
@@ -334,7 +340,7 @@ def test_client_real_block_after_player_break(rc, bot, check):
                      and loose_bytes(rc, PIPE, "Ports") == [0, 0, 0, 0, 1, 0]
                      and "linepipes:netherite_port" not in item_dump(rc, PIPE))
     rc.cmd(f"gamemode survival {BOT_NAME}")
-    check("H8-F6 cliente real: romper como jugador (items en supervivencia y liquidos en creativo) deja visible el loose_attachment en mineflayer blockAt en el mismo tick (stateId no nulo y distinto del tubo) y el servidor conserva puerto/filtro sin duplicar items",
+    check("H8-F6 cliente real: romper como jugador (items en supervivencia y liquidos en creativo) deja visible el loose_attachment en mineflayer blockAt sin recargar chunk tras el tick diferido (stateId no nulo y distinto del tubo) y el servidor conserva puerto/filtro sin duplicar items",
           item_visible and item_server and liquid_visible and liquid_server,
           f"item_dig={dig} item_seen={seen} item_server={item_server}; liquid_dig={dig_l} liquid_seen={seen_l} liquid_server={liquid_server}")
 

@@ -53,16 +53,18 @@ public class LooseAttachmentBlock extends BaseEntityBlock {
 
     /** Coloca el bloque suelto en una posicion de aire con el snapshot indicado. */
     public static boolean placeLoose(ServerLevel level, BlockPos pos, CompoundTag snapshot) {
-        if (!level.isLoaded(pos) || !level.getBlockState(pos).isAir()) {
+        BlockState old = level.getBlockState(pos);
+        if (!level.isLoaded(pos) || !old.isAir()) {
             return false;
         }
-        if (!level.setBlock(pos, LinePipes.LOOSE_ATTACHMENT.get().defaultBlockState(), Block.UPDATE_ALL)) {
+        BlockState target = LinePipes.LOOSE_ATTACHMENT.get().defaultBlockState();
+        if (!level.setBlock(pos, target, Block.UPDATE_ALL)) {
             return false;
         }
         if (level.getBlockEntity(pos) instanceof LooseAttachmentBlockEntity loose) {
             loose.applySnapshot(snapshot);
             BlockState placed = level.getBlockState(pos);
-            level.sendBlockUpdated(pos, placed, placed, Block.UPDATE_ALL);
+            level.sendBlockUpdated(pos, old, placed, 3);
             level.getServer().getPlayerList().broadcastAll(
                 ClientboundBlockEntityDataPacket.create(loose), level.dimension());
             return true;

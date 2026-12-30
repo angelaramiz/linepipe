@@ -3,7 +3,9 @@ package com.connie.linepipes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraftforge.event.TickEvent;
 
 /**
  * Utilidades de puertos/acoples sueltos (H8-F5/F6): convierten el NBT de una
@@ -31,6 +34,10 @@ public final class LooseAdoption {
     public static final String PORT_TAG = "LoosePort";
     public static final String COUPLING_TAG = "LooseCoupling";
     private static final Map<String, CompoundTag> PENDING = new ConcurrentHashMap<>();
+    private static final Queue<PendingAdoption> QUEUE = new ConcurrentLinkedQueue<>();
+
+    private record PendingAdoption(String key, ServerLevel level, BlockPos pos, int dueTick) {
+    }
 
     private LooseAdoption() {
     }
@@ -40,8 +47,30 @@ public final class LooseAdoption {
     }
 
     public static void stash(ServerLevel level, BlockPos pos, CompoundTag snapshot) {
-        PENDING.put(key(level.dimension(), pos), snapshot.copy());
-        level.getServer().execute(() -> adoptPending(level, pos));
+        String key = key(level.dimension(), pos);
+        PENDING.put(key, snapshot.copy());
+        // MinecraftServer.execute() corre de inmediato cuando ya estamos en el
+        // hilo del servidor (ReentrantBlockableEventLoop): no difiere nada. La
+        // cola se vacia en TickEvent.ServerTickEvent END cuando llega el tick
+        // siguiente, despues de que termina la rotura que llamo a onRemove.
+        QUEUE.removeIf(pending -> pending.key().equals(key));
+        QUEUE.add(new PendingAdoption(key, level, pos, level.getServer().getTickCount() + 1));
+    }
+
+    /** Procesa las adopciones/colocaciones diferidas al final de cada tick. */
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.getServer() == null) {
+            return;
+        }
+        int tick = event.getServer().getTickCount();
+        PendingAdoption pending;
+        while ((pending = QUEUE.peek()) != null) {
+            if (pending.dueTick() > tick) {
+                break;
+            }
+            QUEUE.poll();
+            adoptPending(pending.level(), pending.pos());
+        }
     }
 
     public static void adoptPending(ServerLevel level, BlockPos pos) {

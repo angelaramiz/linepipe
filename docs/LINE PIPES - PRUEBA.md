@@ -451,3 +451,8 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 
 - `test_port_marks.py` localiza el archivo de persistencia con `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (default `../server/world`), sin ruta fija `../prueba_servidor`; verificado con el mundo real del servidor de pruebas.
 - `test_v041.py` y `test_h8f5.py` validan el estado final (inventarios/tanques) en lugar de exigir todos los movimientos en `run` forzado; estables en 3 repeticiones consecutivas pese al despacho natural del tick.
+
+### Correccion QA H8-F6 ronda 2 - bloque suelto visible en cliente Forge real
+
+- `LooseAdoption.stash` encola la adopcion con `dueTick = getTickCount() + 1` en una `ConcurrentLinkedQueue` y se vacia en `TickEvent.ServerTickEvent` END (`LooseAdoption.onServerTick` registrado en `LinePipes`), en lugar de `server.execute()` que corre de inmediato en el hilo del servidor. `LooseAttachmentBlock.placeLoose` envia `sendBlockUpdated(pos, old, placed, 3)` + paquete BE.
+- `test_h8f6.py` **5/5 OK** (estatico cola/tick + cliente mineflayer real). Validacion adicional en cliente Forge 1.20.1 real `-Xmx4G`, rompiendo como jugador en creativo y supervivencia con clic real bajo Xvfb: `f6-fix-creative_immediate.png` y `f6-fix-survival_immediate.png` muestran el puerto suelto visible e interactuable (Jade `Iron Port (Tier 2)`, `loose port (no pipe)`) sin recargar chunk; logs `f6-fix-creative.log` y `f6-fix-survival.log`.
