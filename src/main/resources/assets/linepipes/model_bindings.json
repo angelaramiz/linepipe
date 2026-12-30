@@ -84,37 +84,34 @@
     },
     "liq_16x": {
       "slots": {
-        "channel": "linepipes:block/liquid_copper_pipe_channel",
         "frame": "linepipes:block/pipe_frame",
-        "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-        "side": "linepipes:block/pipe_arm",
-        "window": "linepipes:block/pipe_core"
+        "mouth": "linepipes:block/liquid_copper_pipe_mouth"
       },
       "parts": {
-        "arm_down": "linepipes:block/geo/liq_16x_arm_down",
-        "arm_east": "linepipes:block/geo/liq_16x_arm_east",
-        "arm_north": "linepipes:block/geo/liq_16x_arm_north",
-        "arm_south": "linepipes:block/geo/liq_16x_arm_south",
-        "arm_up": "linepipes:block/geo/liq_16x_arm_up",
-        "arm_west": "linepipes:block/geo/liq_16x_arm_west",
         "core": "linepipes:block/geo/liq_16x_core",
-        "flow_y": "linepipes:block/geo/liq_16x_flow_y",
-        "flow_z": "linepipes:block/geo/liq_16x_flow_z",
-        "tip_down": "linepipes:block/geo/liq_16x_tip_down",
-        "tip_east": "linepipes:block/geo/liq_16x_tip_east",
-        "tip_north": "linepipes:block/geo/liq_16x_tip_north",
-        "tip_south": "linepipes:block/geo/liq_16x_tip_south",
-        "tip_up": "linepipes:block/geo/liq_16x_tip_up",
-        "tip_west": "linepipes:block/geo/liq_16x_tip_west"
+        "tip": "linepipes:block/geo/liq_16x_tip"
+      }
+    },
+    "liq_1x": {
+      "slots": {
+        "frame": "linepipes:block/pipe_frame",
+        "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+      },
+      "parts": {
+        "arm_down": "linepipes:block/geo/liq_1x_arm_down",
+        "arm_east": "linepipes:block/geo/liq_1x_arm_east",
+        "arm_north": "linepipes:block/geo/liq_1x_arm_north",
+        "arm_south": "linepipes:block/geo/liq_1x_arm_south",
+        "arm_up": "linepipes:block/geo/liq_1x_arm_up",
+        "arm_west": "linepipes:block/geo/liq_1x_arm_west",
+        "core": "linepipes:block/geo/liq_1x_core",
+        "tip": "linepipes:block/geo/liq_1x_tip"
       }
     },
     "liq_2x": {
       "slots": {
-        "channel": "linepipes:block/liquid_copper_pipe_channel",
         "frame": "linepipes:block/pipe_frame",
-        "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-        "side": "linepipes:block/pipe_arm",
-        "window": "linepipes:block/pipe_core"
+        "mouth": "linepipes:block/liquid_copper_pipe_mouth"
       },
       "parts": {
         "arm_down": "linepipes:block/geo/liq_2x_arm_down",
@@ -124,23 +121,13 @@
         "arm_up": "linepipes:block/geo/liq_2x_arm_up",
         "arm_west": "linepipes:block/geo/liq_2x_arm_west",
         "core": "linepipes:block/geo/liq_2x_core",
-        "flow_y": "linepipes:block/geo/liq_2x_flow_y",
-        "flow_z": "linepipes:block/geo/liq_2x_flow_z",
-        "tip_down": "linepipes:block/geo/liq_2x_tip_down",
-        "tip_east": "linepipes:block/geo/liq_2x_tip_east",
-        "tip_north": "linepipes:block/geo/liq_2x_tip_north",
-        "tip_south": "linepipes:block/geo/liq_2x_tip_south",
-        "tip_up": "linepipes:block/geo/liq_2x_tip_up",
-        "tip_west": "linepipes:block/geo/liq_2x_tip_west"
+        "tip": "linepipes:block/geo/liq_2x_tip"
       }
     },
     "liq_4x": {
       "slots": {
-        "channel": "linepipes:block/liquid_copper_pipe_channel",
         "frame": "linepipes:block/pipe_frame",
-        "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-        "side": "linepipes:block/pipe_arm",
-        "window": "linepipes:block/pipe_core"
+        "mouth": "linepipes:block/liquid_copper_pipe_mouth"
       },
       "parts": {
         "arm_down": "linepipes:block/geo/liq_4x_arm_down",
@@ -150,23 +137,13 @@
         "arm_up": "linepipes:block/geo/liq_4x_arm_up",
         "arm_west": "linepipes:block/geo/liq_4x_arm_west",
         "core": "linepipes:block/geo/liq_4x_core",
-        "flow_y": "linepipes:block/geo/liq_4x_flow_y",
-        "flow_z": "linepipes:block/geo/liq_4x_flow_z",
-        "tip_down": "linepipes:block/geo/liq_4x_tip_down",
-        "tip_east": "linepipes:block/geo/liq_4x_tip_east",
-        "tip_north": "linepipes:block/geo/liq_4x_tip_north",
-        "tip_south": "linepipes:block/geo/liq_4x_tip_south",
-        "tip_up": "linepipes:block/geo/liq_4x_tip_up",
-        "tip_west": "linepipes:block/geo/liq_4x_tip_west"
+        "tip": "linepipes:block/geo/liq_4x_tip"
       }
     },
     "liq_8x": {
       "slots": {
-        "channel": "linepipes:block/liquid_copper_pipe_channel",
         "frame": "linepipes:block/pipe_frame",
-        "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-        "side": "linepipes:block/pipe_arm",
-        "window": "linepipes:block/pipe_core"
+        "mouth": "linepipes:block/liquid_copper_pipe_mouth"
       },
       "parts": {
         "arm_down": "linepipes:block/geo/liq_8x_arm_down",
@@ -176,14 +153,7 @@
         "arm_up": "linepipes:block/geo/liq_8x_arm_up",
         "arm_west": "linepipes:block/geo/liq_8x_arm_west",
         "core": "linepipes:block/geo/liq_8x_core",
-        "flow_y": "linepipes:block/geo/liq_8x_flow_y",
-        "flow_z": "linepipes:block/geo/liq_8x_flow_z",
-        "tip_down": "linepipes:block/geo/liq_8x_tip_down",
-        "tip_east": "linepipes:block/geo/liq_8x_tip_east",
-        "tip_north": "linepipes:block/geo/liq_8x_tip_north",
-        "tip_south": "linepipes:block/geo/liq_8x_tip_south",
-        "tip_up": "linepipes:block/geo/liq_8x_tip_up",
-        "tip_west": "linepipes:block/geo/liq_8x_tip_west"
+        "tip": "linepipes:block/geo/liq_8x_tip"
       }
     },
     "wireless": {
@@ -265,13 +235,11 @@
     },
     "gold_liquid_line_pipe": {
       "kind": "liquid1",
-      "geom": "item_1x",
+      "geom": "liq_1x",
       "palettes": {
         "default": {
-          "cap": "linepipes:block/liquid_gold_pipe_cap",
           "frame": "linepipes:block/liquid_gold_pipe_frame",
-          "glass": "linepipes:block/liquid_gold_pipe_core",
-          "side": "linepipes:block/liquid_gold_pipe_arm"
+          "mouth": "linepipes:block/liquid_gold_pipe_mouth"
         }
       }
     },
@@ -280,11 +248,8 @@
       "geom": "liq_16x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_gold_pipe_channel",
           "frame": "linepipes:block/liquid_gold_pipe_frame",
-          "mouth": "linepipes:block/liquid_gold_pipe_mouth",
-          "side": "linepipes:block/liquid_gold_pipe_arm",
-          "window": "linepipes:block/liquid_gold_pipe_window"
+          "mouth": "linepipes:block/liquid_gold_pipe_mouth"
         }
       }
     },
@@ -293,11 +258,8 @@
       "geom": "liq_2x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_gold_pipe_channel",
           "frame": "linepipes:block/liquid_gold_pipe_frame",
-          "mouth": "linepipes:block/liquid_gold_pipe_mouth",
-          "side": "linepipes:block/liquid_gold_pipe_arm",
-          "window": "linepipes:block/liquid_gold_pipe_window"
+          "mouth": "linepipes:block/liquid_gold_pipe_mouth"
         }
       }
     },
@@ -306,11 +268,8 @@
       "geom": "liq_4x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_gold_pipe_channel",
           "frame": "linepipes:block/liquid_gold_pipe_frame",
-          "mouth": "linepipes:block/liquid_gold_pipe_mouth",
-          "side": "linepipes:block/liquid_gold_pipe_arm",
-          "window": "linepipes:block/liquid_gold_pipe_window"
+          "mouth": "linepipes:block/liquid_gold_pipe_mouth"
         }
       }
     },
@@ -319,11 +278,8 @@
       "geom": "liq_8x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_gold_pipe_channel",
           "frame": "linepipes:block/liquid_gold_pipe_frame",
-          "mouth": "linepipes:block/liquid_gold_pipe_mouth",
-          "side": "linepipes:block/liquid_gold_pipe_arm",
-          "window": "linepipes:block/liquid_gold_pipe_window"
+          "mouth": "linepipes:block/liquid_gold_pipe_mouth"
         }
       }
     },
@@ -377,13 +333,11 @@
     },
     "iron_liquid_line_pipe": {
       "kind": "liquid1",
-      "geom": "item_1x",
+      "geom": "liq_1x",
       "palettes": {
         "default": {
-          "cap": "linepipes:block/liquid_iron_pipe_cap",
           "frame": "linepipes:block/liquid_iron_pipe_frame",
-          "glass": "linepipes:block/liquid_iron_pipe_core",
-          "side": "linepipes:block/liquid_iron_pipe_arm"
+          "mouth": "linepipes:block/liquid_iron_pipe_mouth"
         }
       }
     },
@@ -392,11 +346,8 @@
       "geom": "liq_16x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_iron_pipe_channel",
           "frame": "linepipes:block/liquid_iron_pipe_frame",
-          "mouth": "linepipes:block/liquid_iron_pipe_mouth",
-          "side": "linepipes:block/liquid_iron_pipe_arm",
-          "window": "linepipes:block/liquid_iron_pipe_window"
+          "mouth": "linepipes:block/liquid_iron_pipe_mouth"
         }
       }
     },
@@ -405,11 +356,8 @@
       "geom": "liq_2x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_iron_pipe_channel",
           "frame": "linepipes:block/liquid_iron_pipe_frame",
-          "mouth": "linepipes:block/liquid_iron_pipe_mouth",
-          "side": "linepipes:block/liquid_iron_pipe_arm",
-          "window": "linepipes:block/liquid_iron_pipe_window"
+          "mouth": "linepipes:block/liquid_iron_pipe_mouth"
         }
       }
     },
@@ -418,11 +366,8 @@
       "geom": "liq_4x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_iron_pipe_channel",
           "frame": "linepipes:block/liquid_iron_pipe_frame",
-          "mouth": "linepipes:block/liquid_iron_pipe_mouth",
-          "side": "linepipes:block/liquid_iron_pipe_arm",
-          "window": "linepipes:block/liquid_iron_pipe_window"
+          "mouth": "linepipes:block/liquid_iron_pipe_mouth"
         }
       }
     },
@@ -431,11 +376,8 @@
       "geom": "liq_8x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_iron_pipe_channel",
           "frame": "linepipes:block/liquid_iron_pipe_frame",
-          "mouth": "linepipes:block/liquid_iron_pipe_mouth",
-          "side": "linepipes:block/liquid_iron_pipe_arm",
-          "window": "linepipes:block/liquid_iron_pipe_window"
+          "mouth": "linepipes:block/liquid_iron_pipe_mouth"
         }
       }
     },
@@ -565,67 +507,118 @@
     },
     "liquid_line_pipe": {
       "kind": "liquid1",
-      "geom": "item_1x",
+      "geom": "liq_1x",
       "palettes": {
-        "default": {
-          "cap": "linepipes:block/liquid_copper_pipe_cap",
+        "exposed": {
+          "frame": "linepipes:block/liquid_copper_exposed_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_exposed_pipe_mouth"
+        },
+        "none": {
           "frame": "linepipes:block/liquid_copper_pipe_frame",
-          "glass": "linepipes:block/liquid_copper_pipe_core",
-          "side": "linepipes:block/liquid_copper_pipe_arm"
+          "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+        },
+        "oxidized": {
+          "frame": "linepipes:block/liquid_copper_oxidized_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_oxidized_pipe_mouth"
+        },
+        "weathered": {
+          "frame": "linepipes:block/liquid_copper_weathered_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_weathered_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "oxidation"
     },
     "liquid_line_pipe_16x": {
       "kind": "liquid_bundle",
       "geom": "liq_16x",
       "palettes": {
-        "default": {
-          "channel": "linepipes:block/liquid_copper_pipe_channel",
+        "exposed": {
+          "frame": "linepipes:block/liquid_copper_exposed_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_exposed_pipe_mouth"
+        },
+        "none": {
           "frame": "linepipes:block/liquid_copper_pipe_frame",
-          "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-          "side": "linepipes:block/liquid_copper_pipe_arm",
-          "window": "linepipes:block/liquid_copper_pipe_window"
+          "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+        },
+        "oxidized": {
+          "frame": "linepipes:block/liquid_copper_oxidized_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_oxidized_pipe_mouth"
+        },
+        "weathered": {
+          "frame": "linepipes:block/liquid_copper_weathered_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_weathered_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "oxidation"
     },
     "liquid_line_pipe_2x": {
       "kind": "liquid_bundle",
       "geom": "liq_2x",
       "palettes": {
-        "default": {
-          "channel": "linepipes:block/liquid_copper_pipe_channel",
+        "exposed": {
+          "frame": "linepipes:block/liquid_copper_exposed_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_exposed_pipe_mouth"
+        },
+        "none": {
           "frame": "linepipes:block/liquid_copper_pipe_frame",
-          "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-          "side": "linepipes:block/liquid_copper_pipe_arm",
-          "window": "linepipes:block/liquid_copper_pipe_window"
+          "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+        },
+        "oxidized": {
+          "frame": "linepipes:block/liquid_copper_oxidized_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_oxidized_pipe_mouth"
+        },
+        "weathered": {
+          "frame": "linepipes:block/liquid_copper_weathered_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_weathered_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "oxidation"
     },
     "liquid_line_pipe_4x": {
       "kind": "liquid_bundle",
       "geom": "liq_4x",
       "palettes": {
-        "default": {
-          "channel": "linepipes:block/liquid_copper_pipe_channel",
+        "exposed": {
+          "frame": "linepipes:block/liquid_copper_exposed_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_exposed_pipe_mouth"
+        },
+        "none": {
           "frame": "linepipes:block/liquid_copper_pipe_frame",
-          "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-          "side": "linepipes:block/liquid_copper_pipe_arm",
-          "window": "linepipes:block/liquid_copper_pipe_window"
+          "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+        },
+        "oxidized": {
+          "frame": "linepipes:block/liquid_copper_oxidized_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_oxidized_pipe_mouth"
+        },
+        "weathered": {
+          "frame": "linepipes:block/liquid_copper_weathered_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_weathered_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "oxidation"
     },
     "liquid_line_pipe_8x": {
       "kind": "liquid_bundle",
       "geom": "liq_8x",
       "palettes": {
-        "default": {
-          "channel": "linepipes:block/liquid_copper_pipe_channel",
+        "exposed": {
+          "frame": "linepipes:block/liquid_copper_exposed_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_exposed_pipe_mouth"
+        },
+        "none": {
           "frame": "linepipes:block/liquid_copper_pipe_frame",
-          "mouth": "linepipes:block/liquid_copper_pipe_mouth",
-          "side": "linepipes:block/liquid_copper_pipe_arm",
-          "window": "linepipes:block/liquid_copper_pipe_window"
+          "mouth": "linepipes:block/liquid_copper_pipe_mouth"
+        },
+        "oxidized": {
+          "frame": "linepipes:block/liquid_copper_oxidized_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_oxidized_pipe_mouth"
+        },
+        "weathered": {
+          "frame": "linepipes:block/liquid_copper_weathered_pipe_frame",
+          "mouth": "linepipes:block/liquid_copper_weathered_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "oxidation"
     },
     "netherite_line_pipe": {
       "kind": "pipe",
@@ -677,13 +670,11 @@
     },
     "netherite_liquid_line_pipe": {
       "kind": "liquid1",
-      "geom": "item_1x",
+      "geom": "liq_1x",
       "palettes": {
         "default": {
-          "cap": "linepipes:block/liquid_netherite_pipe_cap",
           "frame": "linepipes:block/liquid_netherite_pipe_frame",
-          "glass": "linepipes:block/liquid_netherite_pipe_core",
-          "side": "linepipes:block/liquid_netherite_pipe_arm"
+          "mouth": "linepipes:block/liquid_netherite_pipe_mouth"
         }
       }
     },
@@ -692,11 +683,8 @@
       "geom": "liq_16x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_netherite_pipe_channel",
           "frame": "linepipes:block/liquid_netherite_pipe_frame",
-          "mouth": "linepipes:block/liquid_netherite_pipe_mouth",
-          "side": "linepipes:block/liquid_netherite_pipe_arm",
-          "window": "linepipes:block/liquid_netherite_pipe_window"
+          "mouth": "linepipes:block/liquid_netherite_pipe_mouth"
         }
       }
     },
@@ -705,11 +693,8 @@
       "geom": "liq_2x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_netherite_pipe_channel",
           "frame": "linepipes:block/liquid_netherite_pipe_frame",
-          "mouth": "linepipes:block/liquid_netherite_pipe_mouth",
-          "side": "linepipes:block/liquid_netherite_pipe_arm",
-          "window": "linepipes:block/liquid_netherite_pipe_window"
+          "mouth": "linepipes:block/liquid_netherite_pipe_mouth"
         }
       }
     },
@@ -718,11 +703,8 @@
       "geom": "liq_4x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_netherite_pipe_channel",
           "frame": "linepipes:block/liquid_netherite_pipe_frame",
-          "mouth": "linepipes:block/liquid_netherite_pipe_mouth",
-          "side": "linepipes:block/liquid_netherite_pipe_arm",
-          "window": "linepipes:block/liquid_netherite_pipe_window"
+          "mouth": "linepipes:block/liquid_netherite_pipe_mouth"
         }
       }
     },
@@ -731,11 +713,8 @@
       "geom": "liq_8x",
       "palettes": {
         "default": {
-          "channel": "linepipes:block/liquid_netherite_pipe_channel",
           "frame": "linepipes:block/liquid_netherite_pipe_frame",
-          "mouth": "linepipes:block/liquid_netherite_pipe_mouth",
-          "side": "linepipes:block/liquid_netherite_pipe_arm",
-          "window": "linepipes:block/liquid_netherite_pipe_window"
+          "mouth": "linepipes:block/liquid_netherite_pipe_mouth"
         }
       }
     },
@@ -832,27 +811,22 @@
       "tiers": {
         "1": {
           "metal": "copper",
-          "texture": "linepipes:block/port_collar",
-          "placeholder": true
+          "texture": "linepipes:block/liquid_copper_pipe_frame"
         },
         "2": {
           "metal": "iron",
-          "texture": "linepipes:block/iron_port_collar",
-          "placeholder": true
+          "texture": "linepipes:block/liquid_iron_pipe_frame"
         },
         "3": {
           "metal": "gold",
-          "texture": "linepipes:block/gold_port_collar",
-          "placeholder": true
+          "texture": "linepipes:block/liquid_gold_pipe_frame"
         },
         "4": {
           "metal": "netherite",
-          "texture": "linepipes:block/netherite_port_collar",
-          "placeholder": true
+          "texture": "linepipes:block/liquid_netherite_pipe_frame"
         }
       },
       "geometry": "PipeCouplingShapes.liquidBoxes",
-      "placeholder_metal": true,
       "max_thickness_by_tier": {
         "1": "2x",
         "2": "4x",
@@ -860,108 +834,134 @@
         "4": "16x"
       },
       "layouts": {
+        "1x": {
+          "cols": 1,
+          "rows": 1,
+          "channels": 1,
+          "x0": 5.45,
+          "x1": 10.55,
+          "y0": 5.45,
+          "y1": 10.55,
+          "face_u": [
+            5.45,
+            10.55
+          ],
+          "face_v": [
+            5.45,
+            10.55
+          ],
+          "cells": 1,
+          "body_sample": [
+            5.45,
+            5.45,
+            10.55,
+            10.55,
+            10.55,
+            16.0
+          ]
+        },
         "2x": {
           "cols": 2,
           "rows": 1,
           "channels": 2,
-          "x0": 3.3,
-          "x1": 12.7,
-          "y0": 5.9,
-          "y1": 10.1,
+          "x0": 4.4,
+          "x1": 11.6,
+          "y0": 4.4,
+          "y1": 11.6,
           "face_u": [
-            3.3,
-            12.7
+            4.4,
+            11.6
           ],
           "face_v": [
-            5.9,
-            10.1
+            4.4,
+            11.6
           ],
           "cells": 2,
           "body_sample": [
-            3.3,
-            5.9,
-            12.7,
-            12.7,
-            10.1,
-            15.45
+            4.4,
+            4.4,
+            11.6,
+            11.6,
+            11.6,
+            16.0
           ]
         },
         "4x": {
           "cols": 2,
           "rows": 2,
           "channels": 4,
-          "x0": 3.3,
-          "x1": 12.7,
-          "y0": 3.3,
-          "y1": 12.7,
+          "x0": 3.2,
+          "x1": 12.8,
+          "y0": 3.2,
+          "y1": 12.8,
           "face_u": [
-            3.3,
-            12.7
+            3.2,
+            12.8
           ],
           "face_v": [
-            3.3,
-            12.7
+            3.2,
+            12.8
           ],
           "cells": 4,
           "body_sample": [
-            3.3,
-            3.3,
-            12.7,
-            12.7,
-            12.7,
-            15.45
+            3.2,
+            3.2,
+            12.8,
+            12.8,
+            12.8,
+            16.0
           ]
         },
         "8x": {
           "cols": 3,
           "rows": 2,
           "channels": 6,
-          "x0": 0.7,
-          "x1": 15.3,
-          "y0": 3.3,
-          "y1": 12.7,
+          "x0": 1.7,
+          "x1": 14.3,
+          "y0": 1.7,
+          "y1": 14.3,
           "face_u": [
-            0.7,
-            15.3
+            1.7,
+            14.3
           ],
           "face_v": [
-            3.3,
-            12.7
+            1.7,
+            14.3
           ],
           "cells": 6,
           "body_sample": [
-            0.7,
-            3.3,
-            15.3,
-            15.3,
-            12.7,
-            15.45
+            1.7,
+            1.7,
+            14.3,
+            14.3,
+            14.3,
+            16.0
           ]
         },
         "16x": {
           "cols": 3,
           "rows": 3,
           "channels": 9,
-          "x0": 0.7,
-          "x1": 15.3,
-          "y0": 0.7,
-          "y1": 15.3,
+          "x0": 0.0,
+          "x1": 16.0,
+          "y0": 0.0,
+          "y1": 16.0,
           "face_u": [
-            0.7,
-            15.3
+            0.0,
+            16.0
           ],
           "face_v": [
-            0.7,
-            15.3
+            0.0,
+            16.0
           ],
           "cells": 9,
           "body_sample": [
-            0.7,
-            0.7,
-            15.3,
-            15.3,
-            15.3,
-            15.45
+            0.0,
+            0.0,
+            0.0,
+            16.0,
+            16.0,
+            16.0
           ]
         }
       }

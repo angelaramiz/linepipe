@@ -59,10 +59,9 @@ ITEM_CASES = (
 )
 LIQUID_CASES = (
     ("linepipes:liquid_line_pipe", 5.45, 10.55, False),
-    ("linepipes:liquid_line_pipe_2x", 0.0, 0.0, True),
-    ("linepipes:liquid_line_pipe_4x", 0.0, 0.0, True),
-    ("linepipes:liquid_line_pipe_8x", 0.0, 0.0, True),
-    ("linepipes:liquid_line_pipe_16x", 0.0, 0.0, True),
+    ("linepipes:liquid_line_pipe_2x", 4.40, 11.60, False),
+    ("linepipes:liquid_line_pipe_4x", 3.20, 12.80, False),
+    ("linepipes:liquid_line_pipe_8x", 1.70, 14.30, False),
 )
 
 
@@ -152,7 +151,7 @@ def test_static(check):
             problems.append(f"{name} sin PipeHitTest en use()")
     if "PipeHitTest.test(" not in wireless:
         problems.append("WirelessPipeBlock.use sin PipeHitTest")
-    for needle in ("coreBox(PipeThickness", "armBox(Direction", "bundleDims(PipeThickness",
+    for needle in ("coreBox(PipeThickness", "armBox(Direction",
                    "PipePortShapes.contains", "testLocal"):
         if needle not in hit:
             problems.append(f"PipeHitTest sin {needle}")
@@ -220,7 +219,21 @@ def test_all_directions_all_thicknesses(rc, check):
                     break
         if len(problems) >= 6:
             break
-    check(f"H7-F5 items 1x-8x, Ender y liquidos 1x-16x x 6 direcciones ({total} combinaciones): seleccion == colision, solo el brazo de la direccion conectada aparece en su caja real, nucleo presente y hit-test devuelve ARM <dir> en el brazo y CORE <cara> en el centro",
+    # H8-F9: 16x de liquidos es cubo completo 0..16 en las 6 direcciones; el
+    # hit-test en el cubo devuelve CORE (no hay brazo visual diferenciado).
+    rc.cmd(f"fill {center[0] - 2} {center[1] - 2} {center[2] - 2} {center[0] + 2} {center[1] + 2} {center[2] + 2} minecraft:air")
+    rc.cmd(f"setblock {pos(center)} linepipes:liquid_line_pipe_16x")
+    shape16, col16, ports16, dyn16 = parse_shape(rc.cmd(f"linepipes shape {pos(center)}"))
+    cube_ok = (shape16 == col16 and ports16 == 0 and dyn16
+               and min(b[0] for b in shape16) == 0.0 and max(b[3] for b in shape16) == 1.0
+               and min(b[1] for b in shape16) == 0.0 and max(b[4] for b in shape16) == 1.0
+               and min(b[2] for b in shape16) == 0.0 and max(b[5] for b in shape16) == 1.0)
+    hit16 = rc.cmd(f"linepipes hit {center[0]} {center[1]} {center[2]} {center[0] + 0.5} {center[1] + 0.5} {center[2] + 0.5} east")
+    cube_ok = cube_ok and "Hit: CORE east" in hit16
+    if not cube_ok:
+        problems.append(f"liquid_line_pipe_16x cubo completo/hit CORE fallo: shape={shape16} hit={hit16!r}")
+    rc.cmd(f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
+    check(f"H7-F5 items 1x-8x, Ender y liquidos 1x-16x x 6 direcciones ({total} combinaciones + 16x cubo): seleccion == colision, solo el brazo de la direccion conectada aparece en su caja real, nucleo presente y hit-test devuelve ARM <dir> en el brazo y CORE <cara> en el centro",
           not problems, "; ".join(problems[:6]))
 
 

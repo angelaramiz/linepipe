@@ -60,6 +60,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
 
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
+    private int oxidationTicks;
     private boolean suppressDrops;
     private boolean playerBroken;
 
@@ -86,6 +87,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel server)) {
             return;
         }
+        pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
         int quantum = PipeTier.GOLD_IMPULSE_TICKS;
         int offset = Math.floorMod(pos.hashCode(), quantum);
@@ -93,6 +95,39 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             return;
         }
         LiquidNetwork.serve(server, pos, pipe);
+    }
+
+    /** Avanza la oxidacion del Cobre de liquidos (visual, H8-F9) si no esta encerado. */
+    private void tickOxidation(ServerLevel server, BlockPos pos) {
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof LiquidPipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+            return;
+        }
+        if (!state.hasProperty(LiquidPipeBlock.WAXED)
+            || !state.hasProperty(LiquidPipeBlock.OXIDATION)) {
+            return;
+        }
+        if (state.getValue(LiquidPipeBlock.WAXED)) {
+            return;
+        }
+        CopperOxidation stage = state.getValue(LiquidPipeBlock.OXIDATION);
+        if (stage == CopperOxidation.OXIDIZED) {
+            return;
+        }
+        oxidationTicks++;
+        if (oxidationTicks % 200 == 0) {
+            super.setChanged();
+        }
+        if (oxidationTicks >= CopperOxidation.TICKS_PER_STAGE) {
+            oxidationTicks = 0;
+            server.setBlock(pos, state.setValue(LiquidPipeBlock.OXIDATION, stage.next()),
+                Block.UPDATE_ALL);
+            super.setChanged();
+        }
+    }
+
+    public int oxidationTicks() {
+        return oxidationTicks;
     }
 
     // --- Identidad ----------------------------------------------------------
@@ -685,6 +720,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         tag.put("Channels", channelList);
         tag.putInt("Cursor", 0);
         tag.putInt("LastMoved", lastMoved);
+        tag.putInt("OxidationTicks", oxidationTicks);
     }
 
     @Override
@@ -790,5 +826,6 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             channels[index] = new FluidStack(fluid, amount);
         }
         lastMoved = tag.getInt("LastMoved");
+        oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
     }
 }

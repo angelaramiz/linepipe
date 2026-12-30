@@ -33,19 +33,21 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Modelo horneado dinamico de una tuberia LinePipes (solo cliente).
  *
- * <p>Las plantillas de geometria se hornean una unica vez (98 JSON en total) y
- * este modelo compone sus quads segun el BlockState: nucleo siempre, brazos en
- * las caras conectadas con la flecha out/in, tapas en las puntas libres y
- * overlay de flujo en los tramos rectos (misma semantica que el antiguo
- * multipart). Los quads se retexturizan por paleta y se cachean por componente
- * y variante, de modo que no se duplica geometria por metal, direccion ni
- * sentido ni se crea un MultiPartBakedModel por cada uno de los estados.
+ * <p>Las plantillas de geometria se hornean una unica vez y este modelo
+ * compone sus quads segun el BlockState. Items/Ender/Adaptador: nucleo, brazos
+ * en caras conectadas, con H8-F7 ocultando la tapa interna y recortando 1
+ * texel del borde claro en el extremo exterior de las caras laterales.
+ * Liquidos H8-F9: placas metalicas cerradas (sin vidrio, ventana ni slime);
+ * el nucleo, los brazos y la tapa de boca se proyectan en UV sobre la cara
+ * completa del bloque para que la union sea continua, y las bocas muestran el
+ * marco grueso y el hueco oscuro por canal (1/2/4/6/9).
  */
 @OnlyIn(Dist.CLIENT)
 final class DynamicPipeBakedModel implements IDynamicBakedModel {
     enum Kind { PIPE, WIRELESS, LIQUID1, LIQUID_BUNDLE, ADAPTER }
 
-    private enum Rotation { NONE, Y90, Y180, Y270, X180 }
+    /** Rotaciones de la tapa de boca base (sur) a las 6 caras. */
+    private enum Rotation { NONE, ROT_180, ROT_EAST, ROT_WEST, ROT_UP, ROT_DOWN }
 
     private static final ChunkRenderTypeSet CUTOUT = ChunkRenderTypeSet.of(RenderType.cutout());
     private static final AtomicBoolean FIRST_BUILD_LOGGED = new AtomicBoolean();
@@ -92,6 +94,10 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         }
         String paletteKey = paletteKey(state);
         List<BakedQuad> out = new ArrayList<>(48);
+        if (kind == Kind.LIQUID1 || kind == Kind.LIQUID_BUNDLE) {
+            addLiquid(out, state, paletteKey);
+            return out;
+        }
         add(out, paletteKey, "core", false, Rotation.NONE);
         switch (kind) {
             case PIPE, WIRELESS -> {
@@ -109,84 +115,56 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
                     }
                 }
             }
-            case LIQUID1 -> {
-                for (Direction direction : Direction.values()) {
-                    ArmState arm = state.getValue(LiquidPipeBlock.ARMS.get(direction));
-                    if (arm.connected()) {
-                        add(out, paletteKey, "arm_" + direction.getName(),
-                                arm == ArmState.IN, Rotation.NONE);
-                    }
-                }
-            }
-            case LIQUID_BUNDLE -> addLiquidBundle(out, state, paletteKey);
             default -> {
             }
         }
         return out;
     }
 
-    private void addLiquidBundle(List<BakedQuad> out, BlockState state, String paletteKey) {
-        ArmState north = state.getValue(LiquidPipeBlock.ARMS.get(Direction.NORTH));
-        ArmState south = state.getValue(LiquidPipeBlock.ARMS.get(Direction.SOUTH));
-        ArmState east = state.getValue(LiquidPipeBlock.ARMS.get(Direction.EAST));
-        ArmState west = state.getValue(LiquidPipeBlock.ARMS.get(Direction.WEST));
-        ArmState up = state.getValue(LiquidPipeBlock.ARMS.get(Direction.UP));
-        ArmState down = state.getValue(LiquidPipeBlock.ARMS.get(Direction.DOWN));
-        ArmState[] arms = {north, south, east, west, up, down};
-        int connected = 0;
-        for (ArmState arm : arms) {
-            if (arm.connected()) {
-                connected++;
-            }
-        }
+    /** H8-F9: placas metalicas cerradas; nucleo, brazos y tapas de boca. */
+    private void addLiquid(List<BakedQuad> out, BlockState state, String paletteKey) {
+        int connectionMask = 0;
+        int connectedCount = 0;
+        Direction onlyConnected = null;
         for (Direction direction : Direction.values()) {
             ArmState arm = state.getValue(LiquidPipeBlock.ARMS.get(direction));
             if (arm.connected()) {
-                add(out, paletteKey, "arm_" + direction.getName(), arm == ArmState.IN, Rotation.NONE);
+                connectionMask |= 1 << direction.ordinal();
+                connectedCount++;
+                onlyConnected = direction;
             }
         }
-        // Tapas: bloque aislado (norte y sur) o un unico brazo (punta opuesta).
-        if (connected == 0) {
-            add(out, paletteKey, "tip_north", false, Rotation.NONE);
-            add(out, paletteKey, "tip_south", false, Rotation.NONE);
-        } else if (connected == 1) {
-            for (Direction direction : Direction.values()) {
-                if (state.getValue(LiquidPipeBlock.ARMS.get(direction)).connected()) {
-                    add(out, paletteKey, "tip_" + direction.getOpposite().getName(),
-                            false, Rotation.NONE);
-                }
+        int tipMask = 0;
+        if (connectedCount == 0) {
+            tipMask = (1 << Direction.NORTH.ordinal()) | (1 << Direction.SOUTH.ordinal());
+        } else if (connectedCount == 1 && onlyConnected != null) {
+            tipMask = 1 << onlyConnected.getOpposite().ordinal();
+        }
+        int stateKey = connectionMask | (tipMask << 6);
+        int skipMask = connectionMask | tipMask;
+        add(out, paletteKey, "core", false, Rotation.NONE, stateKey, skipMask);
+        for (Direction direction : Direction.values()) {
+            if ((connectionMask & (1 << direction.ordinal())) != 0) {
+                add(out, paletteKey, "arm_" + direction.getName(), false, Rotation.NONE,
+                    stateKey, 0);
             }
         }
-        // Overlay de flujo: misma seleccion de eje y sentido que el multipart.
-        if (!east.connected() && !west.connected() && !up.connected() && !down.connected()) {
-            int sign = flowSign(north, south);
-            add(out, paletteKey, "flow_z", false, sign < 0 ? Rotation.Y180 : Rotation.NONE);
-        } else if (!north.connected() && !south.connected() && !up.connected() && !down.connected()
-                && (east.connected() || west.connected())) {
-            int sign = flowSign(west, east);
-            add(out, paletteKey, "flow_z", false, sign > 0 ? Rotation.Y270 : Rotation.Y90);
-        } else if (!north.connected() && !south.connected() && !east.connected() && !west.connected()
-                && (up.connected() || down.connected())) {
-            int sign = flowSign(down, up);
-            add(out, paletteKey, "flow_y", false, sign > 0 ? Rotation.NONE : Rotation.X180);
+        for (Direction direction : Direction.values()) {
+            if ((tipMask & (1 << direction.ordinal())) != 0) {
+                add(out, paletteKey, "tip", false, tipRotation(direction), stateKey, 0);
+            }
         }
     }
 
-    /** Mismo sentido que _flow_sign de gen_liquid.py: +1 hacia la cara positiva. */
-    private static int flowSign(ArmState negative, ArmState positive) {
-        if (positive == ArmState.OUT) {
-            return 1;
-        }
-        if (negative == ArmState.OUT) {
-            return -1;
-        }
-        if (positive == ArmState.IN) {
-            return -1;
-        }
-        if (negative == ArmState.IN) {
-            return 1;
-        }
-        return 1;
+    private static Rotation tipRotation(Direction direction) {
+        return switch (direction) {
+            case SOUTH -> Rotation.NONE;
+            case NORTH -> Rotation.ROT_180;
+            case EAST -> Rotation.ROT_EAST;
+            case WEST -> Rotation.ROT_WEST;
+            case UP -> Rotation.ROT_UP;
+            case DOWN -> Rotation.ROT_DOWN;
+        };
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -201,17 +179,41 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
     }
 
     private void add(List<BakedQuad> out, String paletteKey, String part, boolean in, Rotation rotation) {
-        String cacheKey = paletteKey + '|' + part + '|' + (in ? '1' : '0') + '|' + rotation.ordinal();
+        add(out, paletteKey, part, in, rotation, -1, 0);
+    }
+
+    private void add(List<BakedQuad> out, String paletteKey, String part, boolean in,
+                     Rotation rotation, int liquidStateKey, int skipMask) {
+        String cacheKey = paletteKey + '|' + part + '|' + (in ? '1' : '0') + '|'
+            + rotation.ordinal() + '|' + liquidStateKey + '|' + skipMask;
         List<BakedQuad> quads = quadCache.get(cacheKey);
         if (quads == null) {
-            List<BakedQuad> built = buildQuads(paletteKey, part, in, rotation);
+            List<BakedQuad> built = buildQuads(paletteKey, part, in, rotation,
+                liquidStateKey, skipMask);
             List<BakedQuad> previous = quadCache.putIfAbsent(cacheKey, built);
             quads = previous == null ? built : previous;
         }
         out.addAll(quads);
     }
 
-    private List<BakedQuad> buildQuads(String paletteKey, String part, boolean in, Rotation rotation) {
+    private record LiquidUv(float low, float high, int connectionMask) {
+    }
+
+    private LiquidUv liquidUv(int stateKey) {
+        if (stateKey < 0) {
+            return null;
+        }
+        float low = 5.45F;
+        float high = 10.55F;
+        if (block instanceof LiquidPipeBlock liquid) {
+            low = liquid.thickness().low();
+            high = liquid.thickness().high();
+        }
+        return new LiquidUv(low, high, stateKey & 63);
+    }
+
+    private List<BakedQuad> buildQuads(String paletteKey, String part, boolean in, Rotation rotation,
+                                       int liquidStateKey, int skipMask) {
         BakedModel template = templates.get(part);
         if (template == null) {
             return Collections.emptyList();
@@ -231,7 +233,12 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         List<BakedQuad> result = new ArrayList<>(raw.size());
         boolean armPart = part.startsWith("arm_");
         Direction armOut = armPart ? directionFromPart(part) : null;
+        LiquidUv liquidUv = liquidUv(liquidStateKey);
         for (BakedQuad quad : raw) {
+            if ("core".equals(part) && skipMask != 0
+                && (skipMask & (1 << quad.getDirection().ordinal())) != 0) {
+                continue;
+            }
             BakedQuad rotated = rotation == Rotation.NONE ? quad : rotate(quad, rotation);
             String slot = slotBySentinel.get(quad.getSprite().contents().name().toString());
             // H8-F7: la tapa #cap del extremo del brazo cae en la junta entre dos
@@ -239,7 +246,8 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
             if (armPart && "cap".equals(slot)) {
                 continue;
             }
-            result.add(retexture(rotated, palette, in, armPart && "side".equals(slot) ? armOut : null));
+            result.add(retexture(rotated, palette, in,
+                armPart && "side".equals(slot) ? armOut : null, liquidUv));
         }
         if (FIRST_BUILD_LOGGED.compareAndSet(false, true)) {
             LinePipes.LOGGER.info("LinePipes cliente: primer componente dinamico horneado ({} quads, "
@@ -275,12 +283,8 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         return null;
     }
 
-    private BakedQuad retexture(BakedQuad quad, Map<String, String> palette, boolean in) {
-        return retexture(quad, palette, in, null);
-    }
-
     private BakedQuad retexture(BakedQuad quad, Map<String, String> palette, boolean in,
-                                Direction armSideOut) {
+                                Direction armSideOut, LiquidUv liquidUv) {
         TextureAtlasSprite oldSprite = quad.getSprite();
         String slot = slotBySentinel.get(oldSprite.contents().name().toString());
         if (slot == null) {
@@ -294,8 +298,44 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         int[] source = quad.getVertices();
         int[] vertices = source.clone();
         boolean flip = in && "side".equals(slot);
+        boolean projectPlate = liquidUv != null && "frame".equals(slot);
         for (int vertex = 0; vertex < 4; vertex++) {
             int uv = vertex * 8 + 4;
+            if (projectPlate) {
+                int base = vertex * 8;
+                float px = Float.intBitsToFloat(source[base]) * 16.0F;
+                float py = Float.intBitsToFloat(source[base + 1]) * 16.0F;
+                float pz = Float.intBitsToFloat(source[base + 2]) * 16.0F;
+                int conn = liquidUv.connectionMask();
+                float minX = (conn & (1 << Direction.WEST.ordinal())) != 0 ? 0.0F : liquidUv.low();
+                float maxX = (conn & (1 << Direction.EAST.ordinal())) != 0 ? 16.0F : liquidUv.high();
+                float minY = (conn & (1 << Direction.DOWN.ordinal())) != 0 ? 0.0F : liquidUv.low();
+                float maxY = (conn & (1 << Direction.UP.ordinal())) != 0 ? 16.0F : liquidUv.high();
+                float minZ = (conn & (1 << Direction.NORTH.ordinal())) != 0 ? 0.0F : liquidUv.low();
+                float maxZ = (conn & (1 << Direction.SOUTH.ordinal())) != 0 ? 16.0F : liquidUv.high();
+                float mu = project(px, minX, maxX);
+                float mv = project(py, minY, maxY);
+                float mz = project(pz, minZ, maxZ);
+                float u;
+                float v;
+                switch (quad.getDirection().getAxis()) {
+                    case X -> {
+                        u = mz;
+                        v = 16.0F - mv;
+                    }
+                    case Y -> {
+                        u = mu;
+                        v = mz;
+                    }
+                    default -> {
+                        u = mu;
+                        v = 16.0F - mv;
+                    }
+                }
+                vertices[uv] = Float.floatToRawIntBits(newSprite.getU(u));
+                vertices[uv + 1] = Float.floatToRawIntBits(newSprite.getV(v));
+                continue;
+            }
             float u = oldSprite.getUOffset(Float.intBitsToFloat(source[uv]));
             float v = oldSprite.getVOffset(Float.intBitsToFloat(source[uv + 1]));
             if (armSideOut != null) {
@@ -329,6 +369,13 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
                 quad.isShade(), quad.hasAmbientOcclusion());
     }
 
+    private static float project(float value, float min, float max) {
+        if (max <= min + 1e-5F) {
+            return 0.0F;
+        }
+        return Math.max(0.0F, Math.min(16.0F, (value - min) * 16.0F / (max - min)));
+    }
+
     private static BakedQuad rotate(BakedQuad quad, Rotation rotation) {
         int[] source = quad.getVertices();
         int[] vertices = source.clone();
@@ -341,21 +388,25 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
             float ny = y;
             float nz = z;
             switch (rotation) {
-                case Y90 -> {
-                    nx = 1.0F - z;
-                    nz = x;
-                }
-                case Y180 -> {
+                case ROT_180 -> {
                     nx = 1.0F - x;
                     nz = 1.0F - z;
                 }
-                case Y270 -> {
+                case ROT_EAST -> {
                     nx = z;
                     nz = 1.0F - x;
                 }
-                case X180 -> {
-                    ny = 1.0F - y;
-                    nz = 1.0F - z;
+                case ROT_WEST -> {
+                    nx = 1.0F - z;
+                    nz = x;
+                }
+                case ROT_UP -> {
+                    ny = z;
+                    nz = 1.0F - y;
+                }
+                case ROT_DOWN -> {
+                    ny = 1.0F - z;
+                    nz = y;
                 }
                 default -> {
                 }
@@ -381,21 +432,25 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         float ny = y;
         float nz = z;
         switch (rotation) {
-            case Y90 -> {
-                nx = -z;
-                nz = x;
-            }
-            case Y180 -> {
+            case ROT_180 -> {
                 nx = -x;
                 nz = -z;
             }
-            case Y270 -> {
+            case ROT_EAST -> {
                 nx = z;
                 nz = -x;
             }
-            case X180 -> {
-                ny = -y;
-                nz = -z;
+            case ROT_WEST -> {
+                nx = -z;
+                nz = x;
+            }
+            case ROT_UP -> {
+                ny = z;
+                nz = -y;
+            }
+            case ROT_DOWN -> {
+                ny = -z;
+                nz = y;
             }
             default -> {
             }

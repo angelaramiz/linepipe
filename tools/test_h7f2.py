@@ -216,7 +216,7 @@ def test_liquid_shapes(rc, check):
              ("linepipes:liquid_line_pipe_2x", 1.4118, 4.40, 11.60),
              ("linepipes:liquid_line_pipe_4x", 1.8824, 3.20, 12.80),
              ("linepipes:liquid_line_pipe_8x", 2.4706, 1.70, 14.30),
-             ("linepipes:liquid_line_pipe_16x", 2.7451, 1.00, 15.00))
+             ("linepipes:liquid_line_pipe_16x", 3.1373, 0.00, 16.00))
     for block, factor, low, high in cases:
         clear_fill(rc, f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
         rc.cmd(f"setblock {center[0] + 1} {center[1]} {center[2]} linepipes:test_tank")
@@ -226,29 +226,22 @@ def test_liquid_shapes(rc, check):
         r = rc.cmd(f"linepipes port {pos(center)} east install")
         time.sleep(0.15)
         shape, col, ports, _ = shape_at(rc, center)
-        # Punto dentro del collar escalado; para liquidos 2x+ el brazo es la carcasa (min low-b).
+        # H8-F9: carcasa cuadrada low..high; el collar escalado sobresale de ella.
         collar_min = 8.0 - (8.0 - 5.15) * factor
-        # El brazo east perpendicular min es low (1x) o low (bundle y/x0: 2x/4x/8x 3.3/5.9, 16x 0.7). Usamos un punto
-        # dentro del collar y fuera de la carcasa: collar_min + 0.02 si queda por debajo del min del brazo.
-        arm_min = 5.45 if factor == 1.0 else (1.0 - 0.02 if block.endswith("16x") else
-                                              (0.7 - 0.02 if block.endswith("16x") else
-                                               (3.3 - 0.02 if block.endswith(("4x", "8x")) else 5.9 - 0.02)))
-        # Para 2x..16x calcular el minimo real de la carcasa en el eje Y perpendicular.
-        if factor != 1.0:
-            if block.endswith("16x"):
-                arm_min = 8.0 - (3 * 4.2 + 2 * 1.0) / 2.0 - 0.02
-            else:
-                rows = 2 if block.endswith(("4x", "8x")) else 1
-                arm_min = 8.0 - (rows * 4.2 + (rows - 1) * 1.0) / 2.0 - 0.02
-        y_px = collar_min + 0.02
-        if y_px >= arm_min:
-            y_px = max(collar_min + 0.01, arm_min - 0.01)
+        arm_min = low
+        if block.endswith("16x"):
+            # 16x es cubo completo 0..16: base ya cubre todo; se prueba el collar.
+            y_px = 8.0 - 2.85 * factor + 0.05
+            if y_px < 0.0:
+                y_px = 0.0
+        else:
+            y_px = (collar_min + arm_min) / 2.0
         point = (15 / 16, y_px / 16, 8 / 16)
-        # Verifica que el punto de muestra este dentro del collar visible.
         in_port = abs(y_px - 8.0) <= 2.85 * factor + 1e-3 and 13.5 <= 15 <= 16
-        if "instalado" not in r.lower() or ports != (1 << 5) or shape != col or not contains(shape, *point) or not in_port:
+        outside_base = block.endswith("16x") or not contains(base_shape, *point)
+        if "instalado" not in r.lower() or ports != (1 << 5) or shape != col or not contains(shape, *point) or not in_port or not outside_base:
             ok = False
-            detail.append(f"{block}: r={r[:30]!r} ports={ports} eq={shape == col} in={contains(shape, *point)} y={y_px:.3f} arm={arm_min:.3f}")
+            detail.append(f"{block}: r={r[:30]!r} ports={ports} eq={shape == col} in={contains(shape, *point)} y={y_px:.3f} base={contains(base_shape, *point)}")
         # Tras quitar el puerto, el tanque no conecta y la caja del puerto desaparece.
         rc.cmd(f"linepipes port {pos(center)} east remove")
         time.sleep(0.12)

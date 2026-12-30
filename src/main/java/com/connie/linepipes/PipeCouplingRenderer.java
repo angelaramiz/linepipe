@@ -26,10 +26,10 @@ import org.joml.Matrix4f;
  * anade modelos JSON por combinacion.
  *
  * <p>Los items usan la textura de collar del tier (model_bindings.json,
- * couplings.item.tiers). Los liquidos usan por ahora un placeholder metalico
- * simple y parametrizable (couplings.liquid.tiers, placeholder_metal=true),
- * a la espera del diseno final aprobado; la geometria ya es escalonada y
- * coincide con la carcasa, sin fijar vidrio ni franjas.
+ * couplings.item.tiers). Los liquidos usan la placa metalica industrial
+ * H8-F9 (couplings.liquid.tiers, sin placeholder): textura de placa del metal
+ * del tier y reductor escalonado que coincide con la seccion cuadrada de la
+ * carcasa.
  */
 @OnlyIn(Dist.CLIENT)
 public final class PipeCouplingRenderer {
@@ -132,7 +132,7 @@ public final class PipeCouplingRenderer {
             .endVertex();
     }
 
-    /** Renderizador de acoples de liquidos (placeholder metalico parametrizable). */
+    /** Renderizador de acoples de liquidos (placa metalica + reductor escalonado H8-F9). */
     public static final class Liquid implements BlockEntityRenderer<LiquidPipeBlockEntity> {
         public Liquid(BlockEntityRendererProvider.Context context) {
         }

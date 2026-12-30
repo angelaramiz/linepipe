@@ -149,7 +149,8 @@ def update_bindings(geometries=None, blocks=None):
 
 ITEM_SLOTS = {key: SENTINEL[key] for key in ("frame", "glass", "side", "cap")}
 WIRELESS_SLOTS = {key: SENTINEL[key] for key in ("frame", "glass", "side", "cap", "pearl")}
-FLOW_SLOTS = {key: SENTINEL[key] for key in ("frame", "window", "side", "channel", "mouth")}
+# H8-F9: placas metalicas cerradas; solo placa (#frame) y boca (#mouth).
+FLOW_SLOTS = {key: SENTINEL[key] for key in ("frame", "mouth")}
 ADAPTER_SLOTS = {"all": SENTINEL["all"]}
 
 
@@ -161,12 +162,11 @@ def item_geometry_parts(tag):
 
 
 def liquid_geometry_parts(tag):
-    parts = {"core": f"{MOD}:block/geo/liq_{tag}_core"}
-    for side in DIRECTIONS:
-        parts[f"arm_{side}"] = f"{MOD}:block/geo/liq_{tag}_arm_{side}"
-        parts[f"tip_{side}"] = f"{MOD}:block/geo/liq_{tag}_tip_{side}"
-    parts["flow_z"] = f"{MOD}:block/geo/liq_{tag}_flow_z"
-    parts["flow_y"] = f"{MOD}:block/geo/liq_{tag}_flow_y"
+    parts = {"core": f"{MOD}:block/geo/liq_{tag}_core",
+             "tip": f"{MOD}:block/geo/liq_{tag}_tip"}
+    if tag != "16x":
+        for side in DIRECTIONS:
+            parts[f"arm_{side}"] = f"{MOD}:block/geo/liq_{tag}_arm_{side}"
     return parts
 
 
@@ -198,25 +198,22 @@ def oxidation_item_palettes():
     }
 
 
-def liquid_palette(metal_id):
-    prefix = f"liquid_{metal_id}_pipe_"
+def liquid_palette(metal_id, stage=None):
+    mid = f"{metal_id}{'' if stage in (None, '', 'none') else '_' + stage}"
+    prefix = f"liquid_{mid}_pipe_"
     return {
         "frame": f"{MOD}:block/{prefix}frame",
-        "glass": f"{MOD}:block/{prefix}core",
-        "side": f"{MOD}:block/{prefix}arm",
-        "cap": f"{MOD}:block/{prefix}cap",
-    }
-
-
-def liquid_bundle_palette(metal_id):
-    prefix = f"liquid_{metal_id}_pipe_"
-    return {
-        "frame": f"{MOD}:block/{prefix}frame",
-        "window": f"{MOD}:block/{prefix}window",
-        "side": f"{MOD}:block/{prefix}arm",
-        "channel": f"{MOD}:block/{prefix}channel",
         "mouth": f"{MOD}:block/{prefix}mouth",
     }
+
+
+def liquid_bundle_palette(metal_id, stage=None):
+    return liquid_palette(metal_id, stage)
+
+
+def liquid_oxidation_palettes(metal_id):
+    return {stage: liquid_palette(metal_id, stage)
+            for stage in ("none", "exposed", "weathered", "oxidized")}
 
 
 def wireless_palette(wtex_prefix, range_id):

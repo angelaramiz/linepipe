@@ -13,6 +13,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -24,6 +25,7 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.phys.BlockHitResult;
@@ -52,6 +54,11 @@ import net.minecraftforge.common.capabilities.ForgeCapabilities;
  * un puerto instalado. Sin puerto no hay brazo ni conexion a tanques.
  */
 public class LiquidPipeBlock extends BaseEntityBlock {
+    /** Etapa visual/funcional de oxidacion del Cobre (H8-F9). */
+    public static final EnumProperty<CopperOxidation> OXIDATION = PipeBlock.OXIDATION;
+    /** Encerado con panal: detiene la oxidacion en la etapa actual. */
+    public static final BooleanProperty WAXED = PipeBlock.WAXED;
+
     /** Estado de cada brazo: sin brazo, conectado OUT (insertar) o conectado IN (extraer). */
     public static final Map<Direction, EnumProperty<ArmState>> ARMS = Map.of(
         Direction.NORTH, EnumProperty.create("north_arm", ArmState.class),
@@ -62,7 +69,7 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         Direction.DOWN, EnumProperty.create("down_arm", ArmState.class)
     );
 
-    /** Medidas de la carcasa de vidrio con marco (2x..16x); 1x es el tubo legado. */
+    /** Medidas de la carcasa metalica cerrada H8-F9 (seccion cuadrada 1x..16x). */
     private static final float BUNDLE_TUBE = 4.2F;
     private static final float BUNDLE_GAP = 1.0F;
     /** Labio de las tapas de punta y del marco de los brazos (0.02 px). */
@@ -89,60 +96,22 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     /** Caja del nucleo y de los 6 brazos para un grosor (indice 0 = nucleo). */
     private static VoxelShape[] bundleParts(PipeThickness thickness) {
         VoxelShape[] parts = new VoxelShape[7];
-        if (thickness == PipeThickness.NORMAL) {
-            // 1x: tubo unico legado (5.45..10.55), igual que antes.
-            float low = thickness.low();
-            float high = thickness.high();
-            parts[0] = Block.box(low, low, low, high, high, high);
-            parts[1 + Direction.NORTH.ordinal()] = Block.box(low, low, 0, high, high, low);
-            parts[1 + Direction.SOUTH.ordinal()] = Block.box(low, low, high, high, high, 16);
-            parts[1 + Direction.WEST.ordinal()] = Block.box(0, low, low, low, high, high);
-            parts[1 + Direction.EAST.ordinal()] = Block.box(high, low, low, 16, high, high);
-            parts[1 + Direction.DOWN.ordinal()] = Block.box(low, 0, low, high, low, high);
-            parts[1 + Direction.UP.ordinal()] = Block.box(low, high, low, high, 16, high);
+        float low = thickness.low();
+        float high = thickness.high();
+        VoxelShape core = Block.box(low, low, low, high, high, high);
+        parts[0] = core;
+        if (thickness == PipeThickness.TITANIC) {
+            for (int i = 1; i <= 6; i++) {
+                parts[i] = core;
+            }
             return parts;
         }
-        int cols;
-        int rows;
-        switch (thickness) {
-            case WIDE -> {
-                cols = 2;
-                rows = 1;
-            }
-            case HUGE -> {
-                cols = 2;
-                rows = 2;
-            }
-            case COLOSSAL -> {
-                cols = 3;
-                rows = 2;
-            }
-            default -> {
-                cols = 3;
-                rows = 3;
-            }
-        }
-        float wx = cols * BUNDLE_TUBE + (cols - 1) * BUNDLE_GAP;
-        float hy = rows * BUNDLE_TUBE + (rows - 1) * BUNDLE_GAP;
-        float x0 = 8.0F - wx / 2.0F;
-        float x1 = 8.0F + wx / 2.0F;
-        float y0 = 8.0F - hy / 2.0F;
-        float y1 = 8.0F + hy / 2.0F;
-        float z0 = x0;
-        float z1 = x1;
-        float bz0 = 8.0F - hy / 2.0F;
-        float bz1 = 8.0F + hy / 2.0F;
-        float b = BUNDLE_BULGE;
-        parts[0] = Block.box(x0, y0, z0, x1, y1, z1);
-        // North (-Z) y sur (+Z): la carcasa ocupa X x Y; el brazo llega a la cara.
-        parts[1 + Direction.NORTH.ordinal()] = Block.box(x0 - b, y0 - b, 0, x1 + b, y1 + b, z0);
-        parts[1 + Direction.SOUTH.ordinal()] = Block.box(x0 - b, y0 - b, z1, x1 + b, y1 + b, 16);
-        // Oeste (-X) y este (+X): la carcasa ocupa Z x Y.
-        parts[1 + Direction.WEST.ordinal()] = Block.box(0, y0 - b, z0 - b, x0, y1 + b, z1 + b);
-        parts[1 + Direction.EAST.ordinal()] = Block.box(x1, y0 - b, z0 - b, 16, y1 + b, z1 + b);
-        // Abajo (-Y) y arriba (+Y): la carcasa ocupa X x Z (banda de filas centrada).
-        parts[1 + Direction.DOWN.ordinal()] = Block.box(x0 - b, 0, bz0 - b, x1 + b, y0, bz1 + b);
-        parts[1 + Direction.UP.ordinal()] = Block.box(x0 - b, y1, bz0 - b, x1 + b, 16, bz1 + b);
+        parts[1 + Direction.NORTH.ordinal()] = Block.box(low, low, 0, high, high, low);
+        parts[1 + Direction.SOUTH.ordinal()] = Block.box(low, low, high, high, high, 16);
+        parts[1 + Direction.WEST.ordinal()] = Block.box(0, low, low, low, high, high);
+        parts[1 + Direction.EAST.ordinal()] = Block.box(high, low, low, 16, high, high);
+        parts[1 + Direction.DOWN.ordinal()] = Block.box(low, 0, low, high, low, high);
+        parts[1 + Direction.UP.ordinal()] = Block.box(low, high, low, high, 16, high);
         return parts;
     }
 
@@ -157,6 +126,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         for (EnumProperty<ArmState> property : ARMS.values()) {
             state = state.setValue(property, ArmState.NONE);
         }
+        state = state.setValue(OXIDATION, CopperOxidation.NONE);
+        state = state.setValue(WAXED, Boolean.FALSE);
         this.registerDefaultState(state);
     }
 
@@ -171,6 +142,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         ARMS.values().forEach(builder::add);
+        builder.add(OXIDATION);
+        builder.add(WAXED);
     }
 
     @Override
@@ -484,6 +457,9 @@ public class LiquidPipeBlock extends BaseEntityBlock {
                                  InteractionHand hand, BlockHitResult hit) {
         ItemStack held = player.getItemInHand(hand);
         if (!held.isEmpty()) {
+            if (tier == PipeTier.COPPER && held.is(Items.HONEYCOMB)) {
+                return waxCopper(state, level, pos, player, hand, held);
+            }
             Fluid fluid = FluidFilter.fluidFromContainer(held);
             if (fluid == null) {
                 return InteractionResult.PASS;
@@ -645,4 +621,32 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         return Vec3.atCenterOf(pos).add(
             direction.getStepX() * 0.5, direction.getStepY() * 0.5, direction.getStepZ() * 0.5);
     }
+
+    /** Encera una tuberia de liquidos de Cobre: detiene la oxidacion en su etapa. */
+    private static InteractionResult waxCopper(BlockState state, Level level, BlockPos pos,
+                                               Player player, InteractionHand hand, ItemStack held) {
+        if (!(state.getBlock() instanceof LiquidPipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+            return InteractionResult.PASS;
+        }
+        if (state.getValue(WAXED)) {
+            if (!level.isClientSide && player != null) {
+                player.displayClientMessage(
+                    Component.translatable("linepipes.message.already_waxed"), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (!level.isClientSide) {
+            level.setBlock(pos, state.setValue(WAXED, Boolean.TRUE), Block.UPDATE_ALL);
+            level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (player != null) {
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+                player.displayClientMessage(
+                    Component.translatable("linepipes.message.waxed"), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
 }

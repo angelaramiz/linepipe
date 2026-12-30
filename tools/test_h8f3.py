@@ -4,14 +4,14 @@ Cubre:
   1. Estatico de recursos: models/block sigue en 98 JSON / 1214 elements /
      329.9 KB (sin modelos nuevos por combinacion); item models 56 (49+7
      acoples); iconos de ambos families; model_bindings.json conserva bloques 42
-     y anade couplings con paleta por tier (items 3, liquidos 4 placeholder
-     metalico parametrizable) y layouts de liquid_geometry (layout/metrics/
+     y anade couplings con paleta por tier (items 3, liquidos 4 con placa
+     metalica H8-F9) y layouts de liquid_geometry (layout/metrics/
      face_bounds/tip_face_cells/arm_body_box).
   2. Estatico de renderer: ClientSetup registra PIPE_ENTITY (PipePortRenderer,
      que llama a PipeCouplingRenderer.renderItem) y LIQUID_PIPE_ENTITY
      (PipeCouplingRenderer.Liquid); PipeCouplingRenderer dibuja las cajas de
      PipeCouplingShapes itemBoxes/liquidBoxes con textura de paleta por tier y
-     placeholder metalico simple para liquidos; sin nuevos modelos JSON.
+     placa metalica y reductor escalonado para liquidos; sin nuevos modelos JSON.
   3. Servidor: con acople de items Cobre 1x <-> Oro 4x (T2) y acople de
      liquidos Cobre 2x <-> Netherita 8x (T3), /linepipes shape en ambas caras
      incluye las cajas del reductor/collar (seleccion==colision) y
@@ -92,10 +92,14 @@ def test_static_assets(check):
                 problems.append(f"textura de acople ausente {tex}")
     if len(seen) < 4:
         problems.append(f"paleta de acoples no distingue tiers: {sorted(seen)}")
-    if not couplings.get("liquid", {}).get("placeholder_metal"):
-        problems.append("couplings.liquid sin placeholder_metal=true")
+    if couplings.get("liquid", {}).get("placeholder_metal"):
+        problems.append("couplings.liquid conserva placeholder_metal=true")
+    if not all(t.get("texture") and "liquid_" in t.get("texture", "")
+               and t.get("texture", "").endswith("_pipe_frame")
+               for t in liquid_tiers.values()):
+        problems.append("couplings.liquid sin texturas de placa metalica H8-F9")
     layouts = couplings.get("liquid", {}).get("layouts", {})
-    if sorted(layouts) != ["16x", "2x", "4x", "8x"]:
+    if sorted(layouts) != ["16x", "1x", "2x", "4x", "8x"]:
         problems.append(f"layouts liquidos={sorted(layouts)}")
     else:
         for tag, lay in layouts.items():
@@ -106,12 +110,12 @@ def test_static_assets(check):
     gen = open(os.path.join(TOOLS, "gen_couplings.py"), encoding="utf-8").read()
     for needle in ("import liquid_geometry as LG", "LG.layout", "LG.metrics",
                    "LG.face_bounds", "LG.tip_face_cells", "LG.arm_body_box",
-                   "import model_templates as MT", "MT.save_bindings", "placeholder_metal"):
+                   "import model_templates as MT", "MT.save_bindings"):
         if needle not in gen:
             problems.append(f"gen_couplings sin {needle}")
     if 'for key in sorted(data):' not in open(os.path.join(TOOLS, "model_templates.py"), encoding="utf-8").read():
         problems.append("model_templates.save_bindings no conserva couplings")
-    check("H8-F3 estatico recursos: models/block sigue en 98 JSON/1214 elements (sin JSON por combinacion), 7 modelos/iconos de acople en models/item, model_bindings.json con couplings por tier (4 texturas distintas) y layouts parametrizables de liquid_geometry; liquidos en placeholder metalico",
+    check("H8-F3/H8-F9 estatico recursos: models/block dentro de 98 JSON/1214 elements (sin JSON por combinacion), 7 modelos/iconos de acople en models/item, model_bindings.json con couplings por tier (4 texturas distintas de placa metalica, sin placeholder) y layouts parametrizables de liquid_geometry",
           not problems, "; ".join(problems[:8]))
 
 
@@ -130,7 +134,7 @@ def test_static_renderer(check):
                    "PipeModelBindings.couplingTexture(\"item\", tier)",
                    "PipeModelBindings.couplingTexture(\"liquid\", tier)",
                    "RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)",
-                   "placeholder metalico", "class Liquid implements BlockEntityRenderer"):
+                   "placa metalica", "class Liquid implements BlockEntityRenderer"):
         if needle not in rend:
             problems.append(f"PipeCouplingRenderer sin {needle}")
     models = read("PipeModelBindings.java")
@@ -138,7 +142,7 @@ def test_static_renderer(check):
                    "couplingTextures", '"tiers"'):
         if needle not in models:
             problems.append(f"PipeModelBindings sin {needle}")
-    check("H8-F3 estatico renderer: ClientSetup registra PipePortRenderer (que dibuja acoples de items/Ender con renderItem) y PipeCouplingRenderer.Liquid para liquidos; ambos usan las cajas de PipeCouplingShapes y texturas de tier de model_bindings.json; liquidos con placeholder metalico parametrizable sin modelos nuevos",
+    check("H8-F3/H8-F9 estatico renderer: ClientSetup registra PipePortRenderer (que dibuja acoples de items/Ender con renderItem) y PipeCouplingRenderer.Liquid para liquidos; ambos usan las cajas de PipeCouplingShapes y texturas de placa de tier de model_bindings.json, sin modelos nuevos",
           not problems, "; ".join(problems[:8]))
 
 

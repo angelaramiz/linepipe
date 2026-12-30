@@ -1,29 +1,17 @@
-"""Genera los recursos de las tuberias de liquidos multi-canal H6-F1 (1.2.0).
+"""Genera los recursos de las tuberias de liquidos H8-F9 (placas metalicas).
 
-Cuatro metales x cinco grosores (20 bloques e items; 16x es Tier 5, solo
-liquidos). El 1x conserva el tubo unico legado con marco, cristal y sello verde.
-De 2x a 16x cada tramo es una carcasa continua con el envolvente del haz:
-2x 9.4x4.2, 4x 9.4x9.4, 8x 14.6x9.4 y 16x 14.6x14.6 px. Cada cara lateral
-(las 4 paralelas al eje) es UN solo vidrio grande transparente cutout con
-marco metalico perimetral del tier y sello verde de slime (textura nueva
-liquid_<metal>_pipe_window.png), sin travesanos ni subdivisiones por canal;
-detras se ven los tubos internos. Las flechas de flujo (#side =
-liquid_<metal>_pipe_arm.png recortada) van una por cara y se rotan segun
-out/in. Las puntas muestran una rejilla de bocas oscuras 2x1/2x2/3x2/3x3
-(textura liquid_<metal>_pipe_mouth.png: marco, anillo fino slime y hueco) en
-un receso; las bocas de los brazos quedan ocultas al unir dos tramos del mismo
-grosor.
-
-Por cada bloque: 13 modelos de 1x (legado) o 21 modelos de 2x-16x (nucleo de
-carcasa con vidrio enrejado en las 6 caras, 6 tapas de punta, 12 brazos x out/in
-y 2 overlays de flujo flow_z/flow_y con flechas y canales internos de vidrio
-visibles a traves del cristal); blockstate multipart (13 entradas en 1x; 52 en
-2x-16x con tapas y flujos condicionados por las conexiones), icono de item
-16x16 con la carcasa, rejilla de bocas al frente y vidrio con marco en las
-caras visibles, receta (1x: tuberia fisica 1x + 4 cristales + 1 bola de slime;
-2x/4x/8x/16x: 8 lingotes alrededor del grosor anterior; solo 2x rinde 2), loot
-table, tag de pico, textos completos en en_us, es_es y es_mx con nombres Tier
-1-5 y el tanque de prueba. Sin oxidacion ni encerado de cobre en liquidos.
+Cuatro metales x cinco grosores (20 bloques e items; 16x Tier 5, cubo completo
+0..16 y menores proporcionales 5.45..10.55, 4.40..11.60, 3.20..12.80 y
+1.70..14.30). TODOS los grosores usan placas metalicas cerradas: sin cristal,
+sin ventana, sin canales visibles y sin franjas de slime. Cada plantilla de
+nucleo/brazo es una caja con caras #frame (placa 16x16 plana de 2-3 tonos,
+borde perimetral oscuro, centro liso y 4 remaches claros) proyectada en UV
+sobre la cara completa del bloque para que las uniones sean borde contra borde
+continuas; la tapa de punta (una plantilla por grosor, rotada en el cliente a
+las 6 caras) lleva placa + una caja de boca #mouth por canal (1/2/4/6/9) con
+marco grueso y hueco oscuro profundo. El Cobre tiene 4 etapas de oxidacion
+(none/exposed/weathered/oxidized) y encerado con panal que detiene la
+oxidacion. El acople de liquidos usa la misma placa y el reductor escalonado.
 
 Uso: python tools/gen_liquid.py
 """
@@ -88,29 +76,6 @@ WHITE = (232, 250, 255)
 STEEL_LIGHT = (208, 218, 228)
 STEEL = (132, 146, 160)
 STEEL_DARK = (66, 78, 92)
-# Sello verde de slime en la union marco/vidrio (core, arm, cap e iconos).
-SLIME_LIGHT = (156, 232, 96)
-SLIME = (92, 198, 66)
-SLIME_DARK = (44, 128, 42)
-# Anillos interiores visibles (indices 1 y 2) sobre el vidrio de core/arm.
-SLIME_RINGS = (1, 2)
-# Pixeles de la gota que nunca se pisan al pintar el anillo interior del core.
-CORE_DROPLET_GUARD = frozenset(((2, 5), (2, 8), (13, 10)))
-
-OPPOSITE = {"north": "south", "south": "north", "west": "east", "east": "west",
-            "up": "down", "down": "up"}
-# Rotaciones de las 4 caras laterales del vidrio de un brazo para que la flecha
-# de la textura apunte hacia fuera (out); in suma 180 grados.
-ROT_OUT = {
-    "north": {"down": 180, "up": 0, "west": 270, "east": 90},
-    "south": {"down": 0, "up": 180, "west": 90, "east": 270},
-    "east": {"down": 90, "up": 90, "north": 270, "south": 90},
-    "west": {"down": 270, "up": 270, "north": 90, "south": 270},
-    "up": {"north": 0, "south": 0, "west": 0, "east": 0},
-    "down": {"north": 180, "south": 180, "west": 180, "east": 180},
-}
-
-
 def read_json(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
@@ -143,32 +108,6 @@ def blend(color, accent, amount):
     return tuple(int(round(color[k] * (1.0 - amount) + accent[k] * amount)) for k in range(3))
 
 
-def slime_seal_color(x, y, lo_x, hi_x, lo_y, hi_y):
-    """Color del anillo de sello verde de slime (o None si cae fuera)."""
-    if not (lo_x <= x <= hi_x and lo_y <= y <= hi_y):
-        return None
-    on_x = x in (lo_x, hi_x)
-    on_y = y in (lo_y, hi_y)
-    if not (on_x or on_y):
-        return None
-    if on_x and on_y:
-        return SLIME_DARK
-    if x == lo_x or y == lo_y:
-        return SLIME_LIGHT if (x + y) % 3 == 0 else SLIME
-    if x == hi_x or y == hi_y:
-        return SLIME if (x + y) % 3 == 0 else SLIME_DARK
-    return SLIME
-
-
-def inner_slime_color(x, y):
-    """Color del sello interior visible de core/arm (anillos 1 y 2)."""
-    for index in SLIME_RINGS:
-        lo, hi = index, 15 - index
-        if x in (lo, hi) or y in (lo, hi):
-            return slime_seal_color(x, y, lo, hi, lo, hi)
-    return None
-
-
 def droplet_color(x, y):
     """Gota de agua azulada para el centro del vidrio (o None)."""
     dx = x - 7.5
@@ -189,349 +128,202 @@ def droplet_color(x, y):
     return None
 
 
-def transform_texture(src_path, kind):
-    width, height, pixels = decode_png(src_path)
-    out = bytearray(pixels)
-    for y in range(height):
-        for x in range(width):
-            r, g, b, a = get_px(pixels, width, x, y)
-            if a == 0:
-                if kind == "core":
-                    drop = droplet_color(x, y)
-                    if drop is not None:
-                        set_px(out, width, x, y, drop + (255,))
-                        continue
-                if kind in ("core", "arm"):
-                    keep = kind == "core" and (x, y) in CORE_DROPLET_GUARD
-                    band = None if keep else inner_slime_color(x, y)
-                    if band is not None:
-                        set_px(out, width, x, y, band + (255,))
-                continue
-            color = (r, g, b)
-            if kind == "frame":
-                if (x + y) % 4 == 0:
-                    color = blend(color, BLUE, 0.62)
-                elif (x * 2 + y) % 7 == 0:
-                    color = blend(color, CYAN, 0.42)
-            elif kind == "arm":
-                border = x in (0, 15) or y in (0, 15)
-                lum = (r + g + b) / 3.0
-                if not border:
-                    if lum > 150:
-                        color = blend(color, LIGHT, 0.78)
-                    elif (x + y) % 5 == 0:
-                        color = blend(color, CYAN, 0.55)
-                elif (x + y) % 6 == 0:
-                    color = blend(color, BLUE, 0.42)
-            elif kind == "cap":
-                inner = 2 <= x <= 13 and 2 <= y <= 13
-                if inner:
-                    ring = max(abs(x - 7.5), abs(y - 7.5))
-                    if ring <= 2.4:
-                        color = CYAN if (x + y) % 3 == 0 else LIGHT
-                    elif ring <= 4.6:
-                        color = blend(color, BLUE, 0.68)
-                    else:
-                        color = blend(color, BLUE, 0.34)
-            elif kind == "core":
-                if x in (0, 15) or y in (0, 15):
-                    color = blend(color, BLUE, 0.5)
-                elif (x + 2 * y) % 5 == 0:
-                    color = blend(color, CYAN, 0.5)
-            # Sello verde de slime justo en el borde interior marco/vidrio.
-            # En core y arm el anillo exterior 0/15 queda bajo las barras 3D y
-            # los anillos interiores 1 y 2 se pintan sobre pixeles
-            # transparentes (arriba) para verse por dentro del marco; en cap
-            # es el anillo interior 2..13 que rodea la ventana (sin gota).
-            seal = None
-            if kind in ("core", "arm"):
-                seal = slime_seal_color(x, y, 0, 15, 0, 15)
-            elif kind == "cap":
-                seal = slime_seal_color(x, y, 2, 13, 2, 13)
-            if seal is not None:
-                color = seal
-            set_px(out, width, x, y, color + (255,))
-    return width, height, out
+# Paletas de placas metalicas H8-F9: 2-3 tonos planos por metal/etapa.
+def _c(hex_value):
+    return (int(hex_value[0:2], 16), int(hex_value[2:4], 16), int(hex_value[4:6], 16))
+
+
+STAGE_PALETTES = {
+    "copper": {
+        "none": {"base": _c("c57550"), "dark": _c("a45438"), "rivet": _c("efae89")},
+        "exposed": {"base": _c("b08a6c"), "dark": _c("8a6a54"), "rivet": _c("d8b89a")},
+        "weathered": {"base": _c("8eaa96"), "dark": _c("6c8878"), "rivet": _c("b8d2c0")},
+        "oxidized": {"base": _c("6fa18a"), "dark": _c("4f7f6c"), "rivet": _c("a6d0bd")},
+    },
+    "iron": {
+        "none": {"base": _c("b8bec5"), "dark": _c("929aa3"), "rivet": _c("e6e9ed")},
+    },
+    "gold": {
+        "none": {"base": _c("f2a000"), "dark": _c("ce8500"), "rivet": _c("ffca45")},
+    },
+    "netherite": {
+        "none": {"base": _c("705972"), "dark": _c("544157"), "rivet": _c("a68ca8")},
+    },
+}
+STAGE_SUFFIX = {"none": "", "exposed": "exposed", "weathered": "weathered",
+                "oxidized": "oxidized"}
+
+
+def texture_prefix(metal_id, stage="none"):
+    suffix = STAGE_SUFFIX.get(stage, stage)
+    return f"liquid_{metal_id}{'_' + suffix if suffix else ''}_pipe_"
+
+
+def _dark_stage(pal):
+    base, dark, rivet = pal["base"], pal["dark"], pal["rivet"]
+    hole = tuple(int(c * 0.28) for c in dark)
+    wall = tuple(int(c * 0.55) for c in dark)
+    return base, dark, rivet, hole, wall
+
+
+def plate_pixels(pal):
+    """Placa 16x16 plana: borde perimetral oscuro, centro liso y 4 remaches claros."""
+    base, dark, rivet, _, _ = _dark_stage(pal)
+    pixels = bytearray(16 * 16 * 4)
+    rivets = {(3, 3): rivet, (4, 3): rivet, (3, 4): rivet, (4, 4): rivet,
+              (11, 3): rivet, (12, 3): rivet, (11, 4): rivet, (12, 4): rivet,
+              (3, 11): rivet, (4, 11): rivet, (3, 12): rivet, (4, 12): rivet,
+              (11, 11): rivet, (12, 11): rivet, (11, 12): rivet, (12, 12): rivet}
+    for y in range(16):
+        for x in range(16):
+            d = min(x, y, 15 - x, 15 - y)
+            if d <= 1:
+                color = dark
+            else:
+                color = rivets.get((x, y), base)
+            set_px(pixels, 16, x, y, color + (255,))
+    return pixels
+
+
+def mouth_pixels_for(pal):
+    """Boca 16x16: marco grueso metalico, pared y hueco profundo oscuro."""
+    base, dark, rivet, hole, wall = _dark_stage(pal)
+    pixels = bytearray(16 * 16 * 4)
+    for y in range(16):
+        for x in range(16):
+            d = min(x, y, 15 - x, 15 - y)
+            if d == 0:
+                color = dark
+            elif d <= 2:
+                color = base
+                if (x, y) in ((1, 1), (14, 1), (1, 14), (14, 14)):
+                    color = rivet
+            elif d == 3:
+                color = dark
+            elif d == 4:
+                color = wall
+            else:
+                color = hole
+                # un leve bisel mas oscuro en el borde superior izquierdo del hueco
+                if (x <= 6 and y == 5) or (y <= 6 and x == 5):
+                    color = tuple(max(0, c - 6) for c in hole)
+            set_px(pixels, 16, x, y, color + (255,))
+    return pixels
 
 
 def generate_pipe_textures():
+    """Genera placas y bocas metalicas por metal y etapa de oxidacion del Cobre."""
     block_tex = os.path.join(ASSETS, "textures", "block")
-    for metal in METALS:
-        src_prefix = f"{metal['src_prefix']}pipe_"
-        dst_prefix = f"liquid_{metal['id']}_pipe_"
-        for kind in ("frame", "core", "arm", "cap"):
-            src = os.path.join(block_tex, f"{src_prefix}{kind}.png")
-            width, height, pixels = transform_texture(src, kind)
-            write_png(os.path.join(block_tex, f"{dst_prefix}{kind}.png"),
-                      width, height, pixels)
+    # Retira texturas obsoletas de cristal/ventana/canal/flechas de liquidos.
+    for name in list(os.listdir(block_tex)):
+        if name.startswith("liquid_") and name.endswith(".png"):
+            if not (name.endswith("_pipe_frame.png") or name.endswith("_pipe_mouth.png")):
+                os.remove(os.path.join(block_tex, name))
+    for metal_id, stages in STAGE_PALETTES.items():
+        for stage, pal in stages.items():
+            prefix = texture_prefix(metal_id, stage)
+            write_png(os.path.join(block_tex, f"{prefix}frame.png"), 16, 16,
+                      plate_pixels(pal))
+            write_png(os.path.join(block_tex, f"{prefix}mouth.png"), 16, 16,
+                      mouth_pixels_for(pal))
 
 
-def icon_for(metal, thickness_index):
-    width = height = 16
-    pixels = bytearray(width * height * 4)
-    light, base, dark = metal["palette"]
-    border = 2 if thickness_index <= 2 else 3
+def generate_casing_textures():
+    # H8-F9: una sola familia de placas/bocas para todos los grosores.
+    return
 
-    def put(x, y, color):
-        if 0 <= x < width and 0 <= y < height:
-            set_px(pixels, width, x, y, color)
 
-    # Marco metalico con banda azulada.
-    for y in range(2, 14):
-        for x in range(1, 15):
-            edge = (x < 1 + border or x > 14 - border
-                    or y < 2 + border or y > 13 - border)
-            if edge:
-                if (x, y) in ((1, 2), (14, 2), (1, 13), (14, 13)):
-                    continue
-                if x <= 2 or y <= 3:
-                    color = light if (x + y) % 3 else blend(light, BLUE, 0.45)
-                elif x >= 13 or y >= 12:
-                    color = dark
-                else:
-                    color = base
-                if (x + y) % 5 == 0:
-                    color = blend(color, BLUE, 0.45)
-                put(x, y, color + (255,))
-            else:
-                # Ventana de vidrio azulada con gota.
-                drop = droplet_color(x - 1, y - 1)
-                if drop is not None:
-                    color = drop
-                elif (x + y) % 2 == 0:
-                    color = blend(BLUE_DARK, BLUE, 0.35)
-                else:
-                    color = BLUE_DARK
-                put(x, y, color + (255,))
-    # Sello verde de slime en el borde interior del marco, sin tocar la gota
-    # ni los puntos de grosor de la base.
-    for y in range(height):
-        for x in range(width):
-            seal = slime_seal_color(x, y, border, 15 - border, border + 1, 14 - border)
-            if seal is not None:
-                put(x, y, seal + (255,))
-    # Puntos de grosor (1..5) en la base del marco; el 5 usa cinco puntos
-    # centrados en el marco ancho (misma separacion de 2 px).
-    if thickness_index >= 5:
-        dots = (4, 6, 8, 10, 12)
-    else:
-        dots = tuple(5 + i * 2 for i in range(thickness_index))
-    for x in dots:
-        put(x, 13, LIGHT + (255,))
-    return width, height, pixels
+def _metal_shades(metal):
+    # Compatibilidad con utilidades antiguas: paleta base del metal.
+    pal = STAGE_PALETTES[metal["id"]]["none"]
+    base, dark, rivet, hole, wall = _dark_stage(pal)
+    return {"light": rivet, "base": base, "dark": dark,
+            "hole": hole, "hole_deep": hole, "hole_edge": wall}
 
 
 def _put_icon(pixels, width, x, y, color):
     if 0 <= x < width and 0 <= y < 16:
-        set_px(pixels, width, x, y, color + (255,))
+        set_px(pixels, width, x, y, tuple(color) + (255,))
 
 
-def _metal_shades(metal):
-    light, base, dark = metal["palette"]
-    hole = blend(dark, (0, 0, 0), 0.55)
-    return {
-        "light": light, "base": base, "dark": dark,
-        "hole": hole,
-        "hole_deep": blend(hole, (0, 0, 0), 0.35),
-        "hole_edge": blend(hole, base, 0.18),
-    }
-
-
-def mouth_pixels(metal):
-    """Textura 16x16 de una boca de canal: marco metal, anillo slime y hueco."""
-    light, base, dark = metal["palette"]
-    shades = _metal_shades(metal)
-    pixels = bytearray(16 * 16 * 4)
-    for y in range(16):
-        for x in range(16):
-            d = min(x, y, 15 - x, 15 - y)
-            if d <= 1:
-                if d == 0 and ((x == 0 and y == 0) or (x == 15 and y == 0)):
-                    color = blend(base, light, 0.55)
-                elif y <= 1 and x <= 1:
-                    color = blend(base, light, 0.40)
-                elif y >= 14 or x >= 14:
-                    color = blend(base, dark, 0.40)
-                else:
-                    color = blend(base, light if y <= 1 else dark, 0.25)
-            elif d == 2:
-                # Anillo fino de sello verde de slime alrededor del hueco.
-                if x == 2 and y == 2:
-                    color = SLIME_LIGHT
-                elif x == 13 and y == 13:
-                    color = SLIME_DARK
-                elif y == 2 and x <= 8:
-                    color = SLIME_LIGHT
-                elif x == 2 and y <= 8:
-                    color = SLIME_LIGHT
-                elif y == 13 and x >= 7:
-                    color = SLIME_DARK
-                elif x == 13 and y >= 7:
-                    color = SLIME_DARK
-                else:
-                    color = SLIME
+def _draw_icon_mouth(pixels, ox, oy, cell, pal):
+    base, dark, rivet, hole, wall = _dark_stage(pal)
+    for dy in range(cell):
+        for dx in range(cell):
+            x, y = ox + dx, oy + dy
+            if dx in (0, cell - 1) or dy in (0, cell - 1):
+                color = dark
             else:
-                color = shades["hole"]
-                if y <= 5 or x <= 5:
-                    color = blend(shades["hole"], (0, 0, 0), 0.28)
-                elif y >= 11 or x >= 11:
-                    color = blend(shades["hole"], dark, 0.28)
-            set_px(pixels, 16, x, y, color + (255,))
-    return 16, 16, pixels
+                color = wall if (dx == 1 and dy == 1 and cell >= 4) else hole
+            _put_icon(pixels, 16, x, y, color)
 
 
-def window_pixels(metal):
-    """Textura 16x16 de vidrio grande: sello slime perimetral y centro cutout."""
-    light, base, dark = metal["palette"]
+def icon_for(metal, thickness_index):
+    """Icono 16x16 de 1x: placa metalica con borde oscuro, remaches y boca central."""
+    pal = STAGE_PALETTES[metal["id"]]["none"]
+    base, dark, rivet, hole, wall = _dark_stage(pal)
     pixels = bytearray(16 * 16 * 4)
-    for y in range(16):
-        for x in range(16):
-            d = min(x, y, 15 - x, 15 - y)
+    rivets = {(3, 3), (4, 3), (3, 4), (4, 4), (11, 3), (12, 3), (11, 4), (12, 4),
+              (3, 11), (4, 11), (3, 12), (4, 12), (11, 11), (12, 11), (11, 12), (12, 12)}
+    for y in range(2, 14):
+        for x in range(1, 15):
+            d = min(x - 1, 14 - x, y - 2, 13 - y)
             if d <= 1:
-                # Banda fina de sello verde de slime entre el marco y el vidrio.
-                if d == 0:
-                    color = SLIME_LIGHT if (x + y) < 15 else SLIME_DARK
-                else:
-                    color = SLIME if (x + y) % 3 else blend(SLIME, SLIME_LIGHT, 0.45)
-                set_px(pixels, 16, x, y, color + (255,))
-            elif (x, y) in ((3, 3), (4, 3), (3, 4)):
-                # Pequeno brillo de cristal; el resto del centro es transparente.
-                color = LIGHT if (x, y) == (3, 3) else CYAN
-                set_px(pixels, 16, x, y, color + (255,))
-            # else: queda alpha 0 (cutout) para ver los tubos internos
-    return 16, 16, pixels
-
-
-def channel_pixels(metal):
-    """Textura 16x16 de un tubo/canal interno opaco: borde oscuro y fluido azul."""
-    light, base, dark = metal["palette"]
-    pixels = bytearray(16 * 16 * 4)
-    edge = blend(dark, (0, 0, 0), 0.45)
-    edge_hi = blend(dark, base, 0.25)
-    for y in range(16):
-        for x in range(16):
-            d = min(x, y, 15 - x, 15 - y)
-            if d <= 1:
-                color = edge
-                if d == 0 and (x <= 1 or y <= 1):
-                    color = edge_hi
+                color = dark
+            elif 4 <= x <= 11 and 5 <= y <= 10:
+                ed = min(x - 4, 11 - x, y - 5, 10 - y)
+                color = dark if ed == 0 else (wall if ed == 1 else hole)
             else:
-                # Fluido azulado con brillo arriba-izquierda y sombra al fondo.
-                dx = (x - 7.5) / 5.5
-                dy = (y - 7.5) / 5.5
-                r = (dx * dx + dy * dy) ** 0.5
-                if x <= 4 and y <= 4:
-                    color = WHITE if (x + y) <= 7 else LIGHT
-                elif r < 0.30:
-                    color = LIGHT if (x + y) <= 14 else CYAN
-                elif r < 0.55:
-                    color = CYAN if (x + y) % 2 == 0 else BLUE
-                elif r < 0.80:
-                    color = BLUE if (x + y) % 2 == 0 else blend(BLUE, BLUE_DARK, 0.45)
-                else:
-                    color = BLUE_DARK
-            set_px(pixels, 16, x, y, color + (255,))
+                color = rivet if (x, y) in rivets else base
+            _put_icon(pixels, 16, x, y, color)
     return 16, 16, pixels
-
-
-def generate_casing_textures():
-    """Texturas nuevas por metal para las carcasas 2x..16x: boca y vidrio."""
-    block_tex = os.path.join(ASSETS, "textures", "block")
-    for metal in METALS:
-        for kind, builder in (("mouth", mouth_pixels), ("window", window_pixels),
-                              ("channel", channel_pixels)):
-            width, height, pixels = builder(metal)
-            write_png(os.path.join(block_tex, f"liquid_{metal['id']}_pipe_{kind}.png"),
-                      width, height, pixels)
-
-
-def draw_socket_cell(pixels, ox, oy, cell, shades):
-    """Pinta una boca en miniatura para el icono: marco, anillo slime y hueco."""
-    light, base, dark = shades["light"], shades["base"], shades["dark"]
-    hole, hole_deep, hole_edge = shades["hole"], shades["hole_deep"], shades["hole_edge"]
-    if cell >= 4:
-        pattern = (
-            (blend(light, WHITE, 0.20), SLIME_LIGHT, SLIME, base),
-            (SLIME_LIGHT, hole_deep, hole, SLIME),
-            (SLIME, hole, hole_edge, SLIME_DARK),
-            (base, SLIME, SLIME_DARK, dark),
-        )
-        for dy, row in enumerate(pattern):
-            for dx, color in enumerate(row):
-                _put_icon(pixels, 16, ox + dx, oy + dy, color)
-    else:
-        row0 = (blend(light, WHITE, 0.18), SLIME_LIGHT, base)
-        row1 = (SLIME_LIGHT, hole_deep, SLIME)
-        row2 = (base, SLIME_DARK, dark)
-        for dy, row in enumerate((row0, row1, row2)):
-            for dx, color in enumerate(row):
-                _put_icon(pixels, 16, ox + dx, oy + dy, color)
 
 
 def bundle_icon_for(metal, tag):
-    """Icono 16x16: carcasa obliqua con bocas al frente y vidrio con marco."""
+    """Icono 16x16: placa metalica cerrada con bocas al frente y remaches."""
+    pal = STAGE_PALETTES[metal["id"]]["none"]
+    base, dark, rivet, hole, wall = _dark_stage(pal)
     lay = LG.icon_layout(tag)
-    width = height = 16
-    pixels = bytearray(width * height * 4)
-    shades = _metal_shades(metal)
-    light, base, dark = shades["light"], shades["base"], shades["dark"]
+    pixels = bytearray(16 * 16 * 4)
     x0, y0, fw, fh = lay["front"]
     depth = lay["depth"]
-    glass_colors = (CYAN, LIGHT, blend(CYAN, BLUE, 0.45), WHITE, CYAN, BLUE)
-
-    # Cara derecha: marco metal oscuro con un vidrio grande y sello slime.
-    frame_r = blend(base, dark, 0.42)
-    right_glass = (blend(CYAN, BLUE, 0.35), blend(CYAN, BLUE, 0.55),
-                   blend(LIGHT, BLUE, 0.35), blend(CYAN, BLUE, 0.45))
+    light_face = tuple(min(255, int(c * 1.10)) for c in base)
+    right_face = tuple(int(c * 0.82) for c in base)
+    # Cara derecha: placa metalica mas oscura con borde y un remache.
     for k in range(1, depth + 1):
         xx = x0 + fw - 1 + k
         lo_y, hi_y = y0 - k, y0 + fh - 1 - k
         for yy in range(lo_y, hi_y + 1):
-            if k == depth:
-                color = blend(frame_r, dark, 0.35)
-            elif yy == lo_y or yy == hi_y:
-                color = blend(frame_r, light, 0.28) if yy == lo_y else blend(frame_r, dark, 0.25)
-            elif k == 1:
-                color = right_glass[(xx + yy) % len(right_glass)]
+            if k == depth or yy in (lo_y, hi_y):
+                color = dark
             else:
-                color = SLIME_LIGHT if yy <= lo_y + 1 else (
-                    SLIME_DARK if yy >= hi_y - 1 else
-                    (SLIME if (xx + yy) % 2 == 0 else blend(SLIME, SLIME_LIGHT, 0.35)))
-            _put_icon(pixels, width, xx, yy, color)
-
-    # Cara superior: marco metal claro con un vidrio grande y sello slime.
-    frame_t = blend(light, base, 0.35)
-    top_glass = (glass_colors[0], glass_colors[1], glass_colors[4], glass_colors[2])
+                color = right_face
+                if yy in (lo_y + 2, hi_y - 2) and k in (2, max(2, depth - 1)):
+                    color = rivet
+            _put_icon(pixels, 16, xx, yy, color)
+    # Cara superior: placa mas clara con borde y remaches.
     for k in range(1, depth + 1):
         yy = y0 - k
         lo_x, hi_x = x0 + k, x0 + fw - 1 + k
         for xx in range(lo_x, hi_x + 1):
-            if k == depth:
-                color = blend(frame_t, WHITE, 0.25)
-            elif xx == lo_x or xx == hi_x:
-                color = blend(frame_t, light, 0.30) if xx == lo_x else blend(frame_t, base, 0.30)
-            elif k == 1:
-                color = top_glass[(xx + yy) % len(top_glass)]
+            if k == depth or xx in (lo_x, hi_x):
+                color = dark
             else:
-                color = SLIME_LIGHT if xx <= lo_x + 1 else (
-                    SLIME_DARK if xx >= hi_x - 1 else
-                    (SLIME if (xx + yy) % 2 == 0 else blend(SLIME, SLIME_LIGHT, 0.35)))
-            _put_icon(pixels, width, xx, yy, color)
-
-    # Cara frontal: marco macizo y rejilla de bocas.
+                color = light_face
+                if xx in (lo_x + 2, hi_x - 2) and k in (2, max(2, depth - 1)):
+                    color = rivet
+            _put_icon(pixels, 16, xx, yy, color)
+    # Cara frontal: placa con marco oscuro y rejilla de bocas metalicas.
     for yy in range(y0, y0 + fh):
         for xx in range(x0, x0 + fw):
-            color = base
-            if (xx + yy) % 5 == 0:
-                color = blend(base, light, 0.18)
-            if yy == y0 or xx == x0:
-                color = blend(base, light, 0.42)
-            elif yy == y0 + fh - 1 or xx == x0 + fw - 1:
-                color = blend(base, dark, 0.42)
-            _put_icon(pixels, width, xx, yy, color)
+            if xx in (x0, x0 + fw - 1) or yy in (y0, y0 + fh - 1):
+                color = dark
+            else:
+                color = base
+            _put_icon(pixels, 16, xx, yy, color)
     for cx, cy, cell in lay["cells"]:
-        draw_socket_cell(pixels, cx, cy, cell, shades)
-    return width, height, pixels
+        _draw_icon_mouth(pixels, cx, cy, cell, pal)
+    return 16, 16, pixels
 
 
 def generate_tank_assets():
@@ -669,97 +461,52 @@ def _model(textures, elements):
     }
 
 
-LIQ_TEMPLATE_SLOTS = {"frame": "frame", "window": "window", "side": "side",
-                      "channel": "channel", "mouth": "mouth"}
+LIQ_TEMPLATE_SLOTS = {"frame": "frame", "mouth": "mouth"}
 
 
-def build_bundle_core_elements(cols, rows):
-    """Elementos de la plantilla de nucleo (un vidrio grande con marco por cara)."""
-    metrics = LG.metrics(cols, rows)
-    elements = []
-    for spec in LG.core_elements(cols, rows):
-        box = LG.place_local(spec["face"], spec["u"], spec["v"], spec["d"], metrics)
-        if spec["kind"] == "glass":
-            faces = {spec["face"]: {"texture": "#window", "uv": [0, 0, 16, 16]}}
-        else:
-            faces = _full_faces("#frame")
-        elements.append(_element(box, faces))
-    return elements
+def _liq_face(texture):
+    return {"texture": texture, "uv": [0, 0, 16, 16]}
 
 
-def build_bundle_tip_elements(face, cols, rows):
-    """Elementos de la plantilla de tapa de punta (placa + bocas)."""
-    elements = [_element(LG.tip_plate_box(face, cols, rows), _full_faces("#frame"))]
-    for box in LG.tip_socket_boxes(face, cols, rows):
-        elements.append(_element(box, {face: {"texture": "#mouth", "uv": [0, 0, 16, 16]}}))
-    return elements
+def build_core_elements(tag):
+    """Nucleo: un cubo metalico cerrado con placa en las 6 caras."""
+    return [_element(LG.core_box(tag),
+                     {side: _liq_face("#frame") for side in SIDES})]
 
 
-def build_bundle_flow_elements(flow_axis, cols, rows):
-    """Elementos de la plantilla de flujo: flechas #side + tubos #channel."""
-    layout = LG.flow_elements(flow_axis, cols, rows)
-    elements = []
-    for arrow in layout["arrows"]:
-        face = {"texture": "#side", "uv": list(LG.ARROW_UV)}
-        if arrow["rotation"]:
-            face["rotation"] = arrow["rotation"]
-        elements.append(_element(arrow["box"], {arrow["face"]: face}))
-    for box in layout["tubes"]:
-        elements.append(_element(box, _full_faces("#channel")))
-    return elements
+def build_arm_elements(tag, side):
+    """Brazo: prolongacion de la misma seccion hasta la cara, sin tapas internas."""
+    return [_element(LG.arm_box(tag, side),
+                     {face: _liq_face("#frame") for face in LG.arm_faces(side)})]
 
 
-def build_bundle_arm_elements(side, cols, rows, arrow="out"):
-    """Elementos de la plantilla de brazo (labio, bocas, vidrio, flecha, tubos)."""
-    elements = []
-    for box in LG.arm_rim_boxes(side, cols, rows):
-        elements.append(_element(box, _full_faces("#frame")))
-    for box in LG.arm_socket_boxes(side, cols, rows):
-        elements.append(_element(box, {side: {"texture": "#mouth", "uv": [0, 0, 16, 16]}}))
-    inner = OPPOSITE[side]
-    if not LG.arm_is_glazed(side, cols, rows):
-        faces = {s: {"texture": "#frame", "uv": [0, 0, 16, 16]}
-                 for s in SIDES if s != inner}
-        elements.append(_element(LG.arm_body_box(side, cols, rows), faces))
-    else:
-        elements.append(_element(LG.arm_backing_box(side, cols, rows), _full_faces("#frame")))
-        frame_faces = {s: {"texture": "#frame", "uv": [0, 0, 16, 16]}
-                       for s in SIDES if s != inner}
-        for lateral in LG.arm_lateral_frames(side, cols, rows, arrow):
-            normal = lateral["normal"]
-            for spec in lateral["specs"]:
-                if spec["kind"] == "glass":
-                    elements.append(_element(
-                        spec["box"], {normal: {"texture": "#window", "uv": [0, 0, 16, 16]}}))
-                else:
-                    elements.append(_element(spec["box"], frame_faces))
-            if lateral["arrow"] is not None:
-                face = {"texture": "#side", "uv": list(LG.ARROW_UV)}
-                if lateral["arrow"]["rotation"]:
-                    face["rotation"] = lateral["arrow"]["rotation"]
-                elements.append(_element(lateral["arrow"]["box"], {normal: face}))
-        for box in LG.arm_inner_tubes(side, cols, rows):
-            elements.append(_element(box, _full_faces("#channel")))
+def build_tip_elements(tag):
+    """Tapa de punta (base sur): placa + una caja/trama de boca por canal."""
+    plate, mouths = LG.tip_geometry(tag)
+    elements = [_element(plate, {"south": _liq_face("#frame")})]
+    for box in mouths:
+        elements.append(_element(box, {"south": _liq_face("#mouth")}))
     return elements
 
 
 def write_liquid_templates():
-    """Una plantilla por grosor/tipo/direccion (60 en total); sin copias por metal."""
+    """Plantillas de liquidos H8-F9: core+tipo por grosor y 6 brazos (salvo 16x)."""
+    geo_dir = os.path.join(ASSETS, "models", "block", "geo")
+    if os.path.isdir(geo_dir):
+        for name in os.listdir(geo_dir):
+            if name.startswith("liq_") and name.endswith(".json"):
+                os.remove(os.path.join(geo_dir, name))
     geometries = {}
-    for tag in ("2x", "4x", "8x", "16x"):
-        cols, rows = LG.BUNDLES[tag]
+    for tag in LG.THICKNESSES:
         MT.write_template(f"liq_{tag}_core", LIQ_TEMPLATE_SLOTS,
-                          build_bundle_core_elements(cols, rows))
-        for side in SIDES:
-            MT.write_template(f"liq_{tag}_arm_{side}", LIQ_TEMPLATE_SLOTS,
-                              build_bundle_arm_elements(side, cols, rows))
-            MT.write_template(f"liq_{tag}_tip_{side}", LIQ_TEMPLATE_SLOTS,
-                              build_bundle_tip_elements(side, cols, rows))
-        for kind in ("z", "y"):
-            MT.write_template(f"liq_{tag}_flow_{kind}", LIQ_TEMPLATE_SLOTS,
-                              build_bundle_flow_elements(kind, cols, rows))
+                          build_core_elements(tag))
+        MT.write_template(f"liq_{tag}_tip", LIQ_TEMPLATE_SLOTS,
+                          build_tip_elements(tag))
+        if tag != "16x":
+            for side in SIDES:
+                MT.write_template(f"liq_{tag}_arm_{side}", LIQ_TEMPLATE_SLOTS,
+                                  build_arm_elements(tag, side))
         geometries.update(MT.register_liquid_geometry(tag))
-    geometries.update(MT.register_item_geometry("1x"))
     return geometries
 
 
@@ -776,16 +523,20 @@ def generate_models_and_blocks():
         for thickness_index, (tag, suffix) in enumerate(THICKNESSES, start=1):
             block_id = f"{metal['block']}{suffix}"
             MT.proxy_blockstate(block_id)
-            if tag == "1x":
-                blocks_bindings[block_id] = {
-                    "kind": "liquid1", "geom": "item_1x",
-                    "palettes": {"default": MT.liquid_palette(metal["id"])},
-                }
+            if metal["id"] == "copper":
+                palettes = MT.liquid_oxidation_palettes("copper")
+                palette_property = "oxidation"
             else:
-                blocks_bindings[block_id] = {
-                    "kind": "liquid_bundle", "geom": f"liq_{tag}",
-                    "palettes": {"default": MT.liquid_bundle_palette(metal["id"])},
-                }
+                palettes = {"default": MT.liquid_palette(metal["id"])}
+                palette_property = None
+            binding = {
+                "kind": "liquid1" if tag == "1x" else "liquid_bundle",
+                "geom": f"liq_{tag}",
+                "palettes": palettes,
+            }
+            if palette_property is not None:
+                binding["palette_property"] = palette_property
+            blocks_bindings[block_id] = binding
             write_json(os.path.join(item_models, f"{block_id}.json"), {
                 "parent": "minecraft:item/generated",
                 "textures": {"layer0": f"linepipes:item/{block_id}"},
@@ -829,7 +580,7 @@ def generate_models_and_blocks():
                 }],
             })
     MT.update_bindings(geometries=geometries, blocks=blocks_bindings)
-    return 60
+    return len(geometries)
 
 
 def update_tag_and_lang():

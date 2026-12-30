@@ -35,6 +35,7 @@ final class PipeModelBindings {
     private static Map<String, Geometry> geometries;
     private static Map<String, BlockDef> blocks;
     private static Map<String, Map<Integer, String>> couplingTextures;
+    private static boolean liquidPlaceholderMetal;
 
     private PipeModelBindings() {
     }
@@ -82,6 +83,7 @@ final class PipeModelBindings {
                         paletteProperty, Collections.unmodifiableMap(palettes)));
             }
             Map<String, Map<Integer, String>> couplingMap = new LinkedHashMap<>();
+            boolean placeholderMetal = false;
             if (root.has("couplings") && root.get("couplings").isJsonObject()) {
                 for (Map.Entry<String, JsonElement> family
                     : root.getAsJsonObject("couplings").entrySet()) {
@@ -89,6 +91,10 @@ final class PipeModelBindings {
                         continue;
                     }
                     JsonObject familyObject = family.getValue().getAsJsonObject();
+                    if ("liquid".equals(family.getKey())
+                        && familyObject.has("placeholder_metal")) {
+                        placeholderMetal = familyObject.get("placeholder_metal").getAsBoolean();
+                    }
                     if (!familyObject.has("tiers") || !familyObject.get("tiers").isJsonObject()) {
                         continue;
                     }
@@ -113,6 +119,7 @@ final class PipeModelBindings {
             geometries = Collections.unmodifiableMap(geomMap);
             blocks = Collections.unmodifiableMap(blockMap);
             couplingTextures = Collections.unmodifiableMap(couplingMap);
+            liquidPlaceholderMetal = placeholderMetal;
         } catch (Exception exception) {
             throw new IllegalStateException("No se pudieron leer los enlaces de modelos de LinePipes", exception);
         }
@@ -141,10 +148,10 @@ final class PipeModelBindings {
         return "linepipes:block/port_collar";
     }
 
-    /** True si el acople de liquidos usa aun el placeholder metalico parametrizable. */
+    /** True solo si model_bindings.json marca aun el placeholder metalico antiguo. */
     static boolean liquidCouplingPlaceholder() {
         load();
-        return couplingTextures.containsKey("liquid");
+        return liquidPlaceholderMetal;
     }
 
     /** Todas las ubicaciones de plantilla que el cliente debe hornear una sola vez. */

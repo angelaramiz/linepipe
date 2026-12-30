@@ -336,7 +336,8 @@ def check_model_budget(check):
                                     '"inventory".equals(location.getVariant())')),
         ("DynamicPipeBakedModel.java", ("implements IDynamicBakedModel", "class DynamicPipeBakedModel",
                                         "getRenderTypes", "RenderType.cutout()", "retexture(",
-                                        "rotate(", "flowSign", "ArmState.IN", "FlowArrow.IN")),
+                                        "rotate(", "addLiquid(", "tipRotation(", "arm.connected()",
+                                        "projectPlate", "ROT_UP")),
         ("PipeModelBindings.java", ("model_bindings.json", "record Geometry", "record BlockDef",
                                     "templateLocations")),
     ):
@@ -1839,7 +1840,7 @@ def validate_casing_blockstate(check, label, state, block_id, metal, tag_name):
 
 
 def check_liquids(check):
-    """Valida recursos y contrato Java de las 20 tuberias de liquidos H6-F1."""
+    """Valida recursos y contrato Java de las 20 tuberias de liquidos H8-F9."""
     langs = {name: load_json(os.path.join(ASSETS, "lang", name + ".json"))
              for name in ("en_us", "es_es", "es_mx")}
     tag = load_json(os.path.join(RES, "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json"))
@@ -1863,95 +1864,187 @@ def check_liquids(check):
         for thick_tag, _ in LIQUID_THICKNESSES:
             check(f"linepipes.thickness.{thick_tag}" in langs[lang],
                   f"liquidos: falta linepipes.thickness.{thick_tag} en {lang}")
-    model_count = 0
-    template_count = 0
-    block_ids = []
-    expected_tex = liq_template_textures()
-    # Plantillas de carcasa: una sola copia por grosor (independiente del metal).
-    for tag_name, _suffix in LIQUID_THICKNESSES:
-        if tag_name == "1x":
-            item_core = load_geo("item_1x_core")
-            check(item_core.get("render_type") == "minecraft:cutout"
-                  and len(item_core.get("elements", [])) == 13,
-                  "liquidos: plantilla 1x compartida inesperada")
-            continue
-        cols, rows = LG.layout(tag_name)
-        core = load_geo(f"liq_{tag_name}_core")
-        validate_casing_core(check, f"plantilla liq_{tag_name}_core", core, cols, rows, expected_tex)
-        core_elements = core.get("elements", [])
-        arms = {}
-        for arm in SIDES:
-            data = load_geo(f"liq_{tag_name}_arm_{arm}")
-            validate_casing_arm(check, f"plantilla liq_{tag_name}_arm_{arm}", data,
-                                arm, "out", cols, rows, tag_name, expected_tex)
-            arms[arm] = data.get("elements", [])
-            if core_elements:
-                check(not coplanar_overlaps(core_elements, arms[arm]),
-                      f"liquidos: plantilla liq_{tag_name}_arm_{arm} coplanar con el nucleo")
-        flows = {}
-        for kind in ("z", "y"):
-            flow = load_geo(f"liq_{tag_name}_flow_{kind}")
-            validate_casing_flow(check, f"plantilla liq_{tag_name}_flow_{kind}", flow,
-                                 kind, cols, rows, expected_tex)
-            flows[kind] = flow.get("elements", [])
-            if core_elements:
-                check(not coplanar_overlaps(core_elements, flows[kind]),
-                      f"liquidos: plantilla liq_{tag_name}_flow_{kind} coplanar con el nucleo")
-        tips = {}
-        for face in SIDES:
-            tip = load_geo(f"liq_{tag_name}_tip_{face}")
-            validate_casing_tip(check, f"plantilla liq_{tag_name}_tip_{face}", tip,
-                                face, cols, rows, expected_tex)
-            tips[face] = tip.get("elements", [])
-            if core_elements:
-                check(not coplanar_overlaps(core_elements, tips[face]),
-                      f"liquidos: plantilla liq_{tag_name}_tip_{face} coplanar con el nucleo")
-            for kind, fl in flows.items():
-                check(not coplanar_overlaps(fl, tips[face]),
-                      f"liquidos: plantilla liq_{tag_name}_tip_{face} coplanar con flow_{kind}")
-        check(not coplanar_overlaps(tips["north"], tips["south"]),
-              f"liquidos: plantillas de tapa norte y sur de {tag_name} coplanares")
-        for kind, fl in flows.items():
-            bad = [side for side in SIDES if coplanar_overlaps(fl, arms[side])]
-            check(not bad, f"liquidos: flow_{kind} de {tag_name} coplanar con brazos {bad}")
-        for face, tip_els in tips.items():
-            bad = [side for side, arm_els in arms.items()
-                   if side != face and coplanar_overlaps(tip_els, arm_els)]
-            check(not bad, f"liquidos: tapa {face} de {tag_name} coplanar con brazos {bad}")
-        arm_issues = []
-        for i, side_a in enumerate(SIDES):
-            for side_b in SIDES[i + 1:]:
-                if coplanar_overlaps(arms[side_a], arms[side_b]):
-                    arm_issues.append((side_a, side_b))
-        check(not arm_issues, f"liquidos: brazos de {tag_name} coplanares entre si {arm_issues}")
-        template_count += 1 + len(SIDES) + len(SIDES) + 2
 
+    expected_slots = {"particle": MT.SENTINEL["frame"], "frame": MT.SENTINEL["frame"],
+                      "mouth": MT.SENTINEL["mouth"]}
+    template_count = 0
+    for tag_name, _suffix in LIQUID_THICKNESSES:
+        lo, hi = LG.shell_bounds(tag_name)
+        cols, rows = LG.layout(tag_name)
+        channels = cols * rows
+        # Nucleo: 1 cubo metalico de 6 caras #frame.
+        core_path = os.path.join(ASSETS, "models", "block", "geo", f"liq_{tag_name}_core.json")
+        check(os.path.isfile(core_path), f"liquidos: falta liq_{tag_name}_core")
+        if os.path.isfile(core_path):
+            core = load_json(core_path)
+            check(core.get("render_type") == "minecraft:cutout"
+                  and core.get("textures") == expected_slots,
+                  f"liquidos: liq_{tag_name}_core texturas/render_type inesperados")
+            els = core.get("elements", [])
+            check(len(els) == 1, f"liquidos: liq_{tag_name}_core debe tener 1 elemento")
+            if els:
+                el = els[0]
+                box = tuple(round(v, 3) for v in el["from"] + el["to"])
+                want = tuple(round(v, 3) for v in LG.core_box(tag_name))
+                check(box == want, f"liquidos: liq_{tag_name}_core caja {box} != {want}")
+                check(set(el.get("faces", {})) == set(SIDES)
+                      and all(f.get("texture") == "#frame" for f in el["faces"].values()),
+                      f"liquidos: liq_{tag_name}_core caras inesperadas")
+                spans = [hi - lo] * 3
+                if tag_name == "16x":
+                    check(all(abs(x - 16.0) < 1e-4 for x in spans),
+                          f"liquidos: 16x debe ser cubo completo 0..16 ({spans})")
+            template_count += 1
+        # Tapa de punta: 1 placa + N bocas (canales del grosor).
+        tip_path = os.path.join(ASSETS, "models", "block", "geo", f"liq_{tag_name}_tip.json")
+        check(os.path.isfile(tip_path), f"liquidos: falta liq_{tag_name}_tip")
+        if os.path.isfile(tip_path):
+            tip = load_json(tip_path)
+            els = tip.get("elements", [])
+            check(tip.get("render_type") == "minecraft:cutout"
+                  and tip.get("textures") == expected_slots,
+                  f"liquidos: liq_{tag_name}_tip texturas/render_type inesperados")
+            check(len(els) == 1 + channels,
+                  f"liquidos: liq_{tag_name}_tip {len(els)} elementos (esperados {1 + channels})")
+            if els:
+                plate = els[0]
+                check(set(plate.get("faces", {})) == {"south"}
+                      and plate["faces"]["south"].get("texture") == "#frame",
+                      f"liquidos: liq_{tag_name}_tip placa inesperada")
+                mouths = els[1:]
+                check(all(set(m.get("faces", {})) == {"south"}
+                          and m["faces"]["south"].get("texture") == "#mouth"
+                          for m in mouths),
+                      f"liquidos: liq_{tag_name}_tip bocas sin #mouth")
+                plate_box = LG.tip_geometry(tag_name)[0]
+                check(tuple(_rbox(_el_box(plate))) == tuple(_rbox(plate_box)),
+                      f"liquidos: liq_{tag_name}_tip placa fuera de su sitio")
+                exp_mouths = sorted(tuple(_rbox(b)) for b in LG.tip_geometry(tag_name)[1])
+                act_mouths = sorted(tuple(_rbox(_el_box(m))) for m in mouths)
+                check(act_mouths == exp_mouths,
+                      f"liquidos: liq_{tag_name}_tip bocas fuera de su rejilla")
+                all_els = els
+                coords = [c for e in all_els for key in ("from", "to") for c in e[key]]
+                check(min(coords) >= -1e-6 and max(coords) <= 16.0 + 1e-6,
+                      f"liquidos: liq_{tag_name}_tip fuera de 0..16")
+                check(not coplanar_overlaps(all_els),
+                      f"liquidos: liq_{tag_name}_tip con caras coplanares")
+            template_count += 1
+        if tag_name != "16x":
+            for side in SIDES:
+                arm_path = os.path.join(ASSETS, "models", "block", "geo",
+                                        f"liq_{tag_name}_arm_{side}.json")
+                check(os.path.isfile(arm_path),
+                      f"liquidos: falta liq_{tag_name}_arm_{side}")
+                if not os.path.isfile(arm_path):
+                    continue
+                arm = load_json(arm_path)
+                els = arm.get("elements", [])
+                check(len(els) == 1,
+                      f"liquidos: liq_{tag_name}_arm_{side} debe tener 1 elemento (sin vidrio)")
+                if els:
+                    el = els[0]
+                    box = tuple(round(v, 3) for v in el["from"] + el["to"])
+                    want = tuple(round(v, 3) for v in LG.arm_box(tag_name, side))
+                    check(box == want,
+                          f"liquidos: liq_{tag_name}_arm_{side} caja {box} != {want}")
+                    check(set(el.get("faces", {})) == set(LG.arm_faces(side))
+                          and all(f.get("texture") == "#frame"
+                                  for f in el["faces"].values()),
+                          f"liquidos: liq_{tag_name}_arm_{side} caras inesperadas")
+                    check(not coplanar_overlaps(els),
+                          f"liquidos: liq_{tag_name}_arm_{side} coplanar")
+                template_count += 1
+        geo = bindings().get("geometries", {}).get(f"liq_{tag_name}", {})
+        expected_parts = 2 + (0 if tag_name == "16x" else 6)
+        check(set(geo.get("slots", {}).keys()) == {"frame", "mouth"},
+              f"liquidos: liq_{tag_name} ranuras inesperadas {sorted(geo.get('slots', {}))}")
+        check(len(geo.get("parts", {})) == expected_parts,
+              f"liquidos: liq_{tag_name} piezas {len(geo.get('parts', {}))} != {expected_parts}")
+        check(set(geo.get("parts", {}).keys()) ==
+              ({"core", "tip"} | (set() if tag_name == "16x" else
+                                  {f"arm_{s}" for s in SIDES})),
+              f"liquidos: liq_{tag_name} piezas inesperadas")
+
+    # Texturas H8-F9: placas y bocas opacas, sin cristal, ventana ni slime.
+    expected_tex = []
     for metal in LIQUID_METALS:
-        tex_prefix = f"liquid_{metal['id']}_pipe_"
-        for kind, mode in (("frame", "opaque"), ("core", "glass"), ("arm", "glass"),
-                           ("cap", "opaque"), ("mouth", "opaque"), ("window", "glass"),
-                           ("channel", "opaque")):
-            rel = f"textures/block/{tex_prefix}{kind}.png"
-            check(os.path.exists(os.path.join(ASSETS, rel)), f"liquidos: falta textura {rel}")
-            if os.path.exists(os.path.join(ASSETS, rel)):
-                check_png_alpha(check, rel, mode)
-        check_mouth_texture(check, f"textures/block/{tex_prefix}mouth.png")
-        check_window_texture(check, f"textures/block/{tex_prefix}window.png")
-        check_channel_texture(check, f"textures/block/{tex_prefix}channel.png")
+        stages = ("none", "exposed", "weathered", "oxidized") if metal["id"] == "copper" else ("none",)
+        for stage in stages:
+            suffix = "" if stage == "none" else f"_{stage}"
+            prefix = f"liquid_{metal['id']}{suffix}_pipe_"
+            for kind in ("frame", "mouth"):
+                expected_tex.append((prefix, kind, stage, metal["id"]))
+    expected_names = {f"{prefix}{kind}.png" for prefix, kind, _, _ in expected_tex}
+    block_tex = os.path.join(ASSETS, "textures", "block")
+    for name in sorted(os.listdir(block_tex)):
+        if name.startswith("liquid_") and name.endswith(".png") and name not in expected_names:
+            check(False, f"liquidos: textura obsoleta de cristal/ventana/slime {name}")
+    for prefix, kind, stage, metal_id in expected_tex:
+        rel = f"textures/block/{prefix}{kind}.png"
+        path = os.path.join(ASSETS, rel)
+        check(os.path.isfile(path), f"liquidos: falta textura {rel}")
+        if not os.path.isfile(path):
+            continue
+        width, height, pixels = decode_png(path)
+        check(width == 16 and height == 16, f"liquidos: {rel} no es 16x16")
+        colors = set()
+        transparent = 0
+        slime = 0
+        for y in range(16):
+            for x in range(16):
+                r, g, b, a = _px_rgba(pixels, width, x, y)
+                colors.add((r, g, b))
+                if a != 255:
+                    transparent += 1
+                # slime verde brillante antiguo (92,198,66): g muy alto y rojo bajo
+                if a == 255 and g >= 150 and g - r >= 60 and g - b >= 45:
+                    slime += 1
+        check(transparent == 0, f"liquidos: {rel} debe ser 100% opaca ({transparent} no opacos)")
+        check(slime == 0, f"liquidos: {rel} conserva pixeles de slime ({slime})")
+        if kind == "frame":
+            check(2 <= len(colors) <= 3,
+                  f"liquidos: {rel} debe usar 2-3 tonos planos (usa {len(colors)})")
+            # borde perimetral mas oscuro que el centro
+            border_lums = [_lum(*_px_rgba(pixels, 16, x, y)[:3])
+                           for y in range(16) for x in range(16)
+                           if min(x, y, 15 - x, 15 - y) <= 1]
+            center_lums = [_lum(*_px_rgba(pixels, 16, x, y)[:3])
+                           for y in range(5, 11) for x in range(5, 11)]
+            check(sum(border_lums) / len(border_lums) < sum(center_lums) / len(center_lums) - 8,
+                  f"liquidos: {rel} sin borde perimetral mas oscuro que el centro")
+            rivets = sum(1 for y in range(16) for x in range(16)
+                         if _lum(*_px_rgba(pixels, 16, x, y)[:3]) >
+                         sum(center_lums) / len(center_lums) + 15)
+            check(rivets >= 8, f"liquidos: {rel} sin remaches claros ({rivets})")
+        else:
+            dark_center = sum(1 for y in range(5, 11) for x in range(5, 11)
+                              if _lum(*_px_rgba(pixels, 16, x, y)[:3]) < 55)
+            check(dark_center >= 30,
+                  f"liquidos: {rel} sin hueco central profundo ({dark_center}/36)")
+            # marco grueso: 4 primeras filas/columnas metalicas (no hueco)
+            frame_dark = sum(1 for y in range(16) for x in range(16)
+                             if min(x, y, 15 - x, 15 - y) <= 2
+                             and _lum(*_px_rgba(pixels, 16, x, y)[:3]) >= 55)
+            check(frame_dark >= 100,
+                  f"liquidos: {rel} sin marco grueso metalico ({frame_dark})")
+
+    model_count = 0
+    block_ids = []
+    for metal in LIQUID_METALS:
         for tag_name, suffix in LIQUID_THICKNESSES:
             block_id = f"{metal['block']}{suffix}"
             block_ids.append(block_id)
             state = assert_proxy_blockstate(check, f"liquidos {block_id}", block_id)
-            bundle = LG.layout(tag_name)
-            if bundle is None:
-                assert_binding(check, f"liquidos {block_id}", block_id, "liquid1", "item_1x",
-                               {"default": MT.liquid_palette(metal["id"])}, None)
+            if metal["id"] == "copper":
+                palettes = MT.liquid_oxidation_palettes("copper")
+                palette_property = "oxidation"
             else:
-                if state is not None:
-                    validate_casing_blockstate(check, block_id, state, block_id, metal, tag_name)
-                assert_binding(check, f"liquidos {block_id}", block_id, "liquid_bundle",
-                               f"liq_{tag_name}",
-                               {"default": MT.liquid_bundle_palette(metal["id"])}, None)
+                palettes = {"default": MT.liquid_palette(metal["id"])}
+                palette_property = None
+            assert_binding(check, f"liquidos {block_id}", block_id,
+                           "liquid1" if tag_name == "1x" else "liquid_bundle",
+                           f"liq_{tag_name}", palettes, palette_property)
             model_count += 1
             item_model_path = os.path.join(ASSETS, "models", "item", block_id + ".json")
             check(os.path.exists(item_model_path), f"liquidos: falta modelo de item {block_id}")
@@ -1961,7 +2054,30 @@ def check_liquids(check):
                       and item_model.get("textures", {}).get("layer0") == f"{MOD}:item/{block_id}",
                       f"liquidos: modelo de item {block_id} inesperado")
             check_png(check, f"textures/item/{block_id}.png", f"icono {block_id}")
-            check_liquid_icon(check, f"textures/item/{block_id}.png", block_id, tag_name)
+            # Icono H8-F9: metalico opaco dentro de la silueta, sin slime ni cristal.
+            icon_path = os.path.join(ASSETS, "textures", "item", block_id + ".png")
+            if os.path.exists(icon_path):
+                w, h, px = decode_png(icon_path)
+                opaque = 0
+                slime = 0
+                blue = 0
+                dark = 0
+                for i in range(0, len(px), 4):
+                    r, g, b, a = px[i], px[i + 1], px[i + 2], px[i + 3]
+                    if a == 255:
+                        opaque += 1
+                        if g >= 150 and g - r >= 60 and g - b >= 45:
+                            slime += 1
+                        if b > r + 25 and b > 70:
+                            blue += 1
+                        if _lum(r, g, b) < 70:
+                            dark += 1
+                    else:
+                        check(a == 0, f"liquidos: icono {block_id} con alpha intermedio")
+                check(opaque >= 80 and slime == 0 and blue == 0 and dark >= 3,
+                      f"liquidos: icono {block_id} no es placa metalica cerrada "
+                      f"(opacos {opaque}, slime {slime}, azul {blue}, huecos {dark})")
+                check_channel_count_icon = True
             recipe_path = os.path.join(RES, "data", MOD, "recipes", block_id + ".json")
             check(os.path.exists(recipe_path), f"liquidos: falta receta {block_id}")
             if os.path.exists(recipe_path):
@@ -2021,8 +2137,8 @@ def check_liquids(check):
     check(len(block_ids) == 20, f"liquidos: se esperaban 20 bloques y hay {len(block_ids)}")
     check(model_count == 20,
           f"liquidos: se esperaban 20 bloques enlazados y hay {model_count}")
-    check(template_count == 60,
-          f"liquidos: se esperaban 60 plantillas de carcasa (4 x 15) y hay {template_count}")
+    check(template_count == 34,
+          f"liquidos: se esperaban 34 plantillas (4*8 + 2) y hay {template_count}")
     for tier in TIERS:
         for rel in (f"recipes/{tier['pipe']}_16x.json",
                     f"blockstates/{tier['pipe']}_16x.json"):
@@ -2100,7 +2216,7 @@ def check_liquids(check):
             check(needle in files["PipeTier.java"], f"liquidos: PipeTier sin {needle}")
         thickness_path = os.path.join(JAVA_DIR, "PipeThickness.java")
         thickness_src = open(thickness_path, encoding="utf-8").read() if os.path.isfile(thickness_path) else ""
-        for needle in ('TITANIC("16x", 16, 64, 1.00F, 15.00F, 9)', "ITEM_VALUES", "LIQUID_VALUES",
+        for needle in ('TITANIC("16x", 16, 64, 0.00F, 16.00F, 9)', "ITEM_VALUES", "LIQUID_VALUES",
                        "liquidChannels()", "tierNumber()"):
             check(needle in thickness_src, f"liquidos: PipeThickness sin {needle}")
         for needle in ("IFluidHandler", "FluidBudget", "pumpSources", "flushPipe",
@@ -2161,6 +2277,7 @@ def check_liquids(check):
     check("liquidos" in lower or "líquidos" in lower, "liquidos: mods.toml debe describir los liquidos")
     check("multi-canal" in lower or "multicanal" in lower,
           "liquidos: mods.toml debe mencionar multi-canal")
+
 
 
 def check_pipe_tier_java(check):

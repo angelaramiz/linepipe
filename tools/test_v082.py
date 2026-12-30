@@ -223,7 +223,7 @@ def check_models(check):
     total_elements = sum(len(json.loads(read(path)).get("elements", [])) for path in all_json)
     check("modelos: hay como maximo 98 JSON de bloque (plantillas geo/ + proxy + tanque) con hasta 1214 elements y 42 bloques enlazados en model_bindings.json (familia Ender unificada sin metal en H7-F1)",
           len(all_names) <= 98 and total_elements <= 1214 and len(bindings.get("blocks", {})) == 42
-          and len(liquid_names) == 60 and len(item_names) == 28,
+          and len(liquid_names) == 34 and len(item_names) == 28,
           f"hay {len(all_names)} JSON (elements {total_elements}, enlaces {len(bindings.get('blocks', {}))}, "
           f"items {len(item_names)}, liquidos {len(liquid_names)})")
     cutout_missing = []
@@ -300,14 +300,11 @@ def check_models(check):
     expected_parts |= {f"item_{tag}_arm_{face}.json" for tag in ("1x", "2x", "4x", "8x")
                        for face in FACE_LOWER.values()}
     expected_parts |= {f"item_{tag}_core.json" for tag in ("1x", "2x", "4x", "8x")}
-    expected_parts |= {f"liq_{tag}_arm_{face}.json" for tag in ("2x", "4x", "8x", "16x")
+    expected_parts |= {f"liq_{tag}_arm_{face}.json" for tag in ("1x", "2x", "4x", "8x")
                        for face in FACE_LOWER.values()}
-    expected_parts |= {f"liq_{tag}_tip_{face}.json" for tag in ("2x", "4x", "8x", "16x")
-                       for face in FACE_LOWER.values()}
-    expected_parts |= {f"liq_{tag}_core.json" for tag in ("2x", "4x", "8x", "16x")}
-    expected_parts |= {f"liq_{tag}_flow_{kind}.json" for tag in ("2x", "4x", "8x", "16x")
-                       for kind in ("z", "y")}
-    check("modelos: 28 plantillas de tuberias fisicas + 60 de carcasas de liquidos + 7 del Adaptador + nucleo inalambrico + proxy + tanque",
+    expected_parts |= {f"liq_{tag}_tip.json" for tag in ("1x", "2x", "4x", "8x", "16x")}
+    expected_parts |= {f"liq_{tag}_core.json" for tag in ("1x", "2x", "4x", "8x", "16x")}
+    check("modelos: 28 plantillas de tuberias fisicas + 34 plantillas de liquidos H8-F9 (core/tapa por grosor y 6 brazos en 1x..8x) + 7 del Adaptador + nucleo inalambrico + proxy + tanque",
           set(all_names) == expected_parts,
           f"faltan {sorted(expected_parts - set(all_names))[:4]}, sobran {sorted(set(all_names) - expected_parts)[:4]}")
     state_dir = os.path.join(ASSETS, "blockstates")

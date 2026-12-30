@@ -51,41 +51,57 @@ def icon(liquid, tier):
     width = height = 16
     px = bytearray(width * height * 4)
     light, base, dark = TIER_COLORS[tier]
-    # Collar escalonado: bloque izquierdo pequeno + derecho grande, con escalon central.
+    hole = tuple(int(c * 0.28) for c in dark)
+    wall = tuple(int(c * 0.55) for c in dark)
+    rivet = light
+    if liquid:
+        # H8-F9: acople de liquidos como reductor escalonado metalico (sin vidrio/slime).
+        for y in range(4, 13):
+            for x in range(2, 15):
+                if 2 <= x <= 6:
+                    inner = 5 <= y <= 10
+                    edge = x in (2, 6) or y in (4, 12)
+                    color = dark if edge else (base if inner else base)
+                    if (x, y) in ((3, 5), (3, 10), (5, 5), (5, 10)):
+                        color = rivet
+                elif 7 <= x <= 8:
+                    inner = 6 <= y <= 9
+                    color = dark if not inner else base
+                else:
+                    inner = 5 <= y <= 10
+                    edge = x in (9, 14) or y in (4, 12)
+                    color = dark if edge else base
+                    if (x, y) in ((10, 5), (13, 5), (10, 10), (13, 10)):
+                        color = rivet
+                    elif inner and (x == 11 or x == 12) and (y == 7 or y == 8):
+                        color = wall if (y == 7) else hole
+                px[(y * width + x) * 4:(y * width + x) * 4 + 4] = bytes(color + (255,))
+        for i in range(tier):
+            if 3 + i * 2 < 14:
+                x = 3 + i * 2
+                px[(14 * width + x) * 4:(14 * width + x) * 4 + 4] = bytes(rivet + (255,))
+        return width, height, px
+    # Item coupling: icono historico con collar y acento dorado.
     for y in range(4, 12):
         for x in range(2, 7):
             inner = 5 <= y <= 10 and x in (3, 4, 5) and x != 2
             color = (dark if (x + y) % 2 == 0 else base) if not inner else blend(base, dark, 0.25)
-            set_px(px, x, y, color + (255,))
+            px[(y * width + x) * 4:(y * width + x) * 4 + 4] = bytes(color + (255,))
         for x in range(9, 14):
             inner = y in (5, 6, 9, 10) and 10 <= x <= 12
             if inner:
-                if liquid:
-                    color = BLUE_LIGHT if (x + y) % 2 == 0 else BLUE_GLASS
-                    if (x, y) in ((10, 5), (11, 5)):
-                        color = SLIME if liquid else GOLD_DOT
-                else:
-                    color = GOLD_DOT if (x + y) % 2 == 0 else blend(base, GOLD_DOT, 0.45)
+                color = GOLD_DOT if (x + y) % 2 == 0 else blend(base, GOLD_DOT, 0.45)
             else:
                 color = light if (x == 9 or y == 4) else (dark if (x == 13 or y == 11) else base)
-            set_px(px, x, y, color + (255,))
-    # Escalon central que une los dos calibres.
+            px[(y * width + x) * 4:(y * width + x) * 4 + 4] = bytes(color + (255,))
     for y in range(5, 11):
         color = light if y in (5, 6) else (dark if y in (10, 11) else base)
-        set_px(px, 7, y, color + (255,))
-        set_px(px, 8, y, blend(color, dark, 0.25) + (255,))
-    if liquid:
-        for y in range(6, 10):
-            set_px(px, 6, y, SLIME_DARK + (255,))
-            set_px(px, 9, y, SLIME_DARK + (255,))
-        set_px(px, 6, 6, SLIME + (255,))
-        set_px(px, 9, 6, SLIME + (255,))
-    else:
-        set_px(px, 6, 7, GOLD_DOT + (255,))
-        set_px(px, 9, 8, GOLD_DOT + (255,))
-    # Puntos de tier.
+        for x, c in ((7, color), (8, blend(color, dark, 0.25))):
+            px[(y * width + x) * 4:(y * width + x) * 4 + 4] = bytes(c + (255,))
+    for x, y in ((6, 7), (9, 8)):
+        px[(y * width + x) * 4:(y * width + x) * 4 + 4] = bytes(GOLD_DOT + (255,))
     for i in range(tier):
-        set_px(px, 3 + i * 2, 13, GOLD_DOT + (255,))
+        px[(13 * width + (3 + i * 2)) * 4:(13 * width + (3 + i * 2)) * 4 + 4] = bytes(GOLD_DOT + (255,))
     return width, height, px
 
 
@@ -152,14 +168,18 @@ def update_coupling_bindings():
         tex = f"linepipes:block/{prefix}port_collar"
         if tier <= 3:
             item_tiers[str(tier)] = {"metal": metal, "texture": tex}
-        liquid_tiers[str(tier)] = {"metal": metal, "texture": tex, "placeholder": True}
+        # H8-F9: acople de liquidos con la misma placa metalica que las tuberias.
+        liquid_tiers[str(tier)] = {
+            "metal": metal,
+            "texture": f"linepipes:block/liquid_{metal}_pipe_frame",
+        }
     liquid_layouts = {}
-    for tag in ("2x", "4x", "8x", "16x"):
+    for tag in ("1x", "2x", "4x", "8x", "16x"):
         cols, rows = LG.layout(tag)
         m = LG.metrics(cols, rows)
         face = LG.face_bounds("north", m)
         cells = LG.tip_face_cells("north", cols, rows, m)
-        body = LG.arm_body_box("south", cols, rows)
+        body = LG.core_box(tag) if tag == "16x" else LG.arm_body_box("south", cols, rows)
         liquid_layouts[tag] = {
             "cols": cols, "rows": rows,
             "channels": cols * rows,
@@ -174,7 +194,6 @@ def update_coupling_bindings():
         "item": {"tiers": item_tiers, "geometry": "PipeCouplingShapes.itemBoxes",
                  "max_thickness_by_tier": {"1": "2x", "2": "4x", "3": "8x"}},
         "liquid": {"tiers": liquid_tiers, "geometry": "PipeCouplingShapes.liquidBoxes",
-                   "placeholder_metal": True,
                    "max_thickness_by_tier": {"1": "2x", "2": "4x", "3": "8x", "4": "16x"},
                    "layouts": liquid_layouts},
     }

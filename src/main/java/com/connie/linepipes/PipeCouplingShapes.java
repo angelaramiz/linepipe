@@ -115,46 +115,11 @@ public final class PipeCouplingShapes {
         return out;
     }
 
-    /** Huella (lowU, highU, lowV, highV) de una carcasa de liquidos en una cara. */
+    /** Huella (lowU, highU, lowV, highV) de la carcasa cuadrada de liquidos (H8-F9). */
     public static float[] liquidFootprint(PipeThickness thickness, Direction face) {
-        if (thickness == PipeThickness.NORMAL) {
-            float low = thickness.low();
-            float high = thickness.high();
-            return new float[] {low, high, low, high};
-        }
-        int cols;
-        int rows;
-        int ordinal = thickness.ordinal();
-        if (ordinal == 1) {
-            cols = 2;
-            rows = 1;
-        } else if (ordinal == 2) {
-            cols = 2;
-            rows = 2;
-        } else if (ordinal == 3) {
-            cols = 3;
-            rows = 2;
-        } else {
-            cols = 3;
-            rows = 3;
-        }
-        float wx = cols * 4.2F + (cols - 1) * 1.0F;
-        float hy = rows * 4.2F + (rows - 1) * 1.0F;
-        float x0 = 8.0F - wx / 2.0F;
-        float x1 = 8.0F + wx / 2.0F;
-        float y0 = 8.0F - hy / 2.0F;
-        float y1 = 8.0F + hy / 2.0F;
-        float z0 = 8.0F - wx / 2.0F;
-        float z1 = 8.0F + wx / 2.0F;
-        float bz0 = 8.0F - hy / 2.0F;
-        float bz1 = 8.0F + hy / 2.0F;
-        if (face == Direction.NORTH || face == Direction.SOUTH) {
-            return new float[] {x0, x1, y0, y1};
-        }
-        if (face == Direction.WEST || face == Direction.EAST) {
-            return new float[] {y0, y1, z0, z1};
-        }
-        return new float[] {x0, x1, bz0, bz1};
+        float low = thickness.low();
+        float high = thickness.high();
+        return new float[] {low, high, low, high};
     }
 
     /** Numero de canales (celdas) de la huella de un grosor de liquidos. */

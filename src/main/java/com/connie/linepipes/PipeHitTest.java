@@ -130,19 +130,18 @@ public final class PipeHitTest {
                 return new Hit(Part.PORT, direction);
             }
         }
-        boolean bundle = liquid && thickness != PipeThickness.NORMAL;
         // 2. Brazos conectados en su direccion real.
         for (Direction direction : Direction.values()) {
             if (!isArmConnected(state, direction)) {
                 continue;
             }
-            float[] arm = armBox(direction, thickness, bundle);
+            float[] arm = armBox(direction, thickness);
             if (contains(arm, xPx, yPx, zPx)) {
                 return new Hit(Part.ARM, direction);
             }
         }
         // 3. Nucleo.
-        float[] core = coreBox(thickness, bundle);
+        float[] core = coreBox(thickness);
         if (contains(core, xPx, yPx, zPx)) {
             return new Hit(Part.CORE, clickedFace);
         }
@@ -174,39 +173,24 @@ public final class PipeHitTest {
         return 0;
     }
 
-    /** Caja del nucleo en pixeles 0..16: [minX,minY,minZ,maxX,maxY,maxZ]. */
-    public static float[] coreBox(PipeThickness thickness, boolean bundle) {
-        if (!bundle) {
-            float low = thickness.low();
-            float high = thickness.high();
-            return new float[] {low, low, low, high, high, high};
-        }
-        BundleDims dims = bundleDims(thickness);
-        return new float[] {dims.x0, dims.y0, dims.z0, dims.x1, dims.y1, dims.z1};
+    /** Caja del nucleo en pixeles 0..16: seccion cuadrada por grosor (H8-F9). */
+    public static float[] coreBox(PipeThickness thickness) {
+        float low = thickness.low();
+        float high = thickness.high();
+        return new float[] {low, low, low, high, high, high};
     }
 
-    /** Caja de un brazo en pixeles 0..16. */
-    public static float[] armBox(Direction direction, PipeThickness thickness, boolean bundle) {
-        if (!bundle) {
-            float low = thickness.low();
-            float high = thickness.high();
-            return switch (direction) {
-                case NORTH -> new float[] {low, low, 0, high, high, low};
-                case SOUTH -> new float[] {low, low, high, high, high, 16};
-                case WEST -> new float[] {0, low, low, low, high, high};
-                case EAST -> new float[] {high, low, low, 16, high, high};
-                case DOWN -> new float[] {low, 0, low, high, low, high};
-                case UP -> new float[] {low, high, low, high, 16, high};
-            };
-        }
-        BundleDims d = bundleDims(thickness);
+    /** Caja de un brazo en pixeles 0..16: misma seccion cuadrada hasta la cara. */
+    public static float[] armBox(Direction direction, PipeThickness thickness) {
+        float low = thickness.low();
+        float high = thickness.high();
         return switch (direction) {
-            case NORTH -> new float[] {d.x0 - d.b, d.y0 - d.b, 0, d.x1 + d.b, d.y1 + d.b, d.z0};
-            case SOUTH -> new float[] {d.x0 - d.b, d.y0 - d.b, d.z1, d.x1 + d.b, d.y1 + d.b, 16};
-            case WEST -> new float[] {0, d.y0 - d.b, d.z0 - d.b, d.x0, d.y1 + d.b, d.z1 + d.b};
-            case EAST -> new float[] {d.x1, d.y0 - d.b, d.z0 - d.b, 16, d.y1 + d.b, d.z1 + d.b};
-            case DOWN -> new float[] {d.x0 - d.b, 0, d.bz0 - d.b, d.x1 + d.b, d.y0, d.bz1 + d.b};
-            case UP -> new float[] {d.x0 - d.b, d.y1, d.bz0 - d.b, d.x1 + d.b, 16, d.bz1 + d.b};
+            case NORTH -> new float[] {low, low, 0, high, high, low};
+            case SOUTH -> new float[] {low, low, high, high, high, 16};
+            case WEST -> new float[] {0, low, low, low, high, high};
+            case EAST -> new float[] {high, low, low, 16, high, high};
+            case DOWN -> new float[] {low, 0, low, high, low, high};
+            case UP -> new float[] {low, high, low, high, 16, high};
         };
     }
 
@@ -214,57 +198,6 @@ public final class PipeHitTest {
         return x >= box[0] - 1e-3F && x <= box[3] + 1e-3F
             && y >= box[1] - 1e-3F && y <= box[4] + 1e-3F
             && z >= box[2] - 1e-3F && z <= box[5] + 1e-3F;
-    }
-
-    private static final class BundleDims {
-        float x0;
-        float x1;
-        float y0;
-        float y1;
-        float z0;
-        float z1;
-        float bz0;
-        float bz1;
-        float b;
-    }
-
-    private static BundleDims bundleDims(PipeThickness thickness) {
-        int cols;
-        int rows;
-        switch (thickness) {
-            case WIDE -> {
-                cols = 2;
-                rows = 1;
-            }
-            case HUGE -> {
-                cols = 2;
-                rows = 2;
-            }
-            case COLOSSAL -> {
-                cols = 3;
-                rows = 2;
-            }
-            default -> {
-                cols = 3;
-                rows = 3;
-            }
-        }
-        float tube = 4.2F;
-        float gap = 1.0F;
-        float bulge = 0.02F;
-        float wx = cols * tube + (cols - 1) * gap;
-        float hy = rows * tube + (rows - 1) * gap;
-        BundleDims d = new BundleDims();
-        d.x0 = 8.0F - wx / 2.0F;
-        d.x1 = 8.0F + wx / 2.0F;
-        d.y0 = 8.0F - hy / 2.0F;
-        d.y1 = 8.0F + hy / 2.0F;
-        d.z0 = d.x0;
-        d.z1 = d.x1;
-        d.bz0 = 8.0F - hy / 2.0F;
-        d.bz1 = 8.0F + hy / 2.0F;
-        d.b = bulge;
-        return d;
     }
 
     /** Direccion normalizada para una cara pulsada (nunca null si hay cara). */

@@ -22,7 +22,7 @@ public enum PipeThickness implements StringRepresentable {
     WIDE("2x", 2, 8, 4.40F, 11.60F, 2),
     HUGE("4x", 4, 16, 3.20F, 12.80F, 4),
     COLOSSAL("8x", 8, 32, 1.70F, 14.30F, 6),
-    TITANIC("16x", 16, 64, 1.00F, 15.00F, 9);
+    TITANIC("16x", 16, 64, 0.00F, 16.00F, 9);
 
     /** Grosores disponibles para tuberías de ítems (1x, 2x, 4x y 8x). */
     public static final List<PipeThickness> ITEM_VALUES = List.of(NORMAL, WIDE, HUGE, COLOSSAL);
