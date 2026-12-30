@@ -229,9 +229,17 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
             palette = palettes.values().iterator().next();
         }
         List<BakedQuad> result = new ArrayList<>(raw.size());
+        boolean armPart = part.startsWith("arm_");
+        Direction armOut = armPart ? directionFromPart(part) : null;
         for (BakedQuad quad : raw) {
             BakedQuad rotated = rotation == Rotation.NONE ? quad : rotate(quad, rotation);
-            result.add(retexture(rotated, palette, in));
+            String slot = slotBySentinel.get(quad.getSprite().contents().name().toString());
+            // H8-F7: la tapa #cap del extremo del brazo cae en la junta entre dos
+            // bloques conectados; es una cara interna y no debe dibujarse.
+            if (armPart && "cap".equals(slot)) {
+                continue;
+            }
+            result.add(retexture(rotated, palette, in, armPart && "side".equals(slot) ? armOut : null));
         }
         if (FIRST_BUILD_LOGGED.compareAndSet(false, true)) {
             LinePipes.LOGGER.info("LinePipes cliente: primer componente dinamico horneado ({} quads, "
@@ -252,7 +260,27 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         return sprite;
     }
 
+    /** Direccion del brazo a partir del nombre de plantilla, o null si no es un brazo. */
+    private static Direction directionFromPart(String part) {
+        int underscore = part.indexOf('_');
+        if (underscore < 0 || underscore + 1 >= part.length()) {
+            return null;
+        }
+        String name = part.substring(underscore + 1);
+        for (Direction direction : Direction.values()) {
+            if (direction.getName().equals(name)) {
+                return direction;
+            }
+        }
+        return null;
+    }
+
     private BakedQuad retexture(BakedQuad quad, Map<String, String> palette, boolean in) {
+        return retexture(quad, palette, in, null);
+    }
+
+    private BakedQuad retexture(BakedQuad quad, Map<String, String> palette, boolean in,
+                                Direction armSideOut) {
         TextureAtlasSprite oldSprite = quad.getSprite();
         String slot = slotBySentinel.get(oldSprite.contents().name().toString());
         if (slot == null) {
@@ -270,6 +298,26 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
             int uv = vertex * 8 + 4;
             float u = oldSprite.getUOffset(Float.intBitsToFloat(source[uv]));
             float v = oldSprite.getVOffset(Float.intBitsToFloat(source[uv + 1]));
+            if (armSideOut != null) {
+                // H8-F7: recorta 1 texel del borde en el extremo exterior del
+                // brazo para que el borde claro del cristal no forme una placa
+                // en la junta con la tuberia vecina; la union queda continua.
+                float along = Float.intBitsToFloat(source[vertex * 8 + armSideOut.getAxis().ordinal()]);
+                boolean outer = armSideOut.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                        ? along > 0.999F : along < 0.001F;
+                if (outer) {
+                    if (u > 8.0F) {
+                        u = 15.0F;
+                    } else if (u < 8.0F) {
+                        u = 1.0F;
+                    }
+                    if (v > 8.0F) {
+                        v = 15.0F;
+                    } else if (v < 8.0F) {
+                        v = 1.0F;
+                    }
+                }
+            }
             if (flip) {
                 u = 16.0F - u;
                 v = 16.0F - v;

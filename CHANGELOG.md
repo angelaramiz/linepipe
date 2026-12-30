@@ -672,3 +672,10 @@ Primera versión jugable del prototipo.
 - **Filtros por cara** por objeto, etiqueta (`#etiqueta`) o mod (`@mod`), con reglas de permitir o negar.
 - **Comandos:** `/linepipes info`, `run`, `mode`, `priority`, `order`, `filter` y `recipes`.
 - **Persistencia** de la configuración de cada cara en el bloque de la tubería.
+
+### H8-F7 - Uniones continuas sin placa blanca/azul palida (mismo 1.2.0)
+
+- **Causa:** cada brazo conectado dibujaba su tapa `#cap` en el plano de la junta (dos tapas coplanares enfrentadas, con el brillo azul claro de `*_pipe_cap.png`) y las cuatro caras laterales `#side` muestreaban el borde claro de 1 texel de `*_pipe_arm.png` justo en el extremo exterior; entre los collares de ambos tramos se veia una placa blanca/azul palido con linea oscura en el centro.
+- **Correccion (`DynamicPipeBakedModel`):** al componer un brazo se descartan sus quads `#cap` (cara interna de la junta) y, en las caras laterales `#side`, se recorta 1 texel del borde en el extremo exterior (UV 16->15 o 0->1) antes del giro `in/out` de la flecha. La union queda continua, sin tapas internas ni z-fighting; no se anaden modelos ni elementos (`models/block` sigue en 98 JSON/1,214 elements y `models/item` intacto).
+- **Cara desconectada a mano:** una cara con `CONNECTIONS=false` no dibuja brazo ni tapa; el unico indicador es la ventana del nucleo (`*_pipe_core.png`, centro transparente con borde fino y destellos), nunca una placa blanca solida.
+- **Pruebas/capturas:** `tools/test_h8f7.py` (3/3) comprueba presupuesto, descarte de `#cap`/recorte de `#side` y transparencia de las ventanas; capturas de cliente real antes/despues de la junta Cobre 1x-Cobre 1x y tramo con punta.
