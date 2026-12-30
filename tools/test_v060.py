@@ -687,20 +687,20 @@ def test_drops_both_filters_after_switch(rc, bot, check):
     time.sleep(0.3)
     ground2 = drops(rc, PIPE, radius=5)
     player2 = player_items(rc)
-    # Lo que cae al romper puede quedar en el suelo o ser recogido por el bot
-    # cercano: se mide el delta de inventario para exigir exactamente 1 de cada
-    # objeto (sin duplicar ni perder). El puerto del primer retiro sigue en el
-    # inventario y no cuenta como parte de esta rotura.
+    # H8-F6: al romper la tuberia el puerto y ambos filtros NO caen ni se
+    # destruyen; quedan en el bloque suelto loose_attachment de la posicion.
+    loose = "passed" in rc.cmd(f"execute if block {pos(PIPE)} linepipes:loose_attachment").lower()
+    loose_ports = port_bytes(rc, PIPE)[WEST] == "1b"
     gained = {key: player2.get(key, 0) - before_break_player.get(key, 0)
               for key in set(player2) | set(before_break_player)}
-    ok_break = all(ground2.get(key, 0) + gained.get(key, 0) == 1
-                   and gained.get(key, 0) >= 0
-                   for key in ("linepipes:port", "minecraft:iron_ingot", "minecraft:gold_ingot"))
-    ok_break = ok_break and player2.get("linepipes:port") == 1
+    ok_break = (loose and loose_ports and ground2.get("linepipes:port", 0) == 0
+                and all(gained.get(key, 0) == 0
+                        for key in ("linepipes:port", "minecraft:iron_ingot", "minecraft:gold_ingot"))
+                and player2.get("linepipes:port") == 1)
     ok = ok_remove and ok_break
-    check("Drops tras alternar modo: quitar puerto devuelve el puerto y tira ambos filtros; romper el tubo tira puerto y ambos filtros sin duplicar",
+    check("Drops tras alternar modo: quitar puerto devuelve el puerto y tira ambos filtros; romper el tubo (H8-F6) conserva puerto y filtros en loose_attachment sin soltar nada",
           ok, f"quitar=({ports[WEST]},{player},{ground},{left_extract},{left_insert}) "
-              f"romper=({ground2},{player2})")
+              f"romper=({ground2},{player2},loose={loose},ports={loose_ports})")
 
 
 def main():

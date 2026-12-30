@@ -92,6 +92,26 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         data.merge(PipeDisplayData.build(pipe, accessor.getBlockState()));
     }
 
+    private static Component mixedNetworkLine(CompoundTag data, boolean liquid) {
+        PipeTier bottleneck = PipeTier.byName(data.getString(PipeDisplayData.EFFECTIVE_TIER));
+        PipeThickness thickness = PipeThickness.byId(data.getString(PipeDisplayData.EFFECTIVE_THICKNESS));
+        Component tierName = bottleneck == null
+            ? Component.literal(data.getString(PipeDisplayData.EFFECTIVE_TIER))
+            : bottleneck.label();
+        String thickId = thickness == null ? data.getString(PipeDisplayData.EFFECTIVE_THICKNESS)
+            : thickness.id();
+        if (liquid) {
+            return Component.translatable("linepipes.jade.mixed_liquid_network",
+                tierName, thickId, data.getInt(PipeDisplayData.EFFECTIVE_PER_CYCLE),
+                PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.EFFECTIVE_PER_SECOND)))
+                .withStyle(ChatFormatting.YELLOW);
+        }
+        return Component.translatable("linepipes.jade.mixed_network",
+            tierName, thickId, data.getInt(PipeDisplayData.EFFECTIVE_PER_CYCLE),
+            PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.EFFECTIVE_PER_SECOND)))
+            .withStyle(ChatFormatting.YELLOW);
+    }
+
     @Override
     public IElement getIcon(BlockAccessor accessor, IPluginConfig config, IElement currentIcon) {
         CompoundTag data = accessor.getServerData();
@@ -149,6 +169,9 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 data.getInt(PipeDisplayData.FLUID_PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.FLUID_PER_SECOND)),
                 data.getInt(PipeDisplayData.CHANNEL_CAPACITY)).withStyle(ChatFormatting.GRAY));
+            if (data.getBoolean(PipeDisplayData.MIXED_NETWORK)) {
+                tooltip.add(mixedNetworkLine(data, true));
+            }
             int capacity = data.getInt(PipeDisplayData.CHANNEL_CAPACITY);
             int channelCount = data.getInt(PipeDisplayData.CHANNEL_COUNT);
             ListTag channels = data.getList(PipeDisplayData.CHANNELS, Tag.TAG_COMPOUND);
@@ -204,6 +227,13 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 data.getInt(PipeDisplayData.PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.PER_SECOND)))
                 .withStyle(ChatFormatting.GRAY));
+            if (data.getBoolean(PipeDisplayData.MIXED_NETWORK)) {
+                tooltip.add(mixedNetworkLine(data, false));
+                if (data.getBoolean(PipeDisplayData.IRON_ROUND_ROBIN)) {
+                    tooltip.add(Component.translatable("linepipes.jade.iron_round_robin")
+                        .withStyle(ChatFormatting.GOLD));
+                }
+            }
             Component peer = data.getString(PipeDisplayData.PEER).isEmpty()
                 ? Component.translatable("linepipes.jade.link_none")
                 : Component.literal(data.getString(PipeDisplayData.PEER));
@@ -231,6 +261,13 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             data.getInt(PipeDisplayData.PER_CYCLE),
             PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.PER_SECOND)))
             .withStyle(ChatFormatting.GRAY));
+        if (data.getBoolean(PipeDisplayData.MIXED_NETWORK)) {
+            tooltip.add(mixedNetworkLine(data, false));
+            if (data.getBoolean(PipeDisplayData.IRON_ROUND_ROBIN)) {
+                tooltip.add(Component.translatable("linepipes.jade.iron_round_robin")
+                    .withStyle(ChatFormatting.GOLD));
+            }
+        }
         if (tier == PipeTier.COPPER) {
             CopperOxidation oxidation = CopperOxidation.byName(data.getString(PipeDisplayData.OXIDATION));
             if (oxidation == null) {

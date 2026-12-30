@@ -320,8 +320,8 @@ def check_models(check):
             else:
                 refs += sum(len(v) if isinstance(v, list) else 1
                             for v in state.get("variants", {}).values())
-    check("modelos: una referencia de blockstate por bloque (42 dinamicos + tanque = 43)",
-          refs == 43, f"hay {refs} referencias")
+    check("modelos: una referencia de blockstate por bloque (42 dinamicos + tanque + loose_attachment = 44)",
+          refs == 44, f"hay {refs} referencias")
 
 
 def check_pipe_block(check):
@@ -367,8 +367,8 @@ def check_renderer(check):
     if rotation is None:
         return
 
-    draw_box_match = re.search(r"private static void drawBox\(.*?\n    \}", source, re.S)
-    draw_band_match = re.search(r"private static void drawBandBox\(.*?\n    \}", source, re.S)
+    draw_box_match = re.search(r"(?:private )?static void drawBox\(.*?\n    \}", source, re.S)
+    draw_band_match = re.search(r"(?:private )?static void drawBandBox\(.*?\n    \}", source, re.S)
     box_quads = parse_quads(draw_box_match.group(0), "quad") if draw_box_match else {}
     band_quads = parse_quads(draw_band_match.group(0), "rotatedQuad") if draw_band_match else {}
     check("renderer: drawBox conserva las 6 caras con su orden de vertices original",

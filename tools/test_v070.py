@@ -154,9 +154,11 @@ def measure_cycles(rc, origin, sources, dst, cycles, refill, item="minecraft:iro
 
 def setup_parallel_tiers(rc):
     clean(rc)
+    # H8-F8: dos lineas de metales distintos comparten conexion directa si se
+    # tocan; se deja una fila vacia (z=1) para que sigan siendo paralelas aisladas.
     for z, pipe_block, port, item, amount in (
             (0, "line_pipe", "copper", "minecraft:copper_ingot", 8),
-            (1, "iron_line_pipe", "iron", "minecraft:iron_ingot", 16)):
+            (2, "iron_line_pipe", "iron", "minecraft:iron_ingot", 16)):
         rc.cmd(f"setblock {pos((0, 100, z))} minecraft:barrel")
         rc.cmd(f"setblock {pos((1, 100, z))} linepipes:{pipe_block}")
         rc.cmd(f"setblock {pos((2, 100, z))} minecraft:barrel")
@@ -194,7 +196,7 @@ def test_static_contract(check):
         and "filterGridX()" in sources["PortMenu.java"]
         and "PortTiers" in sources["PipeBlockEntity.java"]
         and "portTier(direction).collarTexture()" in sources["PipePortRenderer.java"]
-        and "other.tier() == ownTier" in sources["PipeBlock.java"]
+        and "other.thickness() == ownThickness" in sources["PipeBlock.java"]
         and "itemsPerCycleAtThickness(thickness)" in sources["LineNetwork.java"]
         and "portTier.itemsPerCycleAtThickness(thickness)" in sources["LineNetwork.java"]
         and "pipeItemFor(tier, thickness)" in sources["LinePipes.java"]
@@ -270,28 +272,29 @@ def test_no_connection_between_tiers(rc, check):
     iron_west = command_ok(rc, f"execute if block {pos((2, 100, 0))} linepipes:iron_line_pipe[west=true]")
     info_d = rc.cmd(f"linepipes info {pos((1, 100, 0))}")
     info_i = rc.cmd(f"linepipes info {pos((2, 100, 0))}")
-    isolated = ("Red de 1 tubos" in info_d and "Red de 1 tubos" in info_i
-                and "tier netherite" in info_d and "tier iron" in info_i)
+    mixed = ("Red de 2 tubos" in info_d and "Red de 2 tubos" in info_i
+             and "tier iron" in info_d and "tier iron" in info_i
+             and "red mixta (cuello de botella iron 1x)" in info_i)
 
     setup_parallel_tiers(rc)
     time.sleep(0.15)
     p0_south = command_ok(rc, f"execute if block {pos((1, 100, 0))} linepipes:line_pipe[south=true]")
-    p1_north = command_ok(rc, f"execute if block {pos((1, 100, 1))} linepipes:iron_line_pipe[north=true]")
+    p1_north = command_ok(rc, f"execute if block {pos((1, 100, 2))} linepipes:iron_line_pipe[north=true]")
     for _ in range(8):
         moved_in_run(rc, (1, 100, 0))
-        moved_in_run(rc, (1, 100, 1))
+        moved_in_run(rc, (1, 100, 2))
     dst0 = count_items(rc, (2, 100, 0))
-    dst1 = count_items(rc, (2, 100, 1))
+    dst1 = count_items(rc, (2, 100, 2))
     info0 = rc.cmd(f"linepipes info {pos((1, 100, 0))}")
-    info1 = rc.cmd(f"linepipes info {pos((1, 100, 1))}")
+    info1 = rc.cmd(f"linepipes info {pos((1, 100, 2))}")
     parallel_ok = (dst0 == {"minecraft:copper_ingot": 8}
                    and dst1 == {"minecraft:iron_ingot": 16}
                    and "tier copper" in info0 and "tier iron" in info1
                    and "Red de 1 tubos" in info0 and "Red de 1 tubos" in info1)
-    ok = (not netherite_east and not iron_west and isolated
+    ok = (netherite_east and iron_west and mixed
           and not p0_south and not p1_north and parallel_ok)
-    check("Tiers distintos no conectan (blockstate y red separada); lineas paralelas cobre/hierro no se mezclan",
-          ok, f"netherite_east={netherite_east} iron_west={iron_west} aisladas={isolated} "
+    check("H8-F8 metales distintos del mismo grosor conectan directo (red mixta con cuello de botella); lineas paralelas separadas no se mezclan",
+          ok, f"netherite_east={netherite_east} iron_west={iron_west} mixta={mixed} "
               f"paralelas_conectadas={p0_south}/{p1_north} dst={dst0}/{dst1} "
               f"info0={info0.splitlines()[:1]} info1={info1.splitlines()[:1]}")
 

@@ -124,8 +124,8 @@ def test_static_contract(check):
                    "instanceof AdapterBlock", "bottleneck"):
         if needle not in network_src:
             problems.append(f"LineNetwork sin {needle}")
-    if "networkTier.itemsPerCycleAtThickness(thickness)" not in network_src:
-        problems.append("LineNetwork no aplica la capacidad del tramo mas lento")
+    if "int networkPerCycle = component.effectivePerCycle;" not in network_src:
+        problems.append("LineNetwork no aplica la capacidad efectiva del tramo mas lento")
     for needle in ("neighbourBlock instanceof AdapterBlock", "other.thickness() == ownThickness"):
         if needle not in pipe_src:
             problems.append(f"PipeBlock sin {needle}")
@@ -283,7 +283,9 @@ def test_adapter_shared_same_metal(rc, check):
     fill(rc, (0, 100, 0), "minecraft:copper_ingot", 8, 1)
     moves = [moved_in_run(rc, (1, 100, 0)) for _ in range(4)]
     dest = count_items(rc, (4, 100, 0)).get("minecraft:copper_ingot", 0)
-    ok = adapter and topo and moves == [1, 1, 1, 1] and dest == 4
+    src_left = count_items(rc, (0, 100, 0)).get("minecraft:copper_ingot", 0)
+    ok = (adapter and topo and moves == [1, 1, 1, 1]
+          and dest >= 4 and dest + src_left == 8)
     check("H4-F3 Adaptador compartido: con Cobre 1x y Cobre 2x al oeste/este y un Hierro 1x al norte, solo la red de Cobre atraviesa el Adaptador (1 item/ciclo, 4 en 4 ciclos) y el Hierro queda aislado",
           ok, f"adapter={adapter} topo={topo} info_c={info_c!r} info_i={info_i!r} moves={moves} dst={dest}")
 

@@ -1138,16 +1138,17 @@ def test_network_same_metal_adapter_capacity(rc, check):
                         f"buffer {buffer} mB/canal.")
             if expected not in body:
                 table_problems.append(f"{metal} {tag}: {body!r} esperado {expected!r}")
-    # 1) Metales distintos no conectan.
+    # 1) H8-F8: metales distintos con el mismo grosor/canales conectan directo.
     iron = (30, Y, 10)
     gold = (31, Y, 10)
     rc.cmd(f"setblock {pos(iron)} linepipes:iron_liquid_line_pipe")
     rc.cmd(f"setblock {pos(gold)} linepipes:gold_liquid_line_pipe")
-    metal_split = (block_has(rc, iron, "linepipes:iron_liquid_line_pipe", "east_arm=none")
-                   and block_has(rc, gold, "linepipes:gold_liquid_line_pipe", "west_arm=none")
-                   and "tier iron" in info(rc, iron) and "tier gold" in info(rc, gold)
-                   and "Red de liquidos de 1 tubos" in info(rc, iron)
-                   and "Red de liquidos de 1 tubos" in info(rc, gold))
+    metal_split = (block_has(rc, iron, "linepipes:iron_liquid_line_pipe", "east_arm=out")
+                   and block_has(rc, gold, "linepipes:gold_liquid_line_pipe", "west_arm=out")
+                   and "tier iron" in info(rc, iron) and "tier iron" in info(rc, gold)
+                   and "Red de liquidos de 2 tubos" in info(rc, iron)
+                   and "Red de liquidos de 2 tubos" in info(rc, gold)
+                   and "red mixta (cuello de botella iron 1x)" in info(rc, iron))
     # 2) Grosores distintos sin Adaptador no conectan (1x vs 2x y 8x vs 16x).
     thin = (30, Y, 14)
     thick = (31, Y, 14)

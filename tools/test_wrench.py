@@ -24,7 +24,9 @@ def pos(p):
 def reset(rc):
     """Tuberia nueva, sin girar ninguna flecha."""
     rc.cmd("forceload add -2 -2 8 8")
-    rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
+    for _ in range(2):
+        rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
+        time.sleep(0.12)
     rc.cmd("setblock 0 100 0 minecraft:barrel")
     rc.cmd("setblock 2 100 1 minecraft:barrel")
     rc.cmd("setblock 3 100 1 minecraft:barrel")

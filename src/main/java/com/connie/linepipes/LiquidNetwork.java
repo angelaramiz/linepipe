@@ -37,10 +37,12 @@ import net.minecraftforge.fluids.capability.IFluidHandler;
 /**
  * Red de tuberias de liquidos multi-canal (H6-F1).
  *
- * <p>Usa la misma arquitectura que la red de items: solo tuberias de liquidos
- * del mismo metal y grosor conectan directamente, el Adaptador universal une
- * grosores distintos del mismo metal y el caudal efectivo queda limitado por
- * el grosor minimo (cuello de botella). Las flechas dirigen el flujo (salir
+ * <p>Usa la misma arquitectura que la red de items: tuberias de liquidos del
+ * mismo grosor y canales conectan directamente aunque sean de otro metal
+ * (H8-F8); el acople de liquidos une metales y/o grosores distintos y el
+ * Adaptador universal une grosores distintos del mismo metal. El caudal
+ * efectivo queda limitado por el tramo mas lento (cuello de botella de metal,
+ * grosor, oxidacion/intervalo). Las flechas dirigen el flujo (salir
  * OUT de una tuberia y entrar IN en la siguiente); un puerto instalado en la
  * cara que toca un tanque con {@code IFluidHandler} lo convierte en fuente
  * (flecha IN / modo pull) o destino (flecha OUT / modo push). Sin puerto no
@@ -158,6 +160,8 @@ public final class LiquidNetwork {
         final int intervalTicks;
         final double effectivePerSecond;
         final int effectiveFluidPerCycle;
+        /** True si la red mezcla metales (conexion directa H8-F8 o acople). */
+        final boolean mixed;
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeThickness thickness) {
@@ -166,13 +170,13 @@ public final class LiquidNetwork {
                 (tier == null ? PipeTier.COPPER : tier).fluidPerSecondAtThickness(
                     thickness == null ? 1 : thickness.multiplier()),
                 (tier == null ? PipeTier.COPPER : tier).fluidPerCycleAtThickness(
-                    thickness == null ? 1 : thickness.multiplier()));
+                    thickness == null ? 1 : thickness.multiplier()), false);
         }
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeTier traversalTier, PipeThickness thickness,
                   boolean coupled, int intervalTicks, double effectivePerSecond,
-                  int effectiveFluidPerCycle) {
+                  int effectiveFluidPerCycle, boolean mixed) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
@@ -185,6 +189,7 @@ public final class LiquidNetwork {
             this.intervalTicks = Math.max(1, intervalTicks);
             this.effectivePerSecond = effectivePerSecond;
             this.effectiveFluidPerCycle = Math.max(1, effectiveFluidPerCycle);
+            this.mixed = mixed;
         }
 
         int naturalIntervalTicks() {
@@ -298,8 +303,8 @@ public final class LiquidNetwork {
         if (pipes.isEmpty()) {
             return 0;
         }
-        if (component.coupled) {
-            // Un ciclo manual en una red acoplada no debe disparar justo despues
+        if (component.coupled || component.mixed) {
+            // Un ciclo manual en una red acoplada/mixta no debe disparar justo despues
             // un ciclo natural pendiente y duplicar el caudal medido.
             be.setLastNaturalDispatchTick(level.getGameTime());
         }
@@ -530,13 +535,17 @@ public final class LiquidNetwork {
         }
     }
 
+    /**
+     * H8-F8: mismo grosor/canales conectan directo entre cualquier metal; el
+     * acople de liquidos cubre metales y/o grosores distintos.
+     */
     private static boolean liquidEdgeAllowed(Node pipeNode, BlockState state, LiquidPipeBlock pipeBlock,
                                              Direction direction, BlockState nextState,
                                              LiquidPipeBlock other) {
         if (PipeCouplings.liquidCoupled(pipeNode.level(), pipeNode.pos(), direction)) {
             return true;
         }
-        return other.tier() == pipeBlock.tier() && other.thickness() == pipeBlock.thickness();
+        return other.thickness() == pipeBlock.thickness();
     }
 
     private static List<Node> undirectedNeighbors(Node pipeNode, BlockState state, PipeTier tier) {
@@ -827,6 +836,7 @@ public final class LiquidNetwork {
         PipeThickness bottleneck = null;
         List<Node> pipes = new ArrayList<>();
         Set<Node> seen = new HashSet<>();
+        Set<PipeTier> distinctTiers = new HashSet<>();
         ArrayDeque<Node> queue = new ArrayDeque<>();
         queue.add(start);
         seen.add(start);
@@ -856,6 +866,7 @@ public final class LiquidNetwork {
             anyNode = true;
             PipeTier nodeTier = pipeBlock.tier();
             PipeThickness nodeThickness = pipeBlock.thickness();
+            distinctTiers.add(nodeTier);
             if (bottleneck == null || nodeThickness.multiplier() < bottleneck.multiplier()) {
                 bottleneck = nodeThickness;
             }
@@ -897,7 +908,8 @@ public final class LiquidNetwork {
             maxInterval = LinePipes.TRANSFER_INTERVAL;
         }
         int effectivePerCycle = (int) Math.max(1L, Math.round(minRate * maxInterval / 20.0));
-        PipeTier displayTier = coupled ? (slowestTier == null ? startTier : slowestTier) : startTier;
+        PipeTier displayTier = slowestTier == null ? startTier : slowestTier;
+        boolean mixed = distinctTiers.size() > 1;
         Node controller = pipes.isEmpty() ? start : Collections.min(pipes, NODE_ORDER);
         Node dispatcher = null;
         for (Node pipe : pipes) {
@@ -912,7 +924,8 @@ public final class LiquidNetwork {
             dispatcher = controller;
         }
         return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now,
-            displayTier, startTier, bottleneck, coupled, maxInterval, minRate, effectivePerCycle);
+            displayTier, startTier, bottleneck, coupled, maxInterval, minRate, effectivePerCycle,
+            mixed);
     }
 
     private static boolean canTick(ServerLevel level, BlockPos pos) {
@@ -1068,6 +1081,18 @@ public final class LiquidNetwork {
         return lines;
     }
 
+    /** Resumen ligero de la red de liquidos para Jade (H8-F8). */
+    public record NetworkSnapshot(PipeTier tier, PipeThickness thickness, int perCycle,
+                                  double perSecond, boolean mixed, int pipes) {
+    }
+
+    public static NetworkSnapshot snapshot(ServerLevel level, BlockPos origin) {
+        Component component = componentAt(new Node(level, origin));
+        return new NetworkSnapshot(component.tier, component.thickness,
+            component.effectiveFluidPerCycle, component.effectivePerSecond, component.mixed,
+            component.pipes.size());
+    }
+
     /** Volcado legible para /linepipes info sobre una tuberia de liquidos. */
     public static List<String> describe(ServerLevel level, BlockPos origin) {
         Component component = componentAt(new Node(level, origin));
@@ -1085,11 +1110,14 @@ public final class LiquidNetwork {
         int perSecond = (int) Math.round(component.effectivePerSecond);
         Map<Node, Integer> distances = distances(controllerNode, pipes, component);
         List<Port> ports = collectPorts(pipes, distances);
+        String mixedNote = component.mixed
+            ? " · red mixta (cuello de botella " + networkTier.id() + " " + thickness.id() + ")" : "";
         lines.add("Red de liquidos de " + pipes.size() + " tubos, controlador en "
             + controllerNode.pos().toShortString() + " (tier " + networkTier.id() + ", "
             + perCycle + " mB/ciclo por canal, " + perSecond + " mB/s efectivos por canal) · grosor "
             + thickness.id() + " · canales " + thickness.liquidChannels()
-            + " · buffer " + networkTier.fluidBufferAtThickness(multiplier) + " mB/canal");
+            + " · buffer " + networkTier.fluidBufferAtThickness(multiplier) + " mB/canal"
+            + mixedNote);
         lines.add("Puertos de liquido: " + ports.size());
         if (component.tooLarge) {
             lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES

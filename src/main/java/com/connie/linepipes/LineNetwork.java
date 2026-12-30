@@ -68,18 +68,11 @@ public final class LineNetwork {
     private static final int CACHE_TTL = LinePipes.TRANSFER_INTERVAL;
 
     /**
-     * Cache global de componentes por nodo (dimension + posicion), para que un
-     * enlace inalambrico T5 pueda unir redes de dimensiones distintas.
+     * Cache por nodo de la componente cargada (incluye redes mixtas directas
+     * H8-F8, acopladas y enlaces inalambricos entre dimensiones). Una entrada
+     * por nodo, sin duplicar despachos.
      */
-    private static final Map<CacheKey, Component> CACHE = new ConcurrentHashMap<>();
-    /** Cache de componentes que cruzan al menos un acople (una entrada por nodo, sin duplicar despachos). */
     private static final Map<Node, Component> COUPLED_CACHE = new ConcurrentHashMap<>();
-    /**
-     * Cache acotada del tier canonico de una tuberia Ender: el metal de la linea
-     * fisica a la que esta unida (o ENDER_TIER si esta sola, null si toca varios
-     * metales a la vez y por tanto no despacha red propia). Se limpia junto a CACHE.
-     */
-    private static final Map<Node, CachedEnderTier> ENDER_TIERS = new ConcurrentHashMap<>();
     private static final Queue<PendingChunk> PENDING_CHUNKS = new ConcurrentLinkedQueue<>();
     private static final Comparator<Node> NODE_ORDER = Comparator
         .comparing((Node node) -> node.level().dimension().location().toString())
@@ -87,12 +80,6 @@ public final class LineNetwork {
 
     /** Chunk whose pipe connections must be refreshed on the next server tick. */
     private record PendingChunk(ServerLevel level, ChunkPos pos) {
-    }
-
-    private record CacheKey(Node node, PipeTier tier) {
-    }
-
-    private record CachedEnderTier(@Nullable PipeTier tier, long builtTick) {
     }
 
     private LineNetwork() {
@@ -256,6 +243,8 @@ public final class LineNetwork {
         final int effectivePerCycle;
         /** Round-Robin de Hierro: activo si la red contiene algun tubo de Hierro. */
         final boolean ironRoundRobin;
+        /** True si la red mezcla metales/familias (conexion directa H8-F8 o Ender). */
+        final boolean mixed;
 
         Component(Node controller, Node dispatcher, List<Node> pipes,
                   boolean tooLarge, long builtTick, PipeTier tier, int oxidationStage,
@@ -268,13 +257,14 @@ public final class LineNetwork {
                     thickness == null ? 1 : thickness.multiplier()),
                 (tier == null ? PipeTier.COPPER : tier).itemsPerCycleAtThickness(
                     thickness == null ? 1 : thickness.multiplier()),
-                tier == PipeTier.IRON);
+                tier == PipeTier.IRON, false);
         }
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeTier traversalTier, int oxidationStage,
                   PipeThickness thickness, boolean coupled, int intervalTicks,
-                  double effectivePerSecond, int effectivePerCycle, boolean ironRoundRobin) {
+                  double effectivePerSecond, int effectivePerCycle, boolean ironRoundRobin,
+                  boolean mixed) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
@@ -289,6 +279,7 @@ public final class LineNetwork {
             this.effectivePerSecond = effectivePerSecond;
             this.effectivePerCycle = Math.max(1, effectivePerCycle);
             this.ironRoundRobin = ironRoundRobin;
+            this.mixed = mixed;
         }
 
         /** Ticks entre despachos naturales de esta red. */
@@ -343,6 +334,9 @@ public final class LineNetwork {
         if (pipes.isEmpty()) {
             return 0;
         }
+        if (component.mixed || component.coupled) {
+            be.setLastNaturalDispatchTick(level.getGameTime());
+        }
         return run(component, pipes, be);
     }
 
@@ -388,9 +382,9 @@ public final class LineNetwork {
                 sinkLeft[port.index] = port.portTier.itemsPerCycleAtThickness(thickness);
             }
         }
-        int networkPerCycle = component.coupled
-            ? component.effectivePerCycle
-            : networkTier.itemsPerCycleAtThickness(thickness);
+        // H8-F8: toda red usa su ritmo efectivo (minimo entre tramos y
+        // oxidacion/intervalo real), tanto si es homogenea como mixta o acoplada.
+        int networkPerCycle = component.effectivePerCycle;
         CycleBudget budget = new CycleBudget(networkPerCycle, sourceLeft, sinkLeft);
 
         // Items only reach outlets whose pipes can be reached following arrows.
@@ -496,105 +490,19 @@ public final class LineNetwork {
         return moved;
     }
 
-    /** True si la tuberia pertenece a la red de este tier: mismo metal o Ender (sin metal). */
+    /** True si la tuberia pertenece a la red fisica H8-F8 (cualquier metal del mismo grosor). */
     private static boolean belongsToTier(BlockState state, PipeTier tier) {
-        if (!(state.getBlock() instanceof PipeBlock pipe)) {
-            return false;
-        }
-        return pipe instanceof WirelessPipeBlock || pipe.tier() == tier;
+        return state.getBlock() instanceof PipeBlock;
     }
 
-    /**
-     * Tier canonico de una tuberia Ender: si el conjunto de tuberias Ender
-     * enlazadas fisicamente o por WirelessPeer toca tuberias fisicas de un solo
-     * metal, usa ese metal (conserva velocidad y reglas existentes al migrar);
-     * si no toca ninguna, usa {@link WirelessPipeBlock#ENDER_TIER}; si toca
-     * metales distintos a la vez devuelve null para no mezclarlos (solo actua
-     * como tramo de la red de cada metal por separado).
-     */
-    @Nullable
-    private static PipeTier computeEnderTier(Node start) {
-        Set<Node> seen = new HashSet<>();
-        Set<PipeTier> metals = new HashSet<>();
-        ArrayDeque<Node> queue = new ArrayDeque<>();
-        seen.add(start);
-        queue.add(start);
-        while (!queue.isEmpty()) {
-            Node node = queue.poll();
-            ServerLevel level = node.level();
-            BlockPos pos = node.pos();
-            if (!level.isLoaded(pos)) {
-                continue;
-            }
-            BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof WirelessPipeBlock)) {
-                continue;
-            }
-            for (Direction direction : Direction.values()) {
-                if (!state.hasProperty(PipeBlock.CONNECTIONS.get(direction))
-                    || !state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
-                    continue;
-                }
-                BlockPos next = pos.relative(direction);
-                if (!level.isLoaded(next)) {
-                    continue;
-                }
-                BlockState nextState = level.getBlockState(next);
-                Block nextBlock = nextState.getBlock();
-                if (nextBlock instanceof WirelessPipeBlock) {
-                    Node nextNode = new Node(level, next);
-                    if (seen.add(nextNode)) {
-                        queue.add(nextNode);
-                    }
-                } else if (nextBlock instanceof PipeBlock nextPipe) {
-                    metals.add(nextPipe.tier());
-                }
-            }
-            if (level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
-                GlobalPos peer = WirelessLinks.activePeer(level, pos, pipe);
-                if (peer != null) {
-                    ServerLevel peerLevel = level.getServer().getLevel(peer.dimension());
-                    if (peerLevel != null && peerLevel.isLoaded(peer.pos())) {
-                        BlockState peerState = peerLevel.getBlockState(peer.pos());
-                        if (peerState.getBlock() instanceof WirelessPipeBlock) {
-                            Node peerNode = new Node(peerLevel, peer.pos());
-                            if (seen.add(peerNode)) {
-                                queue.add(peerNode);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (metals.isEmpty()) {
-            return WirelessPipeBlock.ENDER_TIER;
-        }
-        if (metals.size() == 1) {
-            return metals.iterator().next();
-        }
-        return null;
-    }
-
-    @Nullable
-    private static PipeTier enderTier(Node start, long now) {
-        CachedEnderTier cached = ENDER_TIERS.get(start);
-        if (cached != null && now >= cached.builtTick && now - cached.builtTick < CACHE_TTL) {
-            return cached.tier;
-        }
-        PipeTier tier = computeEnderTier(start);
-        ENDER_TIERS.put(start, new CachedEnderTier(tier, now));
-        return tier;
-    }
-
-    /** Tier con el que una tuberia inicia su componente (null si es Ender mixta). */
-    @Nullable
+    /** Tier base con el que una tuberia inicia su recorrido (Ender usa ENDER_TIER). */
     private static PipeTier resolveStartTier(Node start, long now) {
         if (!start.level().isLoaded(start.pos())) {
-            return null;
+            return PipeTier.COPPER;
         }
         BlockState state = start.level().getBlockState(start.pos());
         if (state.getBlock() instanceof WirelessPipeBlock) {
-            return enderTier(start, now);
+            return WirelessPipeBlock.ENDER_TIER;
         }
         if (state.getBlock() instanceof PipeBlock pipe) {
             return pipe.tier();
@@ -653,33 +561,21 @@ public final class LineNetwork {
         }
     }
 
-    /** True si dos tuberias vecinas pueden atraviesarse juntas en la red (directo o por acople). */
+    /**
+     * True si dos tuberias vecinas pueden atravesarse juntas en la red:
+     * mismo grosor (cualquier metal/Ender, H8-F8) o acople de items activo.
+     */
     private static boolean edgeAllowed(Node pipeNode, BlockState state, PipeBlock pipeBlock,
                                        BlockPos next, BlockState nextState, PipeBlock other,
                                        Direction direction, PipeTier contextTier) {
         if (PipeCouplings.itemCoupled(pipeNode.level(), pipeNode.pos(), direction)) {
             return true;
         }
-        if (other.thickness() != pipeBlock.thickness()) {
-            return false;
-        }
-        boolean selfEnder = pipeBlock instanceof WirelessPipeBlock;
-        boolean otherEnder = other instanceof WirelessPipeBlock;
-        if (!selfEnder && !otherEnder) {
-            return pipeBlock.tier() == other.tier();
-        }
-        if (!selfEnder) {
-            return true; // entrar a una tuberia Ender
-        }
-        if (!otherEnder) {
-            // salir de Ender solo hacia su metal de contexto (sin acople)
-            return other.tier() == contextTier;
-        }
-        return true;
+        return other.thickness() == pipeBlock.thickness();
     }
 
     private static PipeTier adapterTier(PipeBlock pipeBlock, PipeTier contextTier) {
-        return pipeBlock instanceof WirelessPipeBlock ? contextTier : pipeBlock.tier();
+        return pipeBlock instanceof WirelessPipeBlock ? WirelessPipeBlock.ENDER_TIER : pipeBlock.tier();
     }
 
     /** Vecinos de tuberia (sin flechas), directos, acoplados, via Adaptador o enlace inalambrico activo. */
@@ -1183,13 +1079,10 @@ public final class LineNetwork {
                 PipeThickness.NORMAL);
         }
         PipeTier contextTier = resolveStartTier(start, now);
-        if (contextTier == null) {
-            return new Component(start, start, List.of(), false, now,
-                WirelessPipeBlock.ENDER_TIER, 0, PipeThickness.NORMAL);
-        }
         PipeThickness bottleneck = null;
         List<Node> pipes = new ArrayList<>();
         Set<Node> seen = new HashSet<>();
+        Set<PipeTier> distinctTiers = new HashSet<>();
         int maxOxidation = 0;
         int maxInterval = 0;
         double minRate = Double.MAX_VALUE;
@@ -1234,6 +1127,7 @@ public final class LineNetwork {
                 slowestRate = nodeRate;
                 slowestTier = nodeTier;
             }
+            distinctTiers.add(nodeTier);
             if (nodeTier == PipeTier.IRON) {
                 anyIron = true;
             }
@@ -1267,7 +1161,8 @@ public final class LineNetwork {
             maxInterval = LinePipes.TRANSFER_INTERVAL;
         }
         int effectivePerCycle = (int) Math.max(1L, Math.round(minRate * maxInterval / 20.0));
-        PipeTier displayTier = coupled ? (slowestTier == null ? contextTier : slowestTier) : contextTier;
+        PipeTier displayTier = slowestTier == null ? contextTier : slowestTier;
+        boolean mixed = distinctTiers.size() > 1;
         Node controller = pipes.isEmpty() ? start : Collections.min(pipes, NODE_ORDER);
         Node dispatcher = null;
         for (Node pipe : pipes) {
@@ -1283,7 +1178,7 @@ public final class LineNetwork {
         }
         return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now,
             displayTier, contextTier, maxOxidation, bottleneck, coupled, maxInterval,
-            minRate, effectivePerCycle, anyIron);
+            minRate, effectivePerCycle, anyIron, mixed);
     }
 
     /** True when the pipe is in a chunk whose block entities tick right now. */
@@ -1315,34 +1210,9 @@ public final class LineNetwork {
             }
             forget(coupled);
         }
-        PipeTier startTier = resolveStartTier(start, now);
-        if (startTier == null) {
-            return new Component(start, start, List.of(), false, now,
-                WirelessPipeBlock.ENDER_TIER, 0, PipeThickness.NORMAL);
-        }
-        CacheKey key = new CacheKey(start, startTier);
-        Component cached = CACHE.get(key);
-        if (cached != null) {
-            boolean fresh = now >= cached.builtTick && now - cached.builtTick < CACHE_TTL;
-            boolean runnable = cached.tooLarge
-                || (cached.controller.level().isLoaded(cached.controller.pos())
-                    && cached.dispatcher.level().isLoaded(cached.dispatcher.pos())
-                    && (!canTick(start.level(), start.pos())
-                        || canTick(cached.dispatcher.level(), cached.dispatcher.pos())));
-            if (fresh && runnable) {
-                return cached;
-            }
-            forget(cached);
-        }
         Component built = collectComponent(start);
-        if (built.coupled) {
-            for (Node node : built.pipes) {
-                COUPLED_CACHE.put(node, built);
-            }
-        } else {
-            for (Node node : built.pipes) {
-                CACHE.put(new CacheKey(node, built.traversalTier), built);
-            }
+        for (Node node : built.pipes) {
+            COUPLED_CACHE.put(node, built);
         }
         return built;
     }
@@ -1360,15 +1230,12 @@ public final class LineNetwork {
     private static void forget(Component component) {
         for (Node node : component.pipes) {
             COUPLED_CACHE.remove(node, component);
-            CACHE.remove(new CacheKey(node, component.traversalTier), component);
         }
     }
 
     /** Drops the cached topology; it is rebuilt on demand. */
     public static void invalidate(@Nullable LevelAccessor level) {
-        CACHE.clear();
         COUPLED_CACHE.clear();
-        ENDER_TIERS.clear();
     }
 
     /**
@@ -1498,6 +1365,19 @@ public final class LineNetwork {
         return String.format(java.util.Locale.ROOT, "%.2f", value);
     }
 
+    /** Resumen ligero de la red para Jade (H8-F8: cuello de botella y red mixta). */
+    public record NetworkSnapshot(PipeTier tier, PipeThickness thickness, int perCycle,
+                                  double perSecond, boolean mixed, boolean ironRoundRobin,
+                                  int pipes) {
+    }
+
+    public static NetworkSnapshot snapshot(ServerLevel level, BlockPos origin) {
+        Component component = componentAt(new Node(level, origin));
+        return new NetworkSnapshot(component.tier, component.thickness, component.effectivePerCycle,
+            component.effectivePerSecond, component.mixed, component.ironRoundRobin,
+            component.pipes.size());
+    }
+
     /** Human-readable network dump for /linepipes info. */
     public static List<String> describe(ServerLevel level, BlockPos origin) {
         Component component = componentAt(new Node(level, origin));
@@ -1511,10 +1391,8 @@ public final class LineNetwork {
         BlockPos controller = controllerNode.pos();
         PipeTier networkTier = component.tier;
         PipeThickness thickness = component.thickness;
-        int perCycle = component.coupled
-            ? component.effectivePerCycle
-            : networkTier.itemsPerCycleAtThickness(thickness.multiplier());
-        int perSecondNominal = component.coupled
+        int perCycle = component.effectivePerCycle;
+        int perSecondNominal = (component.mixed || component.coupled)
             ? (int) Math.round(component.effectivePerSecond)
             : perCycle * (20 / LinePipes.TRANSFER_INTERVAL);
         Map<Node, Integer> distances = distances(controllerNode, pipes, component);
@@ -1539,12 +1417,14 @@ public final class LineNetwork {
             ? p : null;
         int bufferCount = controllerPipe == null ? 0 : controllerPipe.bufferCount();
         int bufferCapacity = controllerPipe == null ? thickness.bufferCapacity() : controllerPipe.bufferCapacity();
+        String mixedNote = component.mixed
+            ? " · red mixta (cuello de botella " + networkTier.id() + " " + thickness.id() + ")" : "";
         lines.add("Red de " + pipes.size() + " tubos, controlador en " + controller.toShortString()
             + " (tier " + networkTier.id() + ", " + perCycle + " items/ciclo, "
             + perSecondNominal + " items/s) · grosor " + thickness.id()
-            + " · buffer " + bufferCount + "/" + bufferCapacity + extra);
+            + " · buffer " + bufferCount + "/" + bufferCapacity + extra + mixedNote);
         lines.add("Puertos: " + ports.size());
-        if (networkTier == PipeTier.IRON
+        if (component.ironRoundRobin
             && component.dispatcher.level().getBlockEntity(component.dispatcher.pos()) instanceof PipeBlockEntity dispatcher) {
             lines.add("Round-Robin Hierro: turno " + dispatcher.roundRobinTurn()
                 + " (prioridad/orden fijan el anillo; todas las salidas validas reciben turnos iguales)");

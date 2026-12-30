@@ -301,12 +301,13 @@ public class PipeBlock extends BaseEntityBlock {
     }
 
     /**
-     * Connects to loaded pipes of exactly the same tier and, only when this
-     * pipe has a port installed on that face, to loaded inventories that offer
-     * an item handler. Without a port the face stays disconnected (no arm, no
-     * socket and no arm hitbox); a pipe without a block entity counts as
-     * having no ports. Pipes of different tiers never connect, so parallel
-     * lines stay independent, and a manual disconnection always wins.
+     * Connects directly to loaded pipes of the same thickness regardless of
+     * metal (H8-F8), or through an item coupling when thicknesses/metals
+     * differ; and, only when this pipe has a port installed on that face, to
+     * loaded inventories that offer an item handler. Without a port the face
+     * stays disconnected (no arm, no socket and no arm hitbox); a pipe without
+     * a block entity counts as having no ports. A manual disconnection always
+     * wins. Changing thickness still requires an Adapter or coupling.
      */
     public static BlockState computeConnections(LevelAccessor level, BlockPos pos, BlockState state) {
         PipeTier ownTier = state.getBlock() instanceof PipeBlock pipe ? pipe.tier() : PipeTier.COPPER;
@@ -321,14 +322,10 @@ public class PipeBlock extends BaseEntityBlock {
                 if (isLoaded(level, neighbour)) {
                     Block neighbourBlock = level.getBlockState(neighbour).getBlock();
                     if (neighbourBlock instanceof PipeBlock other) {
-                        // Sin Adaptador, solo se conectan tubos del mismo metal
-                        // y del mismo grosor. La familia Ender (sin metal, H7-F1)
-                        // conserva las conexiones fisicas con cualquier metal del
-                        // mismo grosor; LineNetwork nunca mezcla metales distintos.
-                        connect = (other.thickness() == ownThickness
-                            && (other.tier() == ownTier
-                                || state.getBlock() instanceof WirelessPipeBlock
-                                || neighbourBlock instanceof WirelessPipeBlock))
+                        // H8-F8: metales distintos del mismo grosor conectan
+                        // directo (incluida la familia Ender). Cambiar de grosor
+                        // sigue exigiendo Adaptador o acople de items.
+                        connect = other.thickness() == ownThickness
                             || PipeCouplings.itemCoupled(level, pos, direction);
                     } else if (neighbourBlock instanceof AdapterBlock) {
                         // El Adaptador universal une grosores distintos del mismo
@@ -350,18 +347,13 @@ public class PipeBlock extends BaseEntityBlock {
     }
 
     /**
-     * True cuando dos tuberias pueden unirse fisicamente sin Adaptador: mismo
-     * grosor y mismo metal, o cuando alguna de las dos es de la familia Ender
-     * (sin metal) que conserva conexiones fisicas con cualquier metal.
+     * True cuando dos tuberias pueden unirse fisicamente sin Adaptador:
+     * mismo grosor (cualquier metal, H8-F8) o acople de items en la junta.
+     * Cambiar de grosor sigue requiriendo Adaptador (mismo metal) o acople.
      */
     public static boolean physicallyCompatible(BlockState aState, PipeBlock a,
                                                BlockState bState, PipeBlock b) {
-        if (a.thickness() != b.thickness()) {
-            return false;
-        }
-        return a.tier() == b.tier()
-            || aState.getBlock() instanceof WirelessPipeBlock
-            || bState.getBlock() instanceof WirelessPipeBlock;
+        return a.thickness() == b.thickness();
     }
 
     /**

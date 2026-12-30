@@ -103,7 +103,7 @@
   "config.jade.plugin_linepipes.pipe": "LinePipes pipe",
   "block.linepipes.adapter": "Pipe Adapter",
   "linepipes.tooltip.adapter": "Connects pipes of different thickness of the same metal. The flow is limited by the slowest section. It does not mix metals and does not connect to inventories without a port.",
-  "linepipes.tooltip.wireless": "Ender pipe (no metal): right-click another Ender pipe with an Ender Pearl to link them (sneak + right-click with a pearl to unlink). It only transfers while both endpoint chunks are loaded. It keeps physical connections to pipes of any metal without mixing metals in one network.",
+  "linepipes.tooltip.wireless": "Ender pipe (no metal): right-click another Ender pipe with an Ender Pearl to link them (sneak + right-click with a pearl to unlink). It only transfers while both endpoint chunks are loaded. It connects physically to item pipes of any metal of the same thickness and joins their mixed network; the slowest section limits the flow.",
   "linepipes.tooltip.wireless_range": "Range: %s · Link with an Ender Pearl",
   "linepipes.wireless.t1": "T1 · same chunk (1×1)",
   "linepipes.wireless.t2": "T2 · 3×3 chunks",
@@ -136,7 +136,7 @@
   "block.linepipes.wireless_line_pipe_t3": "Ender Pipe T3 (5×5 chunks)",
   "block.linepipes.wireless_line_pipe_t4": "Ender Pipe T4 (whole dimension)",
   "block.linepipes.wireless_line_pipe_t5": "Ender Pipe T5 (interdimensional)",
-  "linepipes.tooltip.liquid": "Liquid pipe with independent channels that scale with thickness (1, 2, 4, 6 or 9): several different fluids travel at once and are never mixed. Same metal only; the Adapter joins thicknesses and limits flow and effective channels to the narrowest section. Without a Liquid Port installed on a face it does not connect to tanks. The Pipe Wrench turns the arrow (in extracts, out inserts); right-click with a bucket on a face with a port adds that fluid to the extraction (arrow in) or insertion (arrow out) filter. /linepipes fluidfilter manages filters.",
+  "linepipes.tooltip.liquid": "Liquid pipe with independent channels that scale with thickness (1, 2, 4, 6 or 9): several different fluids travel at once and are never mixed. Same thickness and channels connect directly across metals; liquid couplings join different metals and/or thicknesses, and the Adapter joins thicknesses of the same metal; the slowest section limits flow and effective channels. Without a Liquid Port installed on a face it does not connect to tanks. The Pipe Wrench turns the arrow (in extracts, out inserts); right-click with a bucket on a face with a port adds that fluid to the extraction (arrow in) or insertion (arrow out) filter. /linepipes fluidfilter manages filters.",
   "linepipes.tooltip.liquid_stats": "%s liquid pipe · %s · %s channels · %s mB/cycle per channel · %s mB buffer per channel",
   "linepipes.tooltip.pipe_wrench_liquid": "On liquid pipes it turns the arrow and, with Shift, removes the port or disconnects the face.",
   "linepipes.jade.liquid_pipe": "Liquid pipe: %s · Tier %s · %s (%s)",
@@ -224,5 +224,8 @@
   "linepipes.jade.ender_name": "Ender",
   "block.linepipes.loose_attachment": "Loose Port/Coupling",
   "linepipes.message.port_left_for_pipe": "%s port ready on %s; place a pipe here to connect it.",
-  "linepipes.jade.port.footer.loose": "loose port (no pipe)"
+  "linepipes.jade.port.footer.loose": "loose port (no pipe)",
+  "linepipes.jade.mixed_network": "Mixed network: bottleneck %s %s · effective %s items/cycle · %s items/s",
+  "linepipes.jade.mixed_liquid_network": "Mixed liquid network: bottleneck %s %s · effective %s mB/cycle per channel · %s mB/s",
+  "linepipes.jade.iron_round_robin": "Iron section in network: round-robin between outlets"
 }

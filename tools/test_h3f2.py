@@ -101,7 +101,7 @@ def test_static_contract(check):
     net = read(LINE_NETWORK)
     entity = read(PIPE_ENTITY)
     problems = []
-    for needle in ("networkTier == PipeTier.IRON", "roundRobinDestinations",
+    for needle in ("component.ironRoundRobin", "anyIron", "roundRobinDestinations",
                    "roundRobinTurn()", "advanceRoundRobinTurn()", "validDestinations"):
         if needle not in net:
             problems.append(f"LineNetwork sin {needle}")

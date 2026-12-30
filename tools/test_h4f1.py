@@ -203,9 +203,9 @@ def test_static_contract(check):
         if needle not in thickness_src:
             problems.append(f"PipeThickness sin {needle}")
     block_src = read(os.path.join(JAVA_DIR, "PipeBlock.java"))
-    for needle in ("PipeThickness thickness", "other.tier() == ownTier",
+    for needle in ("PipeThickness thickness",
                    "other.thickness() == ownThickness",
-                   "neighbourBlock instanceof WirelessPipeBlock",
+                   "PipeCouplings.itemCoupled(level, pos, direction)",
                    "pipe.dropBuffer(level, pos)"):
         if needle not in block_src:
             problems.append(f"PipeBlock sin {needle}")
@@ -261,10 +261,12 @@ def test_capacity_and_info(rc, check):
 
 def test_info_and_throughput_all(rc, check):
     problems = []
+    clean(rc)
     for tier, base_pipe, _ in TIERS:
         for tag, suffix, mult, buffer_cap, *_ in THICKNESSES:
             per_cycle, per_second = CAPACITY[tier][tag]
             pid = base_pipe + suffix
+            clean(rc)
             setup_single(rc, pid, tier, "minecraft:iron_ingot", 512)
             info = info_line(rc, PIPE)
             base_ok = (f"tier {tier}, {per_cycle} items/ciclo, " in info
@@ -307,6 +309,9 @@ def test_buffer_overflow_and_flush(rc, check):
 def test_buffer_persists_unload_and_drops(rc, check):
     rc.cmd(f"forceload add {FAR_CHUNK}")
     time.sleep(0.3)
+    for _ in range(2):
+        rc.cmd(f"setblock {pos(FPIPE)} minecraft:air")
+        time.sleep(0.15)
     kill_drops(rc, FPIPE, radius=8)
     rc.cmd(f"setblock {pos(FSRC)} minecraft:barrel")
     rc.cmd(f"setblock {pos(FPIPE)} linepipes:line_pipe_8x[oxidation=oxidized,waxed=true]")
@@ -332,17 +337,20 @@ def test_buffer_persists_unload_and_drops(rc, check):
     info = info_line(rc, FPIPE)
     persist_ok = (moved1 == 1 and held_before == 15 and held_after == 15
                   and "buffer 15/32" in info)
-    # Rotura (setblock, como las pruebas de drops sin jugador de v0.3.1): caen
-    # exactamente los 2 puertos y los 15 lingotes del buffer, sin duplicar.
+    # Rotura (setblock): H8-F6 deja los 2 puertos en loose_attachment (no caen);
+    # solo caen los 15 lingotes del buffer, sin duplicar.
     kill_drops(rc, FPIPE, radius=8)
     rc.cmd(f"setblock {FPIPE[0]} {FPIPE[1] - 1} {FPIPE[2]} minecraft:stone")
     rc.cmd(f"setblock {pos(FPIPE)} minecraft:air")
     time.sleep(0.25)
     dropped = drops(rc, FPIPE, radius=6)
+    loose = "passed" in rc.cmd(f"execute if block {pos(FPIPE)} linepipes:loose_attachment").lower()
     drop_ok = (dropped.get("minecraft:iron_ingot", 0) == held_after
-               and dropped.get("linepipes:port", 0) == 2)
+               and dropped.get("linepipes:port", 0) == 0 and loose)
     # Un bloque nuevo en la misma posicion arranca con buffer vacio (sin duplicar).
     # El bloque en si lo suelta la loot table (verificada en el contrato estatico).
+    rc.cmd(f"setblock {pos(FPIPE)} minecraft:air")
+    time.sleep(0.15)
     rc.cmd(f"setblock {pos(FPIPE)} linepipes:line_pipe_8x")
     time.sleep(0.1)
     fresh_empty = buffer_items(rc, FPIPE) == 0
@@ -351,7 +359,7 @@ def test_buffer_persists_unload_and_drops(rc, check):
     rc.cmd(f"setblock {pos(FSRC)} minecraft:air")
     rc.cmd(f"setblock {pos(FDST)} minecraft:air")
     rc.cmd(f"forceload remove {FAR_CHUNK}")
-    check("H4-F1 buffer persistente y drops: 15 lingotes sobreviven a save-all + descarga/recarga del chunk (15/32); al romper la tuberia caen exactamente 15 lingotes + 2 puertos y una tuberia nueva arranca vacia",
+    check("H4-F1 buffer persistente y drops (H8-F6): 15 lingotes sobreviven a save-all + descarga/recarga del chunk (15/32); al romper la tuberia caen exactamente 15 lingotes, los 2 puertos quedan en loose_attachment y una tuberia nueva arranca vacia",
           persist_ok and drop_ok and fresh_empty,
           f"persist=({moved1},{held_before},{held_after},info={info!r}) drops={dropped} fresh={fresh_empty}")
 

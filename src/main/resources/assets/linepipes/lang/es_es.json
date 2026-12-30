@@ -103,7 +103,7 @@
   "config.jade.plugin_linepipes.pipe": "Tubería de LinePipes",
   "block.linepipes.adapter": "Adaptador de tubería",
   "linepipes.tooltip.adapter": "Conecta tuberías de distinto grosor del mismo metal. El caudal lo limita el tramo más lento. No mezcla metales ni conecta a inventarios sin puerto.",
-  "linepipes.tooltip.wireless": "Tubería Ender (sin metal): haz clic derecho en otra tubería Ender con una perla de ender para enlazarlas (agachado + clic derecho con perla para desenlazar). Solo transfiere mientras los chunks de ambos extremos están cargados. Conserva conexiones físicas con tuberías de cualquier metal sin mezclar metales en una red.",
+  "linepipes.tooltip.wireless": "Tubería Ender (sin metal): clic derecho con una Perla de Ender sobre otra tubería Ender para enlazarlas (Shift+clic derecho con perla para desenlazar). Solo transfiere mientras ambos chunks extremos estén cargados. Conecta físicamente con tuberías de ítems de cualquier metal del mismo grosor y forma una red mixta; el tramo más lento limita el caudal.",
   "linepipes.tooltip.wireless_range": "Alcance: %s · Enlaza con una perla de ender",
   "linepipes.wireless.t1": "T1 · mismo chunk (1×1)",
   "linepipes.wireless.t2": "T2 · 3×3 chunks (fragmentos)",
@@ -136,7 +136,7 @@
   "block.linepipes.wireless_line_pipe_t3": "Tubería Ender T3 (5×5 chunks)",
   "block.linepipes.wireless_line_pipe_t4": "Tubería Ender T4 (toda la dimensión)",
   "block.linepipes.wireless_line_pipe_t5": "Tubería Ender T5 (interdimensional)",
-  "linepipes.tooltip.liquid": "Tubería de líquidos con canales independientes según el grosor (1, 2, 4, 6 o 9): varios fluidos distintos viajan a la vez y nunca se mezclan. Solo del mismo metal; el Adaptador une grosores y limita el caudal y los canales efectivos al tramo más estrecho. Sin un Puerto de líquido instalado en una cara no se conecta a tanques. La llave gira la flecha (dentro extrae, fuera inserta); clic derecho con una cubeta sobre una cara con puerto añade ese fluido al filtro de extracción (flecha dentro) o inserción (flecha fuera). /linepipes fluidfilter gestiona los filtros.",
+  "linepipes.tooltip.liquid": "Tubería de líquidos con canales independientes según el grosor (1, 2, 4, 6 o 9): varios fluidos distintos viajan a la vez y nunca se mezclan. El mismo grosor y canales conecta directo entre metales distintos; los acoples de líquidos unen metales y/o grosores distintos, y el Adaptador une grosores del mismo metal; el tramo más lento limita el caudal y los canales efectivos. Sin un Puerto de líquido instalado en una cara no se conecta a tanques. La llave gira la flecha (dentro extrae, fuera inserta); clic derecho con una cubeta sobre una cara con puerto añade ese fluido al filtro de extracción (flecha dentro) o inserción (flecha fuera). /linepipes fluidfilter gestiona los filtros.",
   "linepipes.tooltip.liquid_stats": "Tubería de líquidos de %s · %s · %s canales · %s mB/ciclo por canal · %s mB de buffer por canal",
   "linepipes.tooltip.pipe_wrench_liquid": "En tuberías de líquidos gira la flecha y, con Shift, quita el puerto o desconecta la cara.",
   "linepipes.jade.liquid_pipe": "Tubería de líquidos: %s · Tier %s · %s (%s)",
@@ -224,5 +224,8 @@
   "linepipes.jade.ender_name": "Ender (sin metal)",
   "block.linepipes.loose_attachment": "Puerto/Acople suelto",
   "linepipes.message.port_left_for_pipe": "Puerto %s listo en %s; coloca una tubería aquí para conectarlo.",
-  "linepipes.jade.port.footer.loose": "puerto suelto (sin tubería)"
+  "linepipes.jade.port.footer.loose": "puerto suelto (sin tubería)",
+  "linepipes.jade.mixed_network": "Red mixta: cuello de botella %s %s · efectivo %s items/ciclo · %s items/s",
+  "linepipes.jade.mixed_liquid_network": "Red mixta de líquidos: cuello de botella %s %s · efectivo %s mB/ciclo por canal · %s mB/s",
+  "linepipes.jade.iron_round_robin": "Tramo de Hierro en la red: reparto por turnos (round-robin) entre salidas"
 }

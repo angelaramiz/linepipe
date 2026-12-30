@@ -67,6 +67,13 @@ public final class PipeDisplayData {
     public static final String CHANNELS = "Channels";
     // H8-F4: acoples instalados en las caras de la tuberia para Jade.
     public static final String COUPLINGS = "Couplings";
+    // H8-F8: red mixta (metales distintos mismo grosor / Ender) y cuello de botella.
+    public static final String MIXED_NETWORK = "MixedNetwork";
+    public static final String EFFECTIVE_PER_CYCLE = "EffectivePerCycle";
+    public static final String EFFECTIVE_PER_SECOND = "EffectivePerSecond";
+    public static final String EFFECTIVE_TIER = "EffectiveTier";
+    public static final String EFFECTIVE_THICKNESS = "EffectiveThickness";
+    public static final String IRON_ROUND_ROBIN = "IronRoundRobin";
 
     private PipeDisplayData() {
     }
@@ -138,6 +145,16 @@ public final class PipeDisplayData {
         }
         data.putInt(USED_CHANNELS, used);
         data.put("Channels", channelList);
+        if (pipe.getLevel() instanceof ServerLevel server && server.isLoaded(pipe.getBlockPos())) {
+            LiquidNetwork.NetworkSnapshot snap = LiquidNetwork.snapshot(server, pipe.getBlockPos());
+            if (snap != null && snap.mixed()) {
+                data.putBoolean(MIXED_NETWORK, true);
+                data.putInt(EFFECTIVE_PER_CYCLE, snap.perCycle());
+                data.putDouble(EFFECTIVE_PER_SECOND, snap.perSecond());
+                data.putString(EFFECTIVE_TIER, snap.tier().id());
+                data.putString(EFFECTIVE_THICKNESS, snap.thickness().id());
+            }
+        }
         appendCouplings(data, pipe.getLevel(), pipe.getBlockPos(), block);
         return data;
     }
@@ -195,6 +212,17 @@ public final class PipeDisplayData {
                 data.putString(PEER, WirelessLinks.formatPos(peer));
             } else {
                 data.putString(PEER, "");
+            }
+        }
+        if (pipe.getLevel() instanceof ServerLevel server && server.isLoaded(pipe.getBlockPos())) {
+            LineNetwork.NetworkSnapshot snap = LineNetwork.snapshot(server, pipe.getBlockPos());
+            if (snap != null && snap.mixed()) {
+                data.putBoolean(MIXED_NETWORK, true);
+                data.putInt(EFFECTIVE_PER_CYCLE, snap.perCycle());
+                data.putDouble(EFFECTIVE_PER_SECOND, snap.perSecond());
+                data.putString(EFFECTIVE_TIER, snap.tier().id());
+                data.putString(EFFECTIVE_THICKNESS, snap.thickness().id());
+                data.putBoolean(IRON_ROUND_ROBIN, snap.ironRoundRobin());
             }
         }
         appendCouplings(data, pipe.getLevel(), pipe.getBlockPos(), block, false);
@@ -395,6 +423,14 @@ public final class PipeDisplayData {
         out.append("Grosor: ").append(data.getString(THICKNESS)).append('\n');
         out.append("Capacidad: ").append(data.getInt(PER_CYCLE)).append(" items/ciclo, ")
             .append(formatSpeed(data.getDouble(PER_SECOND))).append(" items/s\n");
+        if (data.getBoolean(MIXED_NETWORK)) {
+            out.append("Red mixta: limite efectivo ").append(data.getInt(EFFECTIVE_PER_CYCLE))
+                .append(" items/ciclo, ").append(formatSpeed(data.getDouble(EFFECTIVE_PER_SECOND)))
+                .append(" items/s (cuello de botella ").append(data.getString(EFFECTIVE_TIER))
+                .append(' ').append(data.getString(EFFECTIVE_THICKNESS))
+                .append("; round-robin Hierro: ")
+                .append(data.getBoolean(IRON_ROUND_ROBIN) ? "si" : "no").append(")\n");
+        }
         if (PipeTier.COPPER.id().equals(data.getString(TIER))) {
             out.append("Estado: oxidacion ").append(data.getString(OXIDATION))
                 .append(data.getBoolean(WAXED) ? ", encerada" : ", sin encerar").append('\n');
@@ -454,6 +490,13 @@ public final class PipeDisplayData {
         out.append("Flujo por canal: ").append(data.getInt(FLUID_PER_CYCLE))
             .append(" mB/ciclo, ").append(formatSpeed(data.getDouble(FLUID_PER_SECOND)))
             .append(" mB/s\n");
+        if (data.getBoolean(MIXED_NETWORK)) {
+            out.append("Red mixta: limite efectivo por canal ")
+                .append(data.getInt(EFFECTIVE_PER_CYCLE)).append(" mB/ciclo, ")
+                .append(formatSpeed(data.getDouble(EFFECTIVE_PER_SECOND)))
+                .append(" mB/s (cuello de botella ").append(data.getString(EFFECTIVE_TIER))
+                .append(' ').append(data.getString(EFFECTIVE_THICKNESS)).append(")\n");
+        }
         ListTag channels = data.getList(CHANNELS, Tag.TAG_COMPOUND);
         for (int i = 0; i < channels.size(); i++) {
             CompoundTag entry = channels.getCompound(i);

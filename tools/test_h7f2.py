@@ -113,8 +113,16 @@ def test_static(check):
 
 def setup_arena(rc):
     rc.cmd("forceload add 0 0 112 48")
-    rc.cmd("fill 0 119 0 112 122 32 minecraft:air")
+    clear_fill(rc, "fill 0 119 0 112 122 32 minecraft:air")
     time.sleep(0.15)
+
+
+def clear_fill(rc, command):
+    # H8-F6: romper una tuberia con puertos deja loose_attachment; dos pasadas
+    # evitan que la tuberia nueva lo adopte y herede puertos.
+    for _ in range(2):
+        rc.cmd(command)
+        time.sleep(0.15)
 
 
 def shape_at(rc, p):
@@ -128,7 +136,7 @@ def test_six_faces_items_and_ender(rc, check):
             "east": (1, 0, 0), "down": (0, -1, 0), "up": (0, 1, 0)}
     problems = []
     for block in ("linepipes:line_pipe", "linepipes:wireless_line_pipe_t3"):
-        rc.cmd("fill 8 118 10 12 122 14 minecraft:air")
+        clear_fill(rc, "fill 8 118 10 12 122 14 minecraft:air")
         for dx, dy, dz in dirs.values():
             rc.cmd(f"setblock {center[0] + dx} {center[1] + dy} {center[2] + dz} minecraft:barrel")
         rc.cmd(f"setblock {pos(center)} {block}")
@@ -181,7 +189,7 @@ def test_thickness_scaling_items(rc, check):
     for block, factor in (("linepipes:line_pipe", 1.0), ("linepipes:line_pipe_2x", 1.4118),
                           ("linepipes:line_pipe_4x", 1.8824), ("linepipes:line_pipe_8x", 2.4706),
                           ("linepipes:wireless_line_pipe_t2", 1.0)):
-        rc.cmd(f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
+        clear_fill(rc, f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
         rc.cmd(f"setblock {center[0] + 1} {center[1]} {center[2]} minecraft:barrel")
         rc.cmd(f"setblock {pos(center)} {block}")
         time.sleep(0.12)
@@ -210,7 +218,7 @@ def test_liquid_shapes(rc, check):
              ("linepipes:liquid_line_pipe_8x", 2.4706, 1.70, 14.30),
              ("linepipes:liquid_line_pipe_16x", 2.7451, 1.00, 15.00))
     for block, factor, low, high in cases:
-        rc.cmd(f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
+        clear_fill(rc, f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
         rc.cmd(f"setblock {center[0] + 1} {center[1]} {center[2]} linepipes:test_tank")
         rc.cmd(f"setblock {pos(center)} {block}")
         time.sleep(0.15)
@@ -256,7 +264,7 @@ def test_sync_and_hit(rc, check):
     setup_arena(rc)
     center = (50, 120, 12)
     # Tuberia con puerto east para las pruebas de hit-test.
-    rc.cmd(f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
+    clear_fill(rc, f"fill {center[0] - 1} {center[1] - 1} {center[2] - 1} {center[0] + 1} {center[1] + 1} {center[2] + 1} minecraft:air")
     rc.cmd(f"setblock {center[0] + 1} {center[1]} {center[2]} minecraft:barrel")
     rc.cmd(f"setblock {pos(center)} linepipes:line_pipe")
     rc.cmd(f"linepipes port {pos(center)} east install")
@@ -273,7 +281,7 @@ def test_sync_and_hit(rc, check):
     with_ports, _, ports_before, _ = shape_at(rc, center)
     rc.cmd("forceload add 1600 1600")
     time.sleep(0.3)
-    rc.cmd("fill 1604 119 1604 1606 122 1606 minecraft:air")
+    clear_fill(rc, "fill 1604 119 1604 1606 122 1606 minecraft:air")
     rc.cmd(f"setblock 1605 120 1605 linepipes:line_pipe")
     rc.cmd(f"setblock 1606 120 1605 minecraft:barrel")
     rc.cmd(f"linepipes port 1605 120 1605 east install")
@@ -289,7 +297,7 @@ def test_sync_and_hit(rc, check):
     time.sleep(0.9)
     far_ports2, far_col2, far_mask2, _ = shape_at(rc, (1605, 120, 1605))
     reload_ok = far_mask2 == (1 << 5) and far_ports2 == far_col2 and contains(far_ports2, *far_point)
-    rc.cmd("fill 1604 119 1604 1606 122 1606 minecraft:air")
+    clear_fill(rc, "fill 1604 119 1604 1606 122 1606 minecraft:air")
     rc.cmd("forceload remove 1600 1600")
     check("H7-F2 sincronizacion y hit-test: /linepipes hit devuelve PORT en la caja del puerto, ARM en el brazo east y CORE con la cara pulsada; la forma con puerto persiste tras descargar/recargar chunk; /linepipes shape expone seleccion, colision, mascara y dynamicShape",
           hits_ok and before_ok and reload_ok and ports_before == 32,
@@ -311,7 +319,7 @@ def main():
         test_sync_and_hit(rc, check)
     finally:
         setup_arena(rc)
-        rc.cmd("fill 0 119 0 112 122 32 minecraft:air")
+        clear_fill(rc, "fill 0 119 0 112 122 32 minecraft:air")
         rc.sock.close()
 
     print("\n=== RESUMEN H7-F2 ===")

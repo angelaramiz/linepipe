@@ -145,7 +145,7 @@ def test_static_rule(check):
     compute = method_body(pipe, "computeConnections")
     compute_ok = (
         "pipeEntity.isDisconnected(direction)" in compute
-        and "other.tier() == ownTier" in compute
+        and "other.thickness() == ownThickness" in compute
         and "else if (pipeEntity != null && pipeEntity.hasPort(direction))" in compute
         and "ForgeCapabilities.ITEM_HANDLER" in compute
         and "CONNECTIONS.get(direction)" in compute

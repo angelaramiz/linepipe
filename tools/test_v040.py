@@ -38,7 +38,9 @@ def byte_array(rc, p, key):
 
 def reset(rc):
     rc.cmd("forceload add -2 -2 8 8")
-    rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
+    for _ in range(2):
+        rc.cmd("fill -2 99 -2 8 101 4 minecraft:air")
+        time.sleep(0.12)
     rc.cmd(f"setblock {pos(WEST_INV)} minecraft:barrel")
     rc.cmd(f"setblock {pos(SOUTH_INV)} minecraft:barrel")
     rc.cmd(f"setblock {pos(EAST_PIPE)} linepipes:line_pipe")

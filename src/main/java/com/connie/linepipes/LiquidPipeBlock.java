@@ -45,8 +45,9 @@ import net.minecraftforge.common.capabilities.ForgeCapabilities;
  * de la carcasa (nucleo y brazos con su labio de 0.02 px) y no cambian los
  * limites compartidos de PipeThickness.
  *
- * <p>Reglas de red: solo conecta con tuberias de liquidos del mismo metal y
- * grosor (o a traves del Adaptador universal del mismo metal), y a un tanque o
+ * <p>Reglas de red: conecta directamente con tuberias de liquidos del mismo
+ * grosor y canales aunque sean de otro metal (H8-F8); cambiar de grosor usa un
+ * acople de liquidos o el Adaptador universal del mismo metal. A un tanque o
  * contenedor con {@code ForgeCapabilities.FLUID_HANDLER} SOLO si esa cara tiene
  * un puerto instalado. Sin puerto no hay brazo ni conexion a tanques.
  */
@@ -285,8 +286,9 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     }
 
     /**
-     * Conexiones de una tuberia de liquidos: mismo metal y grosor entre
-     * tuberias de liquidos, Adaptador entre grosores, y tanque/contenedor con
+     * Conexiones de una tuberia de liquidos: mismo grosor/canales entre
+     * tuberias de liquidos de cualquier metal (H8-F8) o acople para distinto
+     * grosor, Adaptador entre grosores del mismo metal, y tanque/contenedor con
      * FLUID_HANDLER solo con puerto instalado en esa cara. Sin puerto no hay
      * conexion ni brazo hacia tanques.
      */
@@ -304,7 +306,7 @@ public class LiquidPipeBlock extends BaseEntityBlock {
                     BlockState neighbourState = level.getBlockState(neighbour);
                     Block neighbourBlock = neighbourState.getBlock();
                     if (neighbourBlock instanceof LiquidPipeBlock other) {
-                        connect = (other.tier() == ownTier && other.thickness() == ownThickness)
+                        connect = other.thickness() == ownThickness
                             || PipeCouplings.liquidCoupled(level, pos, direction);
                     } else if (neighbourBlock instanceof AdapterBlock) {
                         connect = true;
@@ -355,7 +357,7 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         LiquidPipeBlockEntity neighbourEntity = null;
         if (level.isLoaded(neighbourPos)
             && level.getBlockState(neighbourPos).getBlock() instanceof LiquidPipeBlock other
-            && ((other.tier() == pipe.tier() && other.thickness() == pipe.thickness())
+            && (other.thickness() == pipe.thickness()
                 || PipeCouplings.liquidCoupled(level, pos, direction))
             && level.getBlockEntity(neighbourPos) instanceof LiquidPipeBlockEntity otherEntity) {
             neighbourEntity = otherEntity;

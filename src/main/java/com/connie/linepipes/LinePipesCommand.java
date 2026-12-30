@@ -244,11 +244,8 @@ public final class LinePipesCommand {
                     .then(Commands.literal("list")
                         .executes(LinePipesCommand::listRules))
                     .then(Commands.literal("add")
-                        .then(Commands.argument("pattern", StringArgumentType.string())
-                            .executes(context -> addRule(context, false))
-                            .then(Commands.argument("deny", BoolArgumentType.bool())
-                                .executes(context -> addRule(context,
-                                    BoolArgumentType.getBool(context, "deny")))))))));
+                        .then(Commands.argument("pattern", StringArgumentType.greedyString())
+                            .executes(LinePipesCommand::addRulePattern))))));
 
         dispatcher.register(root);
     }
@@ -899,8 +896,12 @@ public final class LinePipesCommand {
         Direction direction = face(context);
         PipeBlockEntity be = pipe(context);
         be.clearRules(direction);
+        // H8-F8: add llena tambien PortFilters; clear deja ambos lados limpios
+        // (sin soltar objetos; para eso esta /linepipes port ... clear).
+        be.extractFilter(direction).clear();
+        be.insertFilter(direction).clear();
         context.getSource().sendSuccess(
-            () -> Component.literal("Reglas de " + direction.getName() + " borradas."), false);
+            () -> Component.literal("Reglas y filtros de " + direction.getName() + " borrados."), false);
         return 1;
     }
 
@@ -918,14 +919,48 @@ public final class LinePipesCommand {
         return 1;
     }
 
-    private static int addRule(CommandContext<CommandSourceStack> context, boolean deny)
+    private static int addRulePattern(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        String raw = StringArgumentType.getString(context, "pattern").trim();
+        boolean deny = false;
+        if (raw.endsWith(" true")) {
+            raw = raw.substring(0, raw.length() - 5).trim();
+            deny = true;
+        } else if (raw.endsWith(" false")) {
+            raw = raw.substring(0, raw.length() - 6).trim();
+        }
+        if (raw.length() >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
+            raw = raw.substring(1, raw.length() - 1);
+        }
+        return addRule(context, raw, deny);
+    }
+
+    private static int addRule(CommandContext<CommandSourceStack> context, String raw, boolean deny)
         throws CommandSyntaxException {
         Direction direction = face(context);
         PipeBlockEntity be = pipe(context);
-        PortRule rule = PortRule.parse(StringArgumentType.getString(context, "pattern"), deny);
+        PortRule rule = PortRule.parse(raw, deny);
         be.addRule(direction, rule);
+        // H8-F8: las reglas de item exacto tambien llenan PortFilters
+        // (extraccion e insercion) para que la GUI y la red usen el mismo filtro.
+        boolean filled = false;
+        if (rule.kind() == PortRule.Kind.ITEM) {
+            ResourceLocation id = ResourceLocation.tryParse(rule.pattern());
+            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) {
+                ItemStack entry = new ItemStack(BuiltInRegistries.ITEM.get(id), 1);
+                if (!entry.isEmpty()) {
+                    be.extractFilter(direction).addEntry(entry);
+                    be.insertFilter(direction).addEntry(entry);
+                    be.extractFilter(direction).setWhitelist(!deny);
+                    be.insertFilter(direction).setWhitelist(!deny);
+                    filled = true;
+                }
+            }
+        }
+        boolean finalFilled = filled;
         context.getSource().sendSuccess(
-            () -> Component.literal("Regla " + rule.describe() + " en " + direction.getName() + "."), false);
+            () -> Component.literal("Regla " + rule.describe() + " en " + direction.getName()
+                + (finalFilled ? " (tambien en PortFilters extraer/insertar)." : ".")), false);
         return 1;
     }
 

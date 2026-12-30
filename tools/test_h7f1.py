@@ -181,9 +181,13 @@ def test_no_mixing_metals(rc, check):
     moved_i = moved(rc, iron)
     dst_count = count_at(rc, OW, dst, "minecraft:iron_ingot")
     src_count = count_at(rc, OW, src, "minecraft:iron_ingot")
-    ok = (links and "Red de 2 tubos" in info_c and "Red de 2 tubos" in info_i
-          and moved_c == 0 and moved_i == 0 and dst_count == 0 and src_count == 8)
-    check("H7-F1 sin mezclar metales: con Ender entre una linea de Cobre y otra de Hierro ambos ven 2 tubos (metal + Ender) y no hay transferencia cruzada entre metales",
+    # H8-F8: al conectar directo metales del mismo grosor, Ender entre Cobre e
+    # Hierro forma una sola red mixta con cuello de botella Cobre 1x (1/ciclo).
+    ok = (links and "Red de 3 tubos" in info_c and "Red de 3 tubos" in info_i
+          and "red mixta (cuello de botella copper 1x)" in info_c
+          and "Round-Robin Hierro" in info_i
+          and moved_c == 1 and moved_i == 1 and dst_count == 2 and src_count == 6)
+    check("H7-F1 + H8-F8 sin mezclar: Ender entre Cobre e Hierro 1x forma una red mixta de 3 tubos con cuello de botella Cobre (1 item/ciclo) y Round-Robin Hierro",
           ok, f"links={links} infoC={info_c!r} infoI={info_i!r} moved={moved_c}/{moved_i} dst={dst_count} src={src_count}")
 
 
