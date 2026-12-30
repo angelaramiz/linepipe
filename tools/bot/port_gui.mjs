@@ -11,6 +11,8 @@
 //   SHIFT_AT <slotIndex>
 //   REMOVE <x> <y> <z> <dir>
 //   USE <x> <y> <z> <dir>
+//   BLOCK <x> <y> <z>
+//   DIG <x> <y> <z> <survival|creative>
 //   HAND <0-8>
 //   STATE
 //   CLOSE
@@ -350,6 +352,70 @@ async function handle(line) {
       ok: true,
       beUpdates: state.beUpdates - before,
       lastBePos: state.lastBePos,
+    };
+  }
+  if (command === "BLOCK") {
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    await sleep(50);
+    const blk = bot.blockAt(new Vec3(x, y, z));
+    return {
+      event: "block",
+      ok: true,
+      stateId: blk ? blk.stateId : null,
+      name: blk ? blk.name : null,
+      type: blk ? blk.type : null,
+      boundingBox: blk ? blk.boundingBox : null,
+    };
+  }
+  if (command === "DIG") {
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    const mode = (parts[4] || "survival").toLowerCase();
+    const target = new Vec3(x, y, z);
+    const exists = (blk) => Boolean(blk) && blk.stateId !== 0;
+    let block = null;
+    for (let i = 0; i < 60 && !exists(block); i++) {
+      block = bot.blockAt(target);
+      if (!exists(block)) {
+        await sleep(100);
+      }
+    }
+    if (!exists(block)) {
+      return { event: "dig", ok: false, error: `no block at ${x} ${y} ${z}` };
+    }
+    const initialId = block.stateId;
+    const stillSame = (blk) => exists(blk) && blk.stateId === initialId;
+    await bot.lookAt(new Vec3(x + 0.5, y + 0.5, z + 0.5), true);
+    const dig = (status) => bot._client.write("block_dig", {
+      status,
+      location: target,
+      face: 1,
+      sequence: sequence++,
+    });
+    dig(0);
+    const hold = mode === "creative" ? 6 : 60;
+    for (let i = 0; i < hold && stillSame(bot.blockAt(target)); i++) {
+      await sleep(50);
+    }
+    if (mode !== "creative" && stillSame(bot.blockAt(target))) {
+      dig(2);
+      for (let i = 0; i < 20 && stillSame(bot.blockAt(target)); i++) {
+        await sleep(50);
+      }
+    }
+    await sleep(300);
+    const after = bot.blockAt(target);
+    return {
+      event: "dig",
+      ok: !stillSame(after),
+      mode,
+      initialId,
+      stateId: after ? after.stateId : null,
+      name: after ? after.name : null,
+      type: after ? after.type : null,
     };
   }
   if (command === "HAND") {

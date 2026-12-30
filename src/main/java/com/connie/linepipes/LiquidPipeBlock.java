@@ -434,14 +434,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
             removedPipe = pipe;
         }
         super.onRemove(state, level, pos, newState, isMoving);
-        if (removedPipe != null && !level.isClientSide && removedPipe.playerBroken()
-            && !removedPipe.dropsSuppressed()) {
-            ItemStack stack = new ItemStack(state.getBlock().asItem());
-            if (!stack.isEmpty()) {
-                Containers.dropItemStack(level, pos.getX() + 0.5D, pos.getY() + 0.5D,
-                    pos.getZ() + 0.5D, stack);
-            }
-        }
+        // El item de la tuberia lo suelta una sola vez el loot table vanilla
+        // (tambien respeta creativo); aqui solo se conservan aditamentos.
         if (removedPipe != null && level instanceof ServerLevel server
             && state.getBlock() instanceof LiquidPipeBlock block) {
             LooseAdoption.onPipeRemoved(server, pos, state, newState, block, removedPipe);

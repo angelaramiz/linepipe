@@ -438,3 +438,15 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 - **Modelos:** `python3 tools/check_models.py` -> **OK, 15.953 comprobaciones**; presupuesto **72 JSON, 352 elements, 1.905 caras, 123.310 bytes, 44 referencias de blockstate** (<=98/<=1214); 34 plantillas de liquido (`liq_1x..8x_core/tip`, `liq_1x..8x_arm_{6 caras}`, `liq_16x_core/tip`); sin texturas `liquid_*_pipe_{core,arm,cap,window,channel}.png`; solo `frame` y `mouth` por metal/etapa (Cobre 4 etapas -> 8 texturas nuevas).
 - **Pruebas nuevas/actualizadas:** `tools/test_h8f9.py` **7/7 OK** (estatico F9, formas 16x cubo completo Cobre/Oro, 2x recta continua 4.40..11.60, oxidacion por tick 11999->12000 a exposed, encerado con panal via bot y bloqueo de oxidacion, transferencia 500 mB/ciclo en 2x); `test_h6f1.py` 9/9, `test_h8f3.py` 3/3, `test_h7f5.py` 4/4, `test_v082.py` 23/23; resto de suites en verde tras actualizar expectativas F6/F8/F9. `gradlew clean build` BUILD SUCCESSFUL; jar `build/libs/linepipes-1.2.0.jar`.
 - **Verificacion visual real (cliente Forge 1.20.1 + Jade, `-Xmx4G`):** `f9-1x.png`, `f9-2x.png`, `f9-16x.png` (4 metales en fila cada grosor, sin vidrio/slime, 16x cubo completo), `f9-tips.png` (puntas Cobre 1x 1 boca, Hierro 2x 2 bocas, Oro 4x 4 bocas, Netherita 16x 9 bocas con marco grueso), `f9-ox.png` (Cobre 2x en las 4 etapas), `f9-coupling4.png` (acople liquido T3 entre Cobre 2x y Netherita 8x con placa dorada y reductor escalonado). Logs en `/var/tmp/opencode/f9-*.log`.
+### Correccion QA H8-F6 - bloque suelto visible tras romper como jugador
+
+- Se reproduce y corrige el bloqueo de `loose_attachment` en `onRemove`: la colocacion se difiere al siguiente tick (`stash`) y se sincroniza bloque + BE (`sendBlockUpdated` + `ClientboundBlockEntityDataPacket`). `test_h8f6.py` **5/5 OK**, incluida la prueba con cliente mineflayer real (`DIG` + `BLOCK`) en supervivencia (items) y creativo (liquidos); el cliente ve el bloque suelto sin recargar chunk y el servidor conserva puerto/filtro sin duplicar items.
+- Sin doble drop: `PipeBlock`/`LiquidPipeBlock.onRemove` ya no anaden un drop manual del bloque; el loot table vanilla suelta la tuberia una sola vez en supervivencia y nada en creativo. Verificado con `test_v031.py` 8/8, `test_v042.py` 13/13 y `test_v070.py` 16/16.
+
+### Correccion QA H8-F9 - acople liquido sin z-fighting
+
+- `test_h8f3.py` **4/4 OK**: nuevo caso T4 Cobre 1x <-> Netherita 16x con caja exterior del reductor en 15.98/16 (inset 0.02 px), seleccion==colision, hit COUPLING en ambas caras; capturas reales `-Xmx4G` `f9-fix2-coupling.png` y `f9-fix2-coupling-side.png` (anillos limpios, sin rayas de z-fighting en 1x/16x).
+
+### Higiene de pruebas - mundo configurable
+
+- `test_port_marks.py` localiza el archivo de persistencia con `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (default `../server/world`), sin ruta fija `../prueba_servidor`; verificado con el mundo real del servidor de pruebas.

@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -60,6 +61,10 @@ public class LooseAttachmentBlock extends BaseEntityBlock {
         }
         if (level.getBlockEntity(pos) instanceof LooseAttachmentBlockEntity loose) {
             loose.applySnapshot(snapshot);
+            BlockState placed = level.getBlockState(pos);
+            level.sendBlockUpdated(pos, placed, placed, Block.UPDATE_ALL);
+            level.getServer().getPlayerList().broadcastAll(
+                ClientboundBlockEntityDataPacket.create(loose), level.dimension());
             return true;
         }
         return false;

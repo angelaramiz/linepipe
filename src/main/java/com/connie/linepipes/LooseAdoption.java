@@ -183,7 +183,10 @@ public final class LooseAdoption {
                 return;
             }
             if (server.getBlockState(pos).isAir()) {
-                LooseAttachmentBlock.placeLoose(server, pos, data.snapshot());
+                // H8-F6: onRemove corre dentro del setBlock que rompe la tuberia;
+                // colocar el bloque suelto aqui lo pisa el paquete de aire exterior.
+                // Se difiere al siguiente tick del servidor igual que la adopcion.
+                stash(server, pos, data.snapshot());
             } else if (!(server.getBlockState(pos).getBlock() instanceof PipeBlock)) {
                 dropAll(server, pos, data);
             }
@@ -230,7 +233,9 @@ public final class LooseAdoption {
                 return;
             }
             if (server.getBlockState(pos).isAir()) {
-                LooseAttachmentBlock.placeLoose(server, pos, data.snapshot());
+                // H8-F6: misma deferimiento que en items (evita que el cliente
+                // reciba aire despues del bloque suelto y lo deje invisible).
+                stash(server, pos, data.snapshot());
             } else if (!(server.getBlockState(pos).getBlock() instanceof LiquidPipeBlock)) {
                 dropAll(server, pos, data);
             }

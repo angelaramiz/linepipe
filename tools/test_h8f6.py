@@ -11,7 +11,11 @@ Cubre:
      - romper el bloque suelto directamente suelta los items port con NBT;
      - acople de items: romper la tuberia que lo sostiene lo conserva en la
        tuberia vecina y la tuberia nueva vuelve a conectar/transferir;
-     - acople de liquidos: misma persistencia en la junta.
+     - acople de liquidos: misma persistencia en la junta;
+     - cliente real mineflayer: romper la tuberia como jugador (supervivencia
+       para items y creativo para liquidos) deja el loose_attachment visible en
+       el cliente (blockAt con stateId no nulo) sin recargar chunk, ademas de
+       conservar su NBT en servidor.
 
 Uso: python tools/test_h8f6.py
 """
@@ -93,9 +97,16 @@ def static_checks(check):
             problems.append(f"LooseAttachmentBlock sin {needle}")
     adopt = read("LooseAdoption.java")
     for needle in ("onPipeRemoved(ServerLevel", "PORT_TAG", "COUPLING_TAG", "portStackFromLoose",
-                   "couplingStackFromLoose", "applyToPipe", "applyToLiquid", "installCoupling"):
+                   "couplingStackFromLoose", "applyToPipe", "applyToLiquid", "installCoupling",
+                   "stash(server, pos, data.snapshot())"):
         if needle not in adopt:
             problems.append(f"LooseAdoption sin {needle}")
+    if adopt.count("LooseAttachmentBlock.placeLoose(server, pos, data.snapshot())") > 0:
+        problems.append("LooseAdoption.onPipeRemoved sigue colocando el bloque suelto sincronicamente")
+    loose_block = read("LooseAttachmentBlock.java")
+    for needle in ("ClientboundBlockEntityDataPacket.create(loose)", "sendBlockUpdated(pos, placed, placed"):
+        if needle not in loose_block:
+            problems.append(f"LooseAttachmentBlock sin sincronizacion {needle}")
     be = read("LooseAttachmentBlockEntity.java")
     for needle in ("couplingTiers", "Couplings", "setCoupling", "removeCoupling", "couplingMask"):
         if needle not in be:
@@ -280,6 +291,54 @@ def test_liquid_coupling_survives_pipe_break(rc, bot, check):
           f"installed={installed}/{c_a}/{c_b} holder={holder} transferred={transferred}/{other_c} nodrop={no_drop} reconnect={reconnect} flow={flow}/{moved}/{tank_count(rc, DST3, 'minecraft:water')} info={info[:260]!r}")
 
 
+def test_client_real_block_after_player_break(rc, bot, check):
+    # H8-F6: rotura real como jugador; el cliente mineflayer debe ver el bloque
+    # suelto en blockAt al instante (sin recargar chunk ni consultar RCON).
+    clean_all(rc)
+    rc.cmd(f"setblock {pos(SRC)} minecraft:chest")
+    rc.cmd(f"setblock {pos(PIPE)} linepipes:line_pipe")
+    rc.cmd(f"setblock {pos(DST)} minecraft:barrel")
+    rc.cmd(f"linepipes arrow {pos(PIPE)} west in")
+    rc.cmd(f"linepipes arrow {pos(PIPE)} east out")
+    rc.cmd(f"linepipes port {pos(PIPE)} west install iron")
+    rc.cmd(f"linepipes port {pos(PIPE)} west extract add minecraft:iron_ingot")
+    time.sleep(0.25)
+    bot_reset(rc, bot, x=3.5, z=0.5)
+    rc.cmd(f"gamemode survival {BOT_NAME}")
+    time.sleep(0.2)
+    dig = bot.cmd(f"DIG {PIPE[0]} {PIPE[1]} {PIPE[2]} survival")
+    seen = bot.cmd(f"BLOCK {PIPE[0]} {PIPE[1]} {PIPE[2]}")
+    item_id = seen.get("stateId")
+    item_visible = (dig.get("ok") and dig.get("initialId") not in (None, 0)
+                    and item_id not in (None, 0) and item_id != dig.get("initialId"))
+    item_server = (block_is(rc, PIPE, "linepipes:loose_attachment")
+                   and loose_bytes(rc, PIPE, "Ports") == [0, 0, 0, 0, 1, 0]
+                   and "iron_ingot" in rc.cmd(f"data get block {pos(PIPE)} PortFilters")
+                   and "linepipes:iron_port" not in item_dump(rc, PIPE))
+    rc.cmd(f"gamemode survival {BOT_NAME}")
+    # Liquidos: misma comprobacion rompiendo en creativo (onRemove de LiquidPipeBlock).
+    clean_all(rc)
+    rc.cmd(f"setblock {pos(SRC)} linepipes:test_tank")
+    rc.cmd(f"setblock {pos(PIPE)} linepipes:liquid_line_pipe_2x")
+    rc.cmd(f"linepipes port {pos(PIPE)} west install netherite")
+    time.sleep(0.25)
+    bot_reset(rc, bot, x=3.5, z=0.5)
+    rc.cmd(f"gamemode creative {BOT_NAME}")
+    time.sleep(0.2)
+    dig_l = bot.cmd(f"DIG {PIPE[0]} {PIPE[1]} {PIPE[2]} creative")
+    seen_l = bot.cmd(f"BLOCK {PIPE[0]} {PIPE[1]} {PIPE[2]}")
+    liquid_id = seen_l.get("stateId")
+    liquid_visible = (dig_l.get("ok") and dig_l.get("initialId") not in (None, 0)
+                      and liquid_id not in (None, 0) and liquid_id != dig_l.get("initialId"))
+    liquid_server = (block_is(rc, PIPE, "linepipes:loose_attachment")
+                     and loose_bytes(rc, PIPE, "Ports") == [0, 0, 0, 0, 1, 0]
+                     and "linepipes:netherite_port" not in item_dump(rc, PIPE))
+    rc.cmd(f"gamemode survival {BOT_NAME}")
+    check("H8-F6 cliente real: romper como jugador (items en supervivencia y liquidos en creativo) deja visible el loose_attachment en mineflayer blockAt en el mismo tick (stateId no nulo y distinto del tubo) y el servidor conserva puerto/filtro sin duplicar items",
+          item_visible and item_server and liquid_visible and liquid_server,
+          f"item_dig={dig} item_seen={seen} item_server={item_server}; liquid_dig={dig_l} liquid_seen={seen_l} liquid_server={liquid_server}")
+
+
 def main():
     results = []
 
@@ -296,6 +355,7 @@ def main():
                 test_port_filters_survive_and_transfer(rc, bot, check)
                 test_coupling_survives_pipe_break(rc, bot, check)
                 test_liquid_coupling_survives_pipe_break(rc, bot, check)
+                test_client_real_block_after_player_break(rc, bot, check)
             finally:
                 bot.close()
         else:
