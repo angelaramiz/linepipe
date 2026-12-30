@@ -115,6 +115,11 @@ def test_static_assets(check):
             problems.append(f"gen_couplings sin {needle}")
     if 'for key in sorted(data):' not in open(os.path.join(TOOLS, "model_templates.py"), encoding="utf-8").read():
         problems.append("model_templates.save_bindings no conserva couplings")
+    shapes_src = open(os.path.join(JAVA_DIR, "PipeCouplingShapes.java"), encoding="utf-8").read()
+    for needle in ("LIQUID_INSET = 0.01F", "d0 + LIQUID_INSET", "d0 - LIQUID_INSET",
+                   "SLEEVE_DEPTH - LIQUID_INSET", "lowU - LIQUID_INSET"):
+        if needle not in shapes_src:
+            problems.append(f"PipeCouplingShapes sin inset antiz-fighting {needle}")
     check("H8-F3/H8-F9 estatico recursos: models/block dentro de 98 JSON/1214 elements (sin JSON por combinacion), 7 modelos/iconos de acople en models/item, model_bindings.json con couplings por tier (4 texturas distintas de placa metalica, sin placeholder) y layouts parametrizables de liquid_geometry",
           not problems, "; ".join(problems[:8]))
 
@@ -181,9 +186,32 @@ def test_server_shapes_both_families(rc, bot, check):
     liquid_ok = (la[0] == la[1] and lb[0] == lb[1]
                  and contains(la[0], 0.94, 0.5, 0.5) and contains(lb[0], 0.06, 0.5, 0.5)
                  and "Hit: COUPLING east" in lha and "Hit: COUPLING west" in lhb)
-    clean(rc)
     check("H8-F3 servidor formas: acople items T2 Cobre1x<->Oro4x y acople liquidos T3 Cobre2x<->Netherita8x generan cajas de reductor/collar en seleccion y colision en ambas caras (las mismas que dibuja PipeCouplingRenderer) y hit-test COUPLING en ambas direcciones",
           item_ok and liquid_ok, f"item={item_ok} liquid={liquid_ok}")
+    # H8-F9 QA: extremos 1x <-> 16x con T4; la geometria sigue contenida/hit y
+    # el inset evita coplanaridad en las caras de bloque (shape estable).
+    clean(rc)
+    rc.cmd(f"setblock {pos(A)} linepipes:liquid_line_pipe")
+    rc.cmd(f"setblock {pos(B)} linepipes:netherite_liquid_line_pipe_16x")
+    time.sleep(0.15)
+    bot_reset(rc, bot, x=3.5, z=0.5)
+    give(rc, bot, "linepipes:liquid_coupling_t4", 1)
+    bot.cmd(f"USE {pos(A)} 5")
+    time.sleep(0.3)
+    la4 = parse_shape(rc.cmd(f"linepipes shape {pos(A)}"))
+    lb4 = parse_shape(rc.cmd(f"linepipes shape {pos(B)}"))
+    h4a = rc.cmd(f"linepipes hit {A[0]} {A[1]} {A[2]} {A[0] + 0.94} 100.5 0.5 east")
+    h4b = rc.cmd(f"linepipes hit {B[0]} {B[1]} {B[2]} {B[0] + 0.06} 100.5 0.5 west")
+    inset_box = any(abs(b[3] - (16.0 - 0.01) / 16.0) < 1e-4 and b[1] == 0.0 and b[4] == 1.0
+                    for b in la4[0])
+    liquid16_ok = (la4[0] == la4[1] and lb4[0] == lb4[1]
+                   and contains(la4[0], 0.94, 0.5, 0.5)
+                   and contains(lb4[0], 0.06, 0.5, 0.5)
+                   and "Hit: COUPLING east" in h4a and "Hit: COUPLING west" in h4b
+                   and inset_box)
+    check("H8-F9 QA acople liquido extremo T4 Cobre1x<->Netherita16x: seleccion==colision, caja exterior del reductor con inset 0.01 px (x max 15.99/16, no en la cara 16x), hit-test COUPLING en ambas caras",
+          liquid16_ok, f"liquid16={liquid16_ok} inset_box={inset_box} la={la4[:2]} lb={lb4[:2]} h4a={h4a!r} h4b={h4b!r}")
+    clean(rc)
 
 
 def main():

@@ -26,6 +26,8 @@ public final class PipeCouplingShapes {
     public static final float SLEEVE_BULGE = 0.35F;
     /** Profundidad total del reductor escalonado (px). */
     public static final float REDUCER_DEPTH = 6.0F;
+    /** Inset antiz-fighting en caras coplanares del acople liquido (px). */
+    public static final float LIQUID_INSET = 0.01F;
 
     private static final Map<Integer, List<float[]>> ITEM_BOXES = new HashMap<>();
     private static final VoxelShape[] ITEM_FACE = new VoxelShape[5 * 5 * 6];
@@ -138,15 +140,34 @@ public final class PipeCouplingShapes {
                 float d0 = level * slice;
                 float d1 = d0 + slice;
                 float[] fp = liquidFootprint(PipeThickness.values()[k], face);
-                boxes.add(boxAlongFace(face, fp[0], fp[1], fp[2], fp[3], d0, d1));
+                float lowU = fp[0];
+                float highU = fp[1];
+                float lowV = fp[2];
+                float highV = fp[3];
+                if (k == own.ordinal()) {
+                    // La rodaja mas interna comparte la huella de la tuberia;
+                    // se separa 0.01 px para no coplanar con sus caras laterales.
+                    lowU = Math.max(0F, lowU - LIQUID_INSET);
+                    highU = Math.min(16F, highU + LIQUID_INSET);
+                    lowV = Math.max(0F, lowV - LIQUID_INSET);
+                    highV = Math.min(16F, highV + LIQUID_INSET);
+                }
+                // La cara exterior del anillo no toca el plano del bloque; las
+                // rodajas interiores solapan 0.01 px dentro de la anterior para
+                // evitar tapas coplanares entre anillos.
+                float adj0 = level == 0 ? d0 + LIQUID_INSET : d0 - LIQUID_INSET;
+                boxes.add(boxAlongFace(face, lowU, highU, lowV, highV, adj0, d1));
             }
         } else {
             float[] fp = liquidFootprint(own, face);
-            float lowU = Math.max(0F, fp[0] - SLEEVE_BULGE);
-            float highU = Math.min(16F, fp[1] + SLEEVE_BULGE);
-            float lowV = Math.max(0F, fp[2] - SLEEVE_BULGE);
-            float highV = Math.min(16F, fp[3] + SLEEVE_BULGE);
-            boxes.add(boxAlongFace(face, lowU, highU, lowV, highV, 0F, SLEEVE_DEPTH));
+            // Inset en huella, cara exterior y fondo: quita z-fighting con la
+            // cara del bloque 16x (cubo completo) y con el acople vecino.
+            float lowU = Math.max(0F, fp[0] - SLEEVE_BULGE) + LIQUID_INSET;
+            float highU = Math.min(16F, fp[1] + SLEEVE_BULGE) - LIQUID_INSET;
+            float lowV = Math.max(0F, fp[2] - SLEEVE_BULGE) + LIQUID_INSET;
+            float highV = Math.min(16F, fp[3] + SLEEVE_BULGE) - LIQUID_INSET;
+            boxes.add(boxAlongFace(face, lowU, highU, lowV, highV,
+                LIQUID_INSET, SLEEVE_DEPTH - LIQUID_INSET));
         }
         return boxes;
     }

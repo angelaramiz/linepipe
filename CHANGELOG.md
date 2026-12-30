@@ -701,3 +701,12 @@ Primera versión jugable del prototipo.
 - `LooseAdoption.onPipeRemoved` (items/Ender y liquidos) ahora difiere la colocacion de `linepipe:loose_attachment` al siguiente tick del servidor mediante `stash`/`adoptPending` en lugar de llamar a `placeLoose` dentro de `onRemove`; el `setBlock` exterior de la rotura ya no pisa el bloque con un paquete de aire. `LooseAttachmentBlock.placeLoose` reenvia `sendBlockUpdated` y el paquete `ClientboundBlockEntityDataPacket` del BE.
 - Se elimina el drop manual del bloque tuberia en `PipeBlock.onRemove`/`LiquidPipeBlock.onRemove`: el loot table vanilla ya lo suelta una sola vez en supervivencia (y nada en creativo), por lo que antes salian 2 items al romper como jugador.
 - `test_h8f6.py` anade prueba en cliente mineflayer real (`port_gui.mjs BLOCK/DIG`): rompe como jugador en supervivencia (items) y creativo (liquidos) y valida `blockAt` no nulo/diferente del tubo en el mismo cliente, ademas de NBT/puerto/filtro en servidor.
+
+### H8-F9 correccion QA - inset antiz-fighting en el acople liquido
+
+- `PipeCouplingShapes.LIQUID_INSET = 0.01F`: el reductor liquido separa 0.01 px la cara exterior del anillo del plano del bloque, solapa 0.01 px cada rodaja interior dentro de la anterior, expande 0.01 px la rodaja mas interna respecto a la tuberia y contrae 0.01 px la huella/fondo del collar. Elimina el z-fighting en los extremos 1x <-> 16x (T4) y en cualquier junta de liquidos sin sacar el acople del alcance del clic de la llave; seleccion/colision, renderer y hit-test siguen usando las mismas cajas.
+- `test_h8f3.py` anade caso T4 Cobre 1x <-> Netherita 16x y valida el inset (x max 15.99/16) ademas de seleccion==colision, hit COUPLING en ambas caras y captura real `-Xmx4G`.
+
+### Higiene de pruebas - ruta del mundo configurable
+
+- `test_port_marks.py` ya no depende del directorio hermano fijo `../prueba_servidor/world`: usa `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (por defecto `../server/world` relativo al repo) para localizar `data/linepipes_port_marks.dat`.

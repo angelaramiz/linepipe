@@ -445,7 +445,7 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 
 ### Correccion QA H8-F9 - acople liquido sin z-fighting
 
-- `test_h8f3.py` **4/4 OK**: nuevo caso T4 Cobre 1x <-> Netherita 16x con caja exterior del reductor en 15.98/16 (inset 0.02 px), seleccion==colision, hit COUPLING en ambas caras; capturas reales `-Xmx4G` `f9-fix2-coupling.png` y `f9-fix2-coupling-side.png` (anillos limpios, sin rayas de z-fighting en 1x/16x).
+- `test_h8f3.py` **4/4 OK**: nuevo caso T4 Cobre 1x <-> Netherita 16x con caja exterior del reductor en 15.99/16 (inset 0.01 px), seleccion==colision, hit COUPLING en ambas caras; capturas reales `-Xmx4G` `f9-fix2-coupling.png` y `f9-fix2-coupling-side.png` (anillos limpios, sin rayas de z-fighting en 1x/16x).
 
 ### Higiene de pruebas - mundo configurable
 
