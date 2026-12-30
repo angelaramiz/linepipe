@@ -450,3 +450,4 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 ### Higiene de pruebas - mundo configurable
 
 - `test_port_marks.py` localiza el archivo de persistencia con `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (default `../server/world`), sin ruta fija `../prueba_servidor`; verificado con el mundo real del servidor de pruebas.
+- `test_v041.py` y `test_h8f5.py` validan el estado final (inventarios/tanques) en lugar de exigir todos los movimientos en `run` forzado; estables en 3 repeticiones consecutivas pese al despacho natural del tick.

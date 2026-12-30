@@ -710,3 +710,4 @@ Primera versión jugable del prototipo.
 ### Higiene de pruebas - ruta del mundo configurable
 
 - `test_port_marks.py` ya no depende del directorio hermano fijo `../prueba_servidor/world`: usa `LINEPIPES_WORLD_DIR` o `LINEPIPES_SERVER_DIR` (por defecto `../server/world` relativo al repo) para localizar `data/linepipes_port_marks.dat`.
+- `test_v041.py` y `test_h8f5.py` dejan de depender de que todo el movimiento ocurra en ciclos forzados: validan los inventarios/tanques finales (4 items en destino y fuente vacia), evitando falsos fallos cuando el despacho natural del servidor adelanta trabajo.

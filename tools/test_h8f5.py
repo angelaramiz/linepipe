@@ -135,9 +135,13 @@ def test_item_chest_with_pipe(rc, bot, check):
     fill(rc, SRC, "minecraft:iron_ingot", 4, 1)
     time.sleep(0.2)
     moved = sum(max(0, moved_in_run(rc, PIPE)) for _ in range(6))
-    flow = moved >= 1 and count_items(rc, DST).get("minecraft:iron_ingot", 0) >= 1
+    delivered = count_items(rc, DST).get("minecraft:iron_ingot", 0)
+    remaining = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
+    # El tick natural puede despachar antes de los ciclos forzados; se valida
+    # el resultado final, no que todos los items pasen por `run`.
+    flow = delivered == 4 and remaining == 0
     check("H8-F5 cofre con tuberia: Shift+clic con puerto de hierro en la cara este del cofre instala el puerto en la cara oeste de la tuberia adyacente, conserva tier/consumo y transfiere",
-          installed and flow, f"installed={installed}/{port_bytes(rc, PIPE)} tier={drift_tier(rc)} moved={moved}")
+          installed and flow, f"installed={installed}/{port_bytes(rc, PIPE)} tier={drift_tier(rc)} moved={moved} dst={delivered} src={remaining}")
 
 
 def drift_tier(rc):
@@ -188,10 +192,12 @@ def test_item_chest_without_pipe_adopts(rc, bot, check):
     fill(rc, SRC, "minecraft:iron_ingot", 4, 1)
     time.sleep(0.2)
     moved = sum(max(0, moved_in_run(rc, PIPE)) for _ in range(8))
-    flow = moved >= 1 and count_items(rc, DST).get("minecraft:iron_ingot", 0) >= 1
+    delivered = count_items(rc, DST).get("minecraft:iron_ingot", 0)
+    remaining = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
+    flow = delivered == 4 and remaining == 0
     check("H8-F5 cofre sin tuberia: Shift+clic con puerto de oro crea el bloque suelto en la posicion de la tuberia (tier/modo, 0/9 filtros, limite 16), repetir no consume, la tuberia nueva lo adopta al colocarse con limite efectivo 4 y transfiere",
           loose_ok and jade_ok and repeat_ok and adopted and adopted_jade and flow,
-          f"loose={loose_ok} jade={jade_ok} repeat={repeat_ok} adopted={adopted} adoptedJade={adopted_jade} flow={flow}/{moved} jade={jade!r} jade2={jade2!r}")
+          f"loose={loose_ok} jade={jade_ok} repeat={repeat_ok} adopted={adopted} adoptedJade={adopted_jade} flow={flow}/{moved} dst={delivered} src={remaining} jade={jade!r} jade2={jade2!r}")
 
 
 def test_tank_liquid_without_pipe(rc, bot, check):
@@ -228,10 +234,12 @@ def test_tank_liquid_without_pipe(rc, bot, check):
     tank_empty(rc, DST)
     time.sleep(0.1)
     moved = liquid_force(rc, PIPE)
-    flow = moved >= 250 and tank_count(rc, DST, "minecraft:water") >= 250
+    dst_water = tank_count(rc, DST, "minecraft:water")
+    src_water = tank_count(rc, SRC, "minecraft:water")
+    flow = dst_water >= 250 and src_water < 2000
     check("H8-F5 tanque sin tuberia: Shift+clic con puerto en la cara del tanque crea bloque suelto liquido (canal 1, 1000 mB/ciclo), la tuberia de liquidos nueva lo adopta y transfiere agua",
           loose_ok and jade_ok and adopted and adopted_jade and flow,
-          f"loose={loose_ok} jade={jade_ok} adopted={adopted} adoptedJade={adopted_jade} flow={flow}/{moved}/dst={tank_count(rc, DST, 'minecraft:water')} jade={jade!r} jade2={jade2!r}")
+          f"loose={loose_ok} jade={jade_ok} adopted={adopted} adoptedJade={adopted_jade} flow={flow}/{moved}/dst={dst_water}/src={src_water} jade={jade!r} jade2={jade2!r}")
 
 
 def main():

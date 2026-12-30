@@ -2,6 +2,8 @@
 
 Uso: python tools\\test_port_marks.py
 Requiere el servidor encendido con RCON en 127.0.0.1:25575 y password prueba123.
+La carpeta del mundo se toma de LINEPIPES_WORLD_DIR o, si no existe, de
+LINEPIPES_SERVER_DIR/world (por defecto ../server/world relativo al repo).
 """
 
 import os
@@ -14,9 +16,12 @@ SRC = (0, 100, 0)
 A = (2, 100, 1)
 B = (3, 100, 1)
 PIPE = (1, 100, 0)
-MARKS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "..", "prueba_servidor", "world", "data",
-                          "linepipes_port_marks.dat")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SERVER_DIR = os.path.abspath(os.environ.get(
+    "LINEPIPES_SERVER_DIR", os.path.join(ROOT, "..", "server")))
+WORLD_DIR = os.path.abspath(os.environ.get(
+    "LINEPIPES_WORLD_DIR", os.path.join(SERVER_DIR, "world")))
+MARKS_FILE = os.path.join(WORLD_DIR, "data", "linepipes_port_marks.dat")
 
 
 def pos(p):
