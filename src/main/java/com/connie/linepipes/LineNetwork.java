@@ -291,6 +291,38 @@ public final class LineNetwork {
         }
     }
 
+    /** Plan de red de solo lectura usado por el motor local de transito. */
+    static int effectiveBudget(ServerLevel level, BlockPos origin) {
+        return componentAt(new Node(level, origin)).effectivePerCycle;
+    }
+
+    static PipeThickness effectiveThickness(ServerLevel level, BlockPos origin) {
+        return componentAt(new Node(level, origin)).thickness;
+    }
+
+    static boolean ironRoundRobin(ServerLevel level, BlockPos origin) {
+        return componentAt(new Node(level, origin)).ironRoundRobin;
+    }
+
+    static int naturalInterval(ServerLevel level, BlockPos origin) {
+        return componentAt(new Node(level, origin)).naturalIntervalTicks();
+    }
+
+    static List<BlockPos> pipesInNetwork(ServerLevel level, BlockPos origin) {
+        Component component = componentAt(new Node(level, origin));
+        List<BlockPos> out = new ArrayList<>();
+        for (Node node : loadedPipes(component.pipes)) {
+            if (node.level() == level) {
+                out.add(node.pos());
+            }
+        }
+        return out;
+    }
+
+    static BlockPos controllerPos(ServerLevel level, BlockPos origin) {
+        return componentAt(new Node(level, origin)).controller.pos();
+    }
+
     /** Ticked every cycle by every loaded pipe; only the component controller dispatches. */
     static void serve(ServerLevel level, BlockPos start, PipeBlockEntity self) {
         if (!level.isLoaded(start)) {

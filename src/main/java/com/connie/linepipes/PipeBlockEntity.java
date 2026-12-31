@@ -98,6 +98,8 @@ public class PipeBlockEntity extends BlockEntity {
 
     private final FaceLink[] faceLinks = new FaceLink[6];
     private long faceLinksEpoch = Long.MIN_VALUE;
+    /** Siguiente tick natural de pulso de extraccion por puerto (transitorio). */
+    private final long[] nextPulseAt = new long[6];
 
     static {
         // Valores por defecto antes de la primera lectura.
@@ -139,6 +141,7 @@ public class PipeBlockEntity extends BlockEntity {
         }
         pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
+        PipeTransit.tick(server, pos, pipe, time);
         // Todas las redes se revisan cada 5 ticks: el Oro despacha cada 5, el
         // resto cada 10 y el Cobre alarga su ciclo con la oxidación. El propio
         // LineNetwork.serve aplica el intervalo efectivo de la red.
@@ -735,6 +738,23 @@ public class PipeBlockEntity extends BlockEntity {
         super.setChanged();
         if (level instanceof ServerLevel server) {
             LineNetwork.invalidate(server);
+        }
+    }
+
+    /** Tick del proximo pulso natural de extraccion de esta cara. */
+    public long nextPulseAt(Direction direction) {
+        return nextPulseAt[direction.ordinal()];
+    }
+
+    public void setNextPulseAt(Direction direction, long tick) {
+        nextPulseAt[direction.ordinal()] = Math.max(0L, tick);
+    }
+
+    /** Evita que un pulso natural inmediato duplique un pulso manual (force). */
+    public void markNaturalPulsesFrom(long now, int interval) {
+        long next = now + Math.max(1, interval);
+        for (int i = 0; i < 6; i++) {
+            nextPulseAt[i] = next;
         }
     }
 

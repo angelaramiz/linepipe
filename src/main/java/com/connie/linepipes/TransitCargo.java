@@ -35,6 +35,16 @@ final class TransitCargo {
         }
     }
 
+    enum ExitKind {
+        NONE("none"), PORT("port"), PIPE("pipe"), ADAPTER("adapter"), ENDER("ender");
+        final String id;
+        ExitKind(String id) { this.id = id; }
+        static ExitKind byId(String raw) {
+            for (ExitKind kind : values()) if (kind.id.equals(raw)) return kind;
+            return NONE;
+        }
+    }
+
     UUID id;
     ItemStack stack;
     State state = State.HELD;
@@ -45,6 +55,13 @@ final class TransitCargo {
     double speed = 0.08D;
     long startTick;
     long endTick;
+    /** Tipo de salida elegida en el centro (puerto, tuberia, adaptador o Ender). */
+    ExitKind exitKind = ExitKind.NONE;
+    /** Para salidas virtuales (Adaptador/Ender): tuberia destino y dimension. */
+    @Nullable
+    BlockPos exitTarget;
+    @Nullable
+    String exitTargetDimension;
     /** Mascara de caras ya rechazadas en la tuberia actual. */
     int failedMask;
     /** Numero de pasos entre tuberias (incluidos enlaces Ender). */
@@ -79,6 +96,9 @@ final class TransitCargo {
         other.speed = speed;
         other.startTick = startTick;
         other.endTick = endTick;
+        other.exitKind = exitKind;
+        other.exitTarget = exitTarget;
+        other.exitTargetDimension = exitTargetDimension;
         other.failedMask = failedMask;
         other.hops = hops;
         other.originPipe = originPipe;
@@ -99,6 +119,11 @@ final class TransitCargo {
         tag.putString("State", state.id);
         if (face != null) {
             tag.putString("Face", face.getName());
+        }
+        tag.putString("ExitKind", exitKind.id);
+        if (exitTarget != null) {
+            tag.putLong("ExitTarget", exitTarget.asLong());
+            tag.putString("ExitTargetDimension", exitTargetDimension == null ? "" : exitTargetDimension);
         }
         tag.putDouble("Speed", speed);
         tag.putLong("StartTick", startTick);
@@ -131,6 +156,11 @@ final class TransitCargo {
             State.byId(tag.getString("State")));
         cargo.face = tag.contains("Face", CompoundTag.TAG_STRING)
             ? Direction.byName(tag.getString("Face")) : null;
+        cargo.exitKind = ExitKind.byId(tag.getString("ExitKind"));
+        if (tag.contains("ExitTarget", CompoundTag.TAG_LONG)) {
+            cargo.exitTarget = BlockPos.of(tag.getLong("ExitTarget"));
+            cargo.exitTargetDimension = tag.getString("ExitTargetDimension");
+        }
         cargo.speed = Math.max(0.01D, tag.getDouble("Speed"));
         cargo.startTick = tag.getLong("StartTick");
         cargo.endTick = tag.getLong("EndTick");
