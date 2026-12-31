@@ -789,15 +789,24 @@
       "tiers": {
         "1": {
           "metal": "copper",
-          "texture": "linepipes:block/port_collar"
+          "texture": "linepipes:block/port_collar",
+          "inner": "linepipes:block/port_inner_copper",
+          "band": "linepipes:block/coupling_item_t1_band",
+          "rim": "linepipes:block/coupling_item_t1_rim"
         },
         "2": {
           "metal": "iron",
-          "texture": "linepipes:block/iron_port_collar"
+          "texture": "linepipes:block/iron_port_collar",
+          "inner": "linepipes:block/port_inner_iron",
+          "band": "linepipes:block/coupling_item_t2_band",
+          "rim": "linepipes:block/coupling_item_t2_rim"
         },
         "3": {
           "metal": "gold",
-          "texture": "linepipes:block/gold_port_collar"
+          "texture": "linepipes:block/gold_port_collar",
+          "inner": "linepipes:block/port_inner_gold",
+          "band": "linepipes:block/coupling_item_t3_band",
+          "rim": "linepipes:block/coupling_item_t3_rim"
         }
       },
       "geometry": "PipeCouplingShapes.itemBoxes",
@@ -811,19 +820,31 @@
       "tiers": {
         "1": {
           "metal": "copper",
-          "texture": "linepipes:block/liquid_copper_pipe_frame"
+          "texture": "linepipes:block/liquid_copper_pipe_frame",
+          "inner": "linepipes:block/coupling_liquid_inner_copper",
+          "band": "linepipes:block/coupling_liquid_t1_band",
+          "rim": "linepipes:block/coupling_liquid_t1_rim"
         },
         "2": {
           "metal": "iron",
-          "texture": "linepipes:block/liquid_iron_pipe_frame"
+          "texture": "linepipes:block/liquid_iron_pipe_frame",
+          "inner": "linepipes:block/coupling_liquid_inner_iron",
+          "band": "linepipes:block/coupling_liquid_t2_band",
+          "rim": "linepipes:block/coupling_liquid_t2_rim"
         },
         "3": {
           "metal": "gold",
-          "texture": "linepipes:block/liquid_gold_pipe_frame"
+          "texture": "linepipes:block/liquid_gold_pipe_frame",
+          "inner": "linepipes:block/coupling_liquid_inner_gold",
+          "band": "linepipes:block/coupling_liquid_t3_band",
+          "rim": "linepipes:block/coupling_liquid_t3_rim"
         },
         "4": {
           "metal": "netherite",
-          "texture": "linepipes:block/liquid_netherite_pipe_frame"
+          "texture": "linepipes:block/liquid_netherite_pipe_frame",
+          "inner": "linepipes:block/coupling_liquid_inner_netherite",
+          "band": "linepipes:block/coupling_liquid_t4_band",
+          "rim": "linepipes:block/coupling_liquid_t4_rim"
         }
       },
       "geometry": "PipeCouplingShapes.liquidBoxes",
@@ -966,5 +987,42 @@
         }
       }
     }
+  },
+  "attachment_models": {
+    "port": [
+      "linepipes:block/geo/port_3d_down",
+      "linepipes:block/geo/port_3d_up",
+      "linepipes:block/geo/port_3d_north",
+      "linepipes:block/geo/port_3d_south",
+      "linepipes:block/geo/port_3d_west",
+      "linepipes:block/geo/port_3d_east"
+    ],
+    "coupling_item": [
+      "linepipes:block/geo/coupling_item_3d_down",
+      "linepipes:block/geo/coupling_item_3d_up",
+      "linepipes:block/geo/coupling_item_3d_north",
+      "linepipes:block/geo/coupling_item_3d_south",
+      "linepipes:block/geo/coupling_item_3d_west",
+      "linepipes:block/geo/coupling_item_3d_east"
+    ],
+    "coupling_item_reducers": [
+      "linepipes:block/geo/coupling_item_reducer_t1",
+      "linepipes:block/geo/coupling_item_reducer_t2",
+      "linepipes:block/geo/coupling_item_reducer_t3"
+    ],
+    "coupling_liquid": [
+      "linepipes:block/geo/coupling_liquid_3d_down",
+      "linepipes:block/geo/coupling_liquid_3d_up",
+      "linepipes:block/geo/coupling_liquid_3d_north",
+      "linepipes:block/geo/coupling_liquid_3d_south",
+      "linepipes:block/geo/coupling_liquid_3d_west",
+      "linepipes:block/geo/coupling_liquid_3d_east"
+    ],
+    "coupling_liquid_reducers": [
+      "linepipes:block/geo/coupling_liquid_reducer_t1",
+      "linepipes:block/geo/coupling_liquid_reducer_t2",
+      "linepipes:block/geo/coupling_liquid_reducer_t3",
+      "linepipes:block/geo/coupling_liquid_reducer_t4"
+    ]
   }
 }

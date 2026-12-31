@@ -134,16 +134,17 @@ def give_wrench(rc, bot):
 def test_renderer_mapping_and_check_models(check):
     source = read(RENDERER_JAVA)
     no_ordinal = not re.search(r"\.ordinal\s*\(\s*\)", source)
-    maps_ok = all(f"{table}.get(direction)" in source for table in ("COLLARS", "BANDS", "SOCKETS"))
-    puts = {table: set(re.findall(rf"{table}\.put\(Direction\.(\w+)", source))
-            for table in ("COLLARS", "BANDS", "SOCKETS")}
-    six_each = all(puts[table] == ALL_DIRS for table in puts)
+    maps_ok = ("SOCKETS.get(direction)" in source
+               and '"port_3d_" + direction.getName()' in source
+               and "PipeGeoModels.render(" in source)
+    puts = {"SOCKETS": set(re.findall(r"SOCKETS\.put\(Direction\.(\w+)", source))}
+    six_each = puts["SOCKETS"] == ALL_DIRS
     result = subprocess.run([sys.executable, os.path.join(TOOLS, "check_models.py")],
                             cwd=ROOT, capture_output=True, text=True, timeout=60)
     output = (result.stdout or "") + (result.stderr or "")
     ok = (no_ordinal and maps_ok and six_each and result.returncode == 0
           and "OK:" in output and "renderizador" in output)
-    check("Renderizador: 6 direcciones por Direction sin ordinal() y check_models.py valida la cara geometrica de cada una",
+    check("Renderizador: 6 direcciones por Direction sin ordinal(), boca 3D por direccion y check_models.py valida la cara geometrica de cada una",
           ok, f"sin_ordinal={no_ordinal} get={maps_ok} seis={six_each} "
               f"rc={result.returncode} salida={output.strip()[:240]!r}")
 

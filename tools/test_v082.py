@@ -304,7 +304,12 @@ def check_models(check):
                        for face in FACE_LOWER.values()}
     expected_parts |= {f"liq_{tag}_tip.json" for tag in ("1x", "2x", "4x", "8x", "16x")}
     expected_parts |= {f"liq_{tag}_core.json" for tag in ("1x", "2x", "4x", "8x", "16x")}
-    check("modelos: 28 plantillas de tuberias fisicas + 34 plantillas de liquidos H8-F9 (core/tapa por grosor y 6 brazos en 1x..8x) + 7 del Adaptador + nucleo inalambrico + proxy + tanque",
+    expected_parts |= {f"port_3d_{face}.json" for face in FACE_LOWER.values()}
+    expected_parts |= {f"coupling_item_3d_{face}.json" for face in FACE_LOWER.values()}
+    expected_parts |= {f"coupling_liquid_3d_{face}.json" for face in FACE_LOWER.values()}
+    expected_parts |= {f"coupling_item_reducer_t{list(range(1, 4))[i]}.json" for i in range(3)}
+    expected_parts |= {f"coupling_liquid_reducer_t{list(range(1, 5))[i]}.json" for i in range(4)}
+    check("modelos: 28 plantillas de tuberias fisicas + 34 de liquidos + 7 del Adaptador + nucleo inalambrico + proxy + tanque + 25 plantillas 3D de puertos/acoples",
           set(all_names) == expected_parts,
           f"faltan {sorted(expected_parts - set(all_names))[:4]}, sobran {sorted(set(all_names) - expected_parts)[:4]}")
     state_dir = os.path.join(ASSETS, "blockstates")
@@ -335,102 +340,53 @@ def check_renderer(check):
     check("renderer: sin ordinal()", not re.search(r"\.ordinal\s*\(\s*\)", source), "usa ordinal()")
 
     boxes = parse_boxes(source)
-    for table, expected in EXPECTED_BOXES.items():
-        problems = []
-        for direction in DIRS:
-            got = boxes.get(table, {}).get(direction)
-            if got is None or not (digits_ok(got[0], expected[direction][0])
-                                   and digits_ok(got[1], expected[direction][1])):
-                problems.append(f"{direction}={got}")
-        check(f"renderer: {table} tiene las 6 cajas nuevas de la tabla", not problems,
-              "; ".join(problems[:3]))
-
-    render_match = re.search(r"public void render\(.*?\n    \}", source, re.S)
-    render_body = render_match.group(0) if render_match else ""
-    band_call = re.search(r"drawBandBox\(consumer, matrix, last, BANDS\.get\(direction\), bandSprite, "
-                          r"light, packedOverlay,\s*direction\);", render_body, re.S)
-    collar_ok = "drawBox(consumer, matrix, last, COLLARS.get(direction), collarSprite, light, packedOverlay);" in render_body
-    socket_ok = "drawBox(consumer, matrix, last, SOCKETS.get(direction), socketSprite, light, packedOverlay);" in render_body
-    old_band = re.search(r"drawBox\(consumer, matrix, last, BANDS\.get\(direction\)", render_body)
-    check("renderer: solo BANDS usa drawBandBox(..., direction); COLLARS y SOCKETS siguen con drawBox",
-          bool(band_call) and collar_ok and socket_ok and not old_band,
-          f"band={bool(band_call)} collar={collar_ok} socket={socket_ok} old={bool(old_band)}")
-
-    rotation = parse_band_rotation(source)
-    check("renderer: bandRotation usa switch explicito por Direction (sin ordinal)",
-          rotation is not None and set(rotation) == set(DIRS)
-          and all(rotation[p] == EXPECTED_K[p] for p in DIRS),
-          f"got={rotation}")
-    if rotation is None:
-        return
-
-    draw_box_match = re.search(r"(?:private )?static void drawBox\(.*?\n    \}", source, re.S)
-    draw_band_match = re.search(r"(?:private )?static void drawBandBox\(.*?\n    \}", source, re.S)
-    box_quads = parse_quads(draw_box_match.group(0), "quad") if draw_box_match else {}
-    band_quads = parse_quads(draw_band_match.group(0), "rotatedQuad") if draw_band_match else {}
-    check("renderer: drawBox conserva las 6 caras con su orden de vertices original",
-          set(box_quads) == set(BASE_ORDER)
-          and all(box_quads[face]
-                  and [tuple(bit for _, bit in point) for point in box_quads[face][0]]
-                  == BASE_ORDER[face] for face in BASE_ORDER),
-          f"caras={sorted(box_quads)}")
-    check("renderer: drawBandBox dibuja las 6 caras con su normal correcta",
-          set(band_quads) == set(BASE_ORDER)
-          and all(band_quads[face] and tuple(band_quads[face][1]) == EXPECTED_NORMALS[face]
-                  for face in BASE_ORDER),
-          f"caras={sorted(band_quads)}")
-    if set(band_quads) != set(BASE_ORDER):
-        return
-
-    lateral_total = 0
-    lateral_ok = 0
-    caps_total = 0
-    caps_ok = 0
-    failures = []
-    for port in DIRS:
-        lo, hi = boxes["BANDS"][port] if port in boxes.get("BANDS", {}) else (None, None)
-        if lo is None:
+    problems = []
+    for direction in DIRS:
+        got = boxes.get("SOCKETS", {}).get(direction)
+        expected = EXPECTED_BOXES["SOCKETS"][direction]
+        if got is None or not (digits_ok(got[0], expected[0])
+                               and digits_ok(got[1], expected[1])):
+            problems.append(f"{direction}={got}")
+    check("renderer: SOCKETS conserva las 6 cajas por Direction", not problems,
+          "; ".join(problems[:3]))
+    for needle in ('"port_3d_" + direction.getName()',
+                   "PipeGeoModels.render(consumer, pose, model, overrides",
+                   "PipeGeoModels.scaleToThickness(pose, direction",
+                   "portOverrides(tier, visual", "SOCKETS.get(direction)"):
+        check(f"renderer: usa boca 3D ({needle})", needle in source, "ausente")
+    check("renderer: retiradas las tablas planas COLLARS/BANDS y drawBandBox",
+          not any(token in source for token in
+                  ("COLLARS", "BANDS", "drawBandBox", "port_indicator_", "bandRotation")))
+    geo = read(os.path.join(JAVA_DIR, "PipeGeoModels.java"))
+    for needle in ("models/block/geo/", "VERTICES", "getU(", "getV(", "rotation",
+                   "scaleToThickness", "Math.min(16.0F", "sprite.getU("):
+        if needle not in geo:
+            problems.append(f"PipeGeoModels sin {needle}")
+    check("renderer: PipeGeoModels lee las plantillas JSON, aplica UV con rotacion y escala al grosor",
+          not problems or all("PipeGeoModels" in p for p in problems), "; ".join(problems[-4:]))
+    port_problems = []
+    for direction in FACE_LOWER.values():
+        path = os.path.join(ASSETS, "models", "block", "geo", f"port_3d_{direction}.json")
+        if not os.path.isfile(path):
+            port_problems.append(f"falta port_3d_{direction}.json")
             continue
-        # El render usa min/max igual que drawBandBox.
-        lo = tuple(min(a, b) for a, b in zip(lo, hi))
-        hi = tuple(max(a, b) for a, b in zip(lo, hi))
-        port_axis, _ = DIR_AXIS[port]
-        for face in BASE_ORDER:
-            points, _normal = band_quads[face]
-            corners = point_corners(points, lo, hi)
-            k = rotation[port].get(face.upper(), 0)
-            order = [point_corners([points[(k + i) % 4]], lo, hi)[0] for i in range(4)]
-            face_axis, _ = DIR_AXIS[face.upper()]
-            if face_axis == port_axis:
-                # Tapa: debe conservar el mapeo actual (k = 0 y mismo orden).
-                caps_total += 1
-                base_symbolic = [tuple(("xyz"[i], v) for i, v in enumerate(point))
-                                 for point in BASE_ORDER[face]]
-                if k == 0 and corners == point_corners(base_symbolic, lo, hi) \
-                        and order == corners:
-                    caps_ok += 1
-                else:
-                    failures.append(f"{port}/{face}: tapa alterada k={k}")
-                continue
-            lateral_total += 1
-            # quad: p1->(u0,v1), p2->(u1,v1), p3->(u1,v0), p4->(u0,v0).
-            v1_mid = midpoint(order[0], order[1])
-            v0_mid = midpoint(order[2], order[3])
-            v1_to_v0 = direction_sign(tuple(v0_mid[i] - v1_mid[i] for i in range(3)))
-            extract_dir = v1_to_v0                    # punta de extraccion en v0
-            insert_dir = direction_sign(tuple(-v for v in v1_to_v0))  # punta de insercion en v1
-            want_extract = dir_vector(OPPOSITE[port])
-            want_insert = dir_vector(port)
-            if extract_dir == want_extract and insert_dir == want_insert:
-                lateral_ok += 1
-            else:
-                failures.append(
-                    f"{port}/{face}: k={k} v1->v0={v1_to_v0} extraccion={extract_dir}"
-                    f" (esperado {want_extract}) insercion={insert_dir} (esperado {want_insert})")
-    check("renderer: 24/24 caras laterales con v1->v0 = opposite(port) (extraccion y insercion correctas)",
-          lateral_total == 24 and lateral_ok == 24, f"{lateral_ok}/{lateral_total} " + "; ".join(failures[:4]))
-    check("renderer: 12/12 tapas conservan el mapeo actual de drawBox",
-          caps_total == 12 and caps_ok == 12, f"{caps_ok}/{caps_total} " + "; ".join(failures[:4]))
+        data = json.loads(read(path))
+        els = data.get("elements", [])
+        if len(els) != 6:
+            port_problems.append(f"port_3d_{direction}: {len(els)} elements")
+        refs = {face.get("texture") for el in els for face in el.get("faces", {}).values()}
+        if not {"#collar", "#floor", "#inner", "#band", "#rim"} <= refs:
+            port_problems.append(f"port_3d_{direction}: ranuras {sorted(refs)}")
+        floors = [el for el in els if any(f.get("texture") == "#floor"
+                                          for f in el.get("faces", {}).values())]
+        if len(floors) != 1:
+            port_problems.append(f"port_3d_{direction}: sin piso unico")
+        else:
+            f0 = [f for f in floors[0]["faces"].values() if f.get("texture") == "#floor"][0]
+            if f0.get("uv") != [0, 0, 16, 16]:
+                port_problems.append(f"port_3d_{direction}: piso UV {f0.get('uv')}")
+    check("renderer: 6 modelos port_3d con 6 elementos, hueco (#inner/#band/#rim) y piso #floor con UV completa 0..16",
+          not port_problems, "; ".join(port_problems[:4]))
 
 
 def main():

@@ -83,8 +83,12 @@ def test_static(check):
     if "PipeHitTest.test(" not in wireless:
         problems.append("WirelessPipeBlock.use sin PipeHitTest.test")
     shapes = read("PipePortShapes.java")
-    for needle in ("COLLARS.put(Direction.DOWN", "BANDS.put(Direction.DOWN",
-                   "scaleBox", "CACHE_LIMIT = 512", "removeEldestEntry",
+    port = read("PipePortRenderer.java")
+    for needle in ('"port_3d_" + direction.getName()', "PipeGeoModels.render(",
+                   "scaleToThickness"):
+        if needle not in port:
+            problems.append(f"PipePortRenderer sin {needle}")
+    for needle in ("scaleBox", "CACHE_LIMIT = 512", "removeEldestEntry",
                    "Shapes.or(base, PORT_MASKS", "withPorts", "contains("):
         if needle not in shapes:
             problems.append(f"PipePortShapes sin {needle}")

@@ -135,11 +135,11 @@ def test_static_renderer(check):
     if "PipeCouplingRenderer.renderItem(pipe, pose, buffer, light, packedOverlay)" not in port:
         problems.append("PipePortRenderer no llama a renderItem")
     rend = read("PipeCouplingRenderer.java")
-    for needle in ("PipeCouplingShapes.itemBoxes", "PipeCouplingShapes.liquidBoxes",
-                   "PipeModelBindings.couplingTexture(\"item\", tier)",
-                   "PipeModelBindings.couplingTexture(\"liquid\", tier)",
+    for needle in ("PipeGeoModels.render(", "PipeGeoModels.scaleToThickness(",
+                   "PipeModelBindings.couplingTexture(family, tier)",
+                   "PipeModelBindings.couplingSlotTexture(family, tier, \"band\")",
                    "RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)",
-                   "placa metalica", "class Liquid implements BlockEntityRenderer"):
+                   "orientFromDown", "class Liquid implements BlockEntityRenderer"):
         if needle not in rend:
             problems.append(f"PipeCouplingRenderer sin {needle}")
     models = read("PipeModelBindings.java")
@@ -147,7 +147,7 @@ def test_static_renderer(check):
                    "couplingTextures", '"tiers"'):
         if needle not in models:
             problems.append(f"PipeModelBindings sin {needle}")
-    check("H8-F3/H8-F9 estatico renderer: ClientSetup registra PipePortRenderer (que dibuja acoples de items/Ender con renderItem) y PipeCouplingRenderer.Liquid para liquidos; ambos usan las cajas de PipeCouplingShapes y texturas de placa de tier de model_bindings.json, sin modelos nuevos",
+    check("H8-F3/H8-F9 estatico renderer: ClientSetup registra PipePortRenderer (items/Ender) y PipeCouplingRenderer.Liquid; ambos usan los modelos 3D de acoples, reductores escalonados y texturas de tier de model_bindings.json",
           not problems, "; ".join(problems[:8]))
 
 

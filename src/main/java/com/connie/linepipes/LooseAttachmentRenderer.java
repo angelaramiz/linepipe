@@ -2,13 +2,12 @@ package com.connie.linepipes;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.List;
+import java.util.Map;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -32,32 +31,23 @@ public final class LooseAttachmentRenderer implements BlockEntityRenderer<LooseA
         BlockPos pos = loose.getBlockPos();
         int light = LevelRenderer.getLightColor(level, pos);
         VertexConsumer consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
-        float scale = loose.thickness().widthFactor();
         for (Direction direction : Direction.values()) {
             if (loose.hasPort(direction)) {
                 PortVisual visual = PortVisual.from(loose.mode(direction));
+                Map<String, String> overrides = PipePortRenderer.portOverrides(
+                    loose.portTier(direction), visual, "");
+                String model = "port_3d_" + direction.getName();
                 pose.pushPose();
-                PipePortRenderer.scalePerpendicular(pose, direction, scale);
-                PoseStack.Pose last = pose.last();
-                TextureAtlasSprite collar = PipePortRenderer.sprite(
-                    loose.portTier(direction).collarTexture());
-                PipePortRenderer.drawBox(consumer, last.pose(), last,
-                    PipePortRenderer.COLLARS.get(direction), collar, light, packedOverlay);
-                TextureAtlasSprite band = PipePortRenderer.sprite(
-                    "block/port_indicator_" + visual.getSerializedName());
-                PipePortRenderer.drawBandBox(consumer, last.pose(), last,
-                    PipePortRenderer.BANDS.get(direction), band, light, packedOverlay, direction);
+                PipeGeoModels.scaleToThickness(pose, direction, loose.thickness(),
+                    PipeGeoModels.width(model));
+                PipeGeoModels.render(consumer, pose, model, overrides, light, packedOverlay);
                 pose.popPose();
             }
             if (loose.hasCoupling(direction)) {
                 PipeThickness neighbor = neighborThickness(level, pos, direction, loose.thickness());
-                List<float[]> boxes = loose.liquid()
-                    ? PipeCouplingShapes.liquidBoxes(loose.thickness(), neighbor, direction)
-                    : PipeCouplingShapes.itemBoxes(loose.thickness(), neighbor, direction);
-                TextureAtlasSprite sprite = PipeCouplingRenderer.sprite(
-                    PipeModelBindings.couplingTexture(loose.liquid() ? "liquid" : "item",
-                        loose.couplingTier(direction)));
-                PipeCouplingRenderer.drawBoxes(consumer, pose.last(), boxes, sprite, light, packedOverlay);
+                PipeCouplingRenderer.renderAttachment(consumer, pose, direction, loose.liquid(),
+                    loose.couplingTier(direction), loose.thickness(), neighbor,
+                    light, packedOverlay);
             }
         }
     }

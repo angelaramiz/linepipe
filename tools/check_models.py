@@ -253,6 +253,9 @@ def check_model_budget(check):
     for geo in bindings().get("geometries", {}).values():
         for part_rl in geo["parts"].values():
             expected_files.add(part_rl.split(":", 1)[1].replace("block/", "", 1) + ".json")
+    for group_rls in bindings().get("attachment_models", {}).values():
+        for part_rl in group_rls:
+            expected_files.add(part_rl.split(":", 1)[1].replace("block/", "", 1) + ".json")
     actual_files = {os.path.relpath(path, models_root) for path in block_models}
     check(actual_files == expected_files,
           f"presupuesto: modelos obsoletos o ausentes: faltan {sorted(expected_files - actual_files)[:4]}, "
@@ -447,9 +450,9 @@ RENDERER_FACES = {
     "WEST": (0, -1, 0.0),
     "EAST": (0, 1, 16.0),
 }
-RENDERER_TABLES = ("COLLARS", "BANDS", "SOCKETS")
+RENDERER_TABLES = ("SOCKETS",)
 RENDERER_PUT = re.compile(
-    r"(COLLARS|BANDS|SOCKETS)\.put\(\s*Direction\.(DOWN|UP|NORTH|SOUTH|EAST|WEST)\s*,"
+    r"(SOCKETS)\.put\(\s*Direction\.(DOWN|UP|NORTH|SOUTH|EAST|WEST)\s*,"
     r"\s*new float\[\]\[\]\s*\{\s*\{([^}]*)\}\s*,\s*\{([^}]*)\}\s*\}\s*\)")
 
 
@@ -458,7 +461,7 @@ def numbers(raw):
 
 
 def check_renderer_directions(check):
-    """Valida que PipePortRenderer asigne cada Direction a su cara geometrica."""
+    """Valida que PipePortRenderer use las 6 direcciones y sus modelos 3D."""
     path = os.path.join(JAVA_DIR, "PipePortRenderer.java")
     check(os.path.isfile(path), "renderer: falta PipePortRenderer.java")
     if not os.path.isfile(path):
@@ -470,10 +473,10 @@ def check_renderer_directions(check):
     for table in RENDERER_TABLES:
         check(f"{table}.get(direction)" in source,
               f"renderer: {table} debe leerse con .get(direction)")
-    check("portTier(direction).collarTexture()" in source,
-          "renderer: el collar debe elegir la textura segun portTier(direction)")
-    check("socketTexture()" in source,
-          "renderer: la boca sin puerto debe usar la textura del tier de la tuberia")
+    for needle in ("portTier(direction)", "portOverrides(", "socketTexture()",
+                   '"port_3d_" + direction.getName()', "PipeGeoModels.render(",
+                   "PipeGeoModels.scaleToThickness("):
+        check(needle in source, f"renderer: PipePortRenderer sin {needle}")
     boxes = {table: {} for table in RENDERER_TABLES}
     duplicates = []
     for match in RENDERER_PUT.finditer(source):
@@ -496,25 +499,27 @@ def check_renderer_directions(check):
             lo = [min(a[k], b[k]) for k in range(3)]
             hi = [max(a[k], b[k]) for k in range(3)]
             if side < 0:
-                perp = [k for k in range(3) if k != axis]
-                centered = all(3.0 <= lo[k] and hi[k] <= 13.0 for k in perp)
-                if table == "COLLARS":
-                    ok = centered and abs(lo[axis] - plane) < 1e-6 and hi[axis] <= 3.5
-                elif table == "BANDS":
-                    ok = centered and 0.5 <= lo[axis] and hi[axis] <= 3.5
-                else:
-                    ok = centered and -0.5 <= lo[axis] <= 0.0 and 0.2 <= hi[axis] <= 1.5
+                ok = (-0.5 <= lo[axis] <= 0.0 and 0.2 <= hi[axis] <= 1.5
+                      and all(3.0 <= lo[k] and hi[k] <= 13.0 for k in range(3) if k != axis))
             else:
-                perp = [k for k in range(3) if k != axis]
-                centered = all(3.0 <= lo[k] and hi[k] <= 13.0 for k in perp)
-                if table == "COLLARS":
-                    ok = centered and abs(hi[axis] - plane) < 1e-6 and lo[axis] >= 12.5
-                elif table == "BANDS":
-                    ok = centered and 12.5 <= lo[axis] and hi[axis] <= 15.5
-                else:
-                    ok = centered and 15.0 <= lo[axis] <= 16.0 and 16.0 <= hi[axis] <= 16.5
+                ok = (15.0 <= lo[axis] <= 16.0 and 16.0 <= hi[axis] <= 16.5
+                      and all(3.0 <= lo[k] and hi[k] <= 13.0 for k in range(3) if k != axis))
             check(ok, f"renderer: {table}[Direction.{direction}] no corresponde a su cara "
                       f"geometrica (caja {a}..{b})")
+    for name in ("LooseAttachmentRenderer.java", "PipeCouplingRenderer.java"):
+        p = os.path.join(JAVA_DIR, name)
+        check(os.path.isfile(p), f"renderer: falta {name}")
+        if os.path.isfile(p):
+            text = open(p, encoding="utf-8").read()
+            check("PipeGeoModels.render(" in text and "scaleToThickness" in text,
+                  f"renderer: {name} no usa los modelos 3D de PipeGeoModels")
+    geo = os.path.join(JAVA_DIR, "PipeGeoModels.java")
+    check(os.path.isfile(geo), "renderer: falta PipeGeoModels.java")
+    if os.path.isfile(geo):
+        text = open(geo, encoding="utf-8").read()
+        for needle in ("models/block/geo/", "VERTICES", "sprite.getU(", "rotation",
+                       "scaleToThickness", "Math.min(16.0F"):
+            check(needle in text, f"renderer: PipeGeoModels sin {needle}")
 
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -658,74 +663,166 @@ def check_png_alpha(check, rel_path, mode):
 
 
 
-def check_port_aperture_textures(check):
-    """Valida la boca negra hundida de los 4 indicadores de modo del puerto.
+ATTACHMENT_GROUPS = {
+    "port": 6,
+    "coupling_item": 6,
+    "coupling_item_reducers": 3,
+    "coupling_liquid": 6,
+    "coupling_liquid_reducers": 4,
+}
+ATTACHMENT_DIRS = ("down", "up", "north", "south", "west", "east")
+ATTACHMENT_PLANE = {
+    "down": (1, 0.0), "up": (1, 16.0),
+    "north": (2, 0.0), "south": (2, 16.0),
+    "west": (0, 0.0), "east": (0, 16.0),
+}
 
-    El centro 6x6 debe ser negro, las paredes en escalon deben oscurecerse
-    desde el marco hacia el fondo, y el marco debe conservar el color del modo
-    (ambar extraccion, azul insercion, verde ambos, gris apagado) para que los
-    modos sigan distinguiendose sin flechas.
-    """
+
+def check_attachment_models(check):
+    """Valida los 25 modelos 3D y 41 texturas del diseno de boca rehundida."""
+    att = bindings().get("attachment_models", {})
+    check(set(att) == set(ATTACHMENT_GROUPS),
+          f"parte3: attachment_models debe tener {sorted(ATTACHMENT_GROUPS)} y tiene {sorted(att)}")
+    total_models = 0
+    total_elements = 0
+    for group, expected in ATTACHMENT_GROUPS.items():
+        rls = att.get(group, [])
+        check(len(rls) == expected,
+              f"parte3: {group} debe tener {expected} modelos y tiene {len(rls)}")
+        for rl in rls:
+            rel = rl.split(":", 1)[1].replace("block/", "", 1) + ".json"
+            path = os.path.join(ASSETS, "models", "block", rel)
+            if not os.path.exists(path):
+                check(False, f"parte3: falta modelo {rel}")
+                continue
+            total_models += 1
+            data = load_json(path)
+            elements = data.get("elements", [])
+            total_elements += len(elements)
+            check(data.get("parent") == "block/block",
+                  f"parte3: {rel} sin parent block/block")
+            check(data.get("render_type") == "minecraft:cutout",
+                  f"parte3: {rel} sin render_type cutout")
+            textures = data.get("textures", {})
+            check(bool(textures) and "particle" in textures,
+                  f"parte3: {rel} sin particle")
+            if group.endswith("reducers"):
+                expected_elements = int(rl.rsplit("_t", 1)[1])
+                check(len(elements) == 5 + expected_elements,
+                      f"parte3: {rel} debe tener {5 + expected_elements} elements y tiene {len(elements)}")
+                ys = [v for e in elements for v in (e["from"][1], e["to"][1])]
+                check(min(ys) == 0.0 and max(ys) == 6.0,
+                      f"parte3: {rel} debe ocupar y=0..6 y ocupa {min(ys)}..{max(ys)}")
+            else:
+                check(len(elements) == 6,
+                      f"parte3: {rel} debe tener 6 elements y tiene {len(elements)}")
+                if group == "port" or group.startswith("coupling_"):
+                    side = rl.rsplit("_", 1)[1]
+                    axis, plane = ATTACHMENT_PLANE[side]
+                    vals = [v for e in elements for v in (e["from"][axis], e["to"][axis])]
+                    lo, hi = min(vals), max(vals)
+                    if plane == 16.0:
+                        check(abs(hi - 16.0) < 1e-6 and 12.0 <= lo <= 13.0,
+                              f"parte3: {rel} no llega a la cara 16 (rango {lo}..{hi})")
+                    else:
+                        check(abs(lo) < 1e-6 and 3.0 <= hi <= 4.0,
+                              f"parte3: {rel} no llega a la cara 0 (rango {lo}..{hi})")
+                floors = [e for e in elements
+                          if any(f.get("texture") == "#floor" for f in e.get("faces", {}).values())]
+                check(len(floors) == 1, f"parte3: {rel} debe tener un piso #floor")
+                if floors:
+                    uv = [f for f in floors[0]["faces"].values() if f.get("texture") == "#floor"][0].get("uv")
+                    check(uv == [0, 0, 16, 16],
+                          f"parte3: {rel} piso #floor no usa UV completa 0..16 ({uv})")
+                inner_walls = sum(1 for e in elements
+                                  if any(f.get("texture") == "#inner" for f in e.get("faces", {}).values()))
+                band_walls = sum(1 for e in elements
+                                 if any(f.get("texture") == "#band" for f in e.get("faces", {}).values()))
+                check(inner_walls >= 4 and band_walls >= 4,
+                      f"parte3: {rel} sin 4 paredes #inner/#band ({inner_walls}/{band_walls})")
+            for element in elements:
+                for face_name, face in element.get("faces", {}).items():
+                    ref = face.get("texture", "")
+                    if ref.startswith("#"):
+                        key = ref[1:]
+                        check(key in textures, f"parte3: {rel} usa {ref} sin textura")
+                        if key in textures:
+                            tex = textures[key]
+                            png = os.path.join(ASSETS, "textures",
+                                               tex.split(":", 1)[1] + ".png")
+                            check(os.path.exists(png), f"parte3: {rel} textura ausente {tex}")
+                    check(face_name in ("down", "up", "north", "south", "west", "east"),
+                          f"parte3: {rel} cara invalida {face_name}")
+    check(total_models == 25 and total_elements == 159,
+          f"parte3: se esperaban 25 modelos / 159 elements y hay {total_models} / {total_elements}")
+
+    couplings = bindings().get("couplings", {})
+    for family, expected in (("item", {"1", "2", "3"}), ("liquid", {"1", "2", "3", "4"})):
+        tiers = couplings.get(family, {}).get("tiers", {})
+        check(set(tiers) == expected,
+              f"parte3: couplings.{family}.tiers debe tener {sorted(expected)} y tiene {sorted(tiers)}")
+        for tier, fields in tiers.items():
+            for slot in ("texture", "inner", "band", "rim"):
+                value = fields.get(slot, "")
+                png = os.path.join(ASSETS, "textures",
+                                   value.split(":", 1)[1] + ".png") if ":" in value else ""
+                check(bool(png) and os.path.exists(png),
+                      f"parte3: couplings.{family}.{tier}.{slot} sin textura ({value})")
+
+
+def check_attachment_textures(check):
+    """Valida las bandas laterales con flecha, bordes y textos internos 3D."""
     expected = {
         "extract": (227, 159, 59),
         "insert": (63, 143, 196),
         "both": (85, 168, 99),
         "off": (109, 111, 114),
     }
-    frames = {}
-    for mode, base in expected.items():
-        rel = f"textures/block/port_indicator_{mode}.png"
+    for rel in (["textures/block/port_band_" + m + ".png" for m in expected]
+                + ["textures/block/port_rim_" + m + ".png" for m in expected]
+                + ["textures/block/coupling_item_t%d_band.png" % t for t in range(1, 5)]
+                + ["textures/block/coupling_item_t%d_rim.png" % t for t in range(1, 5)]
+                + ["textures/block/coupling_liquid_t%d_band.png" % t for t in range(1, 5)]
+                + ["textures/block/coupling_liquid_t%d_rim.png" % t for t in range(1, 5)]
+                + ["textures/block/port_inner_%s.png" % m for m in
+                   ("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron", "gold", "netherite")]
+                + ["textures/block/coupling_liquid_inner_%s.png" % m for m in
+                   ("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron", "gold", "netherite")]
+                + ["textures/block/port_collar_%s.png" % s for s in ("exposed", "weathered", "oxidized")]):
         path = os.path.join(ASSETS, rel)
-        if not os.path.exists(path):
-            check(False, f"falta la textura {rel}")
+        if not os.path.isfile(path):
+            check(False, f"parte3: falta textura {rel}")
             continue
         try:
             w, h, pix = decode_png(path)
         except (OSError, ValueError) as error:
-            check(False, f"textura {rel} invalida: {error}")
+            check(False, f"parte3: textura {rel} invalida: {error}")
             continue
+        check((w, h) == (16, 16) and len(pix) == 16 * 16 * 4,
+              f"parte3: {rel} no es 16x16 RGBA")
+        alphas = pix[3::4]
+        check(all(a == 255 for a in alphas), f"parte3: {rel} debe ser opaca")
+        if "port_band_" in rel or "port_rim_" in rel:
+            mode = rel.rsplit("_", 1)[1][:-4]
+            cols = {tuple(pix[i:i + 3]) for i in range(0, len(pix), 4)}
+            check(len(cols) >= 4, f"parte3: {rel} sin contraste de flecha/borde ({len(cols)} colores)")
+            if mode == "off":
+                check(max(max(c) - min(c) for c in cols) <= 40,
+                      f"parte3: {rel} apagado no es gris")
+            elif "port_band_" in rel:
+                bright = any(max(c) > 200 for c in cols)
+                dark = any(max(c) < 60 for c in cols)
+                check(bright and dark, f"parte3: {rel} sin flecha clara con contorno oscuro")
+    # Los 4 modos de banda/rim deben ser distintos entre si.
+    for kind in ("port_band_", "port_rim_"):
+        digests = set()
+        for mode in expected:
+            path = os.path.join(ASSETS, "textures", "block", f"{kind}{mode}.png")
+            if os.path.isfile(path):
+                with open(path, "rb") as handle:
+                    digests.add(__import__("hashlib").sha256(handle.read()).hexdigest())
+        check(len(digests) == 4, f"parte3: {kind}* no tiene 4 variantes distintas")
 
-        def px(x, y):
-            i = (y * w + x) * 4
-            return pix[i], pix[i + 1], pix[i + 2], pix[i + 3]
-
-        def lum(x, y):
-            r, g, b, _ = px(x, y)
-            return 0.299 * r + 0.587 * g + 0.114 * b
-
-        check(w == 16 and h == 16, f"{rel}: tamano {w}x{h}")
-        check(all(px(x, y)[3] == 255 for y in range(h) for x in range(w)),
-              f"{rel}: debe ser opaca")
-        core = [px(x, y) for y in range(5, 11) for x in range(5, 11)]
-        check(all(max(r, g, b) <= 8 for r, g, b, _ in core),
-              f"{rel}: el fondo 6x6 no es negro ({core[:2]})")
-        rim = [lum(x, y) for y in range(3, 13) for x in range(3, 13)
-               if x in (3, 12) or y in (3, 12)]
-        mid = [lum(x, y) for y in range(4, 12) for x in range(4, 12)
-               if x in (4, 11) or y in (4, 11)]
-        frame = lum(2, 7)
-        rim_avg = sum(rim) / len(rim)
-        mid_avg = sum(mid) / len(mid)
-        core_avg = sum(lum(x, y) for y in range(5, 11) for x in range(5, 11)) / 36.0
-        check(frame > rim_avg > mid_avg > core_avg and core_avg <= 8,
-              f"{rel}: escalon de profundidad incorrecto frame={frame:.1f} "
-              f"rim={rim_avg:.1f} mid={mid_avg:.1f} core={core_avg:.1f}")
-        got = px(2, 7)[:3]
-        check(all(abs(got[i] - base[i]) <= 2 for i in range(3)),
-              f"{rel}: marco {got} no conserva el color {base}")
-        frames[mode] = got
-    if len(frames) == 4:
-        check(len(set(frames.values())) == 4,
-              f"port_indicator: los 4 modos comparten marco {frames}")
-        r, g, b = frames["extract"]
-        check(r > g > b, f"port_indicator_extract: marco no ambar {frames['extract']}")
-        r, g, b = frames["insert"]
-        check(b > g > r, f"port_indicator_insert: marco no azul {frames['insert']}")
-        r, g, b = frames["both"]
-        check(g > r and g > b, f"port_indicator_both: marco no verde {frames['both']}")
-        r, g, b = frames["off"]
-        check(max(r, g, b) - min(r, g, b) <= 12,
-              f"port_indicator_off: marco no gris {frames['off']}")
 
 def check_pipe_tier(check, tier):
     tid = tier["id"]
@@ -2411,11 +2508,16 @@ def main():
     check_pipe_tier_java(check)
 
     # --- Texturas comunes del puerto instalado y de objetos
-    for tex in ("block/port_indicator_extract", "block/port_indicator_insert",
-                "block/port_indicator_both", "block/port_indicator_off",
+    for tex in ("block/port_band_extract", "block/port_band_insert",
+                "block/port_band_both", "block/port_band_off",
+                "block/port_rim_extract", "block/port_rim_insert",
+                "block/port_rim_both", "block/port_rim_off",
+                "block/port_inner_copper", "block/port_inner_iron",
+                "block/port_inner_gold", "block/port_inner_netherite",
                 "item/pipe_wrench", "item/port_marker"):
         check_png(check, f"textures/{tex}.png", tex)
-    check_port_aperture_textures(check)
+    check_attachment_models(check)
+    check_attachment_textures(check)
 
     # --- Recetas base (ademas de las 4 tuberias y 4 puertos ya comprobadas)
     recipes = os.path.join(RES, "data", MOD, "recipes")

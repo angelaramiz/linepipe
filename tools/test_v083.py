@@ -74,9 +74,6 @@ CHAIN_ARROWS = ("north_arrow=out,south_arrow=out,east_arrow=out,west_arrow=in,"
                 "up_arrow=out,down_arrow=out")
 
 EXPECTED_TEXTURES = {
-    # v1.2.8: los indicadores cambian la flecha por una boca cuadrada negra.
-    "port_indicator_extract.png": "2546a4c167827be73faa86b4362b5d51fe86c0eb6cee60dca3181c78c1e62a1d",
-    "port_indicator_insert.png": "a21216ae66836e159012324b871fac5ab22e35160b65f6765bec8c62d0a6aea9",
     "pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
     "iron_pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
     "gold_pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
@@ -130,7 +127,7 @@ def test_static_textures(check):
         got = sha256(path)
         if got != expected:
             problems.append(f"{name}: sha256 {got} != {expected}")
-    check("Texturas 0.8.3: los 6 PNG base instalados byte a byte con su SHA-256 (indicadores actualizados en v1.2.8)",
+    check("Texturas 0.8.3: los PNG base instalados byte a byte con su SHA-256",
           not problems, "; ".join(problems))
 
     shape_problems = []
@@ -147,15 +144,11 @@ def test_static_textures(check):
         alphas = pixels[3::4]
         if (width, height) != (16, 16):
             shape_problems.append(f"{name}: {width}x{height}")
-        if name.startswith("port_indicator_"):
-            if any(alpha != 255 for alpha in alphas):
-                shape_problems.append(f"{name}: no es 100% opaco")
-        else:
-            if any(alpha not in (0, 255) for alpha in alphas):
-                shape_problems.append(f"{name}: alpha distinto de 0/255")
-            if 0 not in alphas or 255 not in alphas:
-                shape_problems.append(f"{name}: sin vidrio transparente y opaco")
-    check("Texturas 0.8.3: 16x16 RGBA, brazos con alpha solo 0/255 y ambos tipos, indicadores 100% opacos",
+        if any(alpha not in (0, 255) for alpha in alphas):
+            shape_problems.append(f"{name}: alpha distinto de 0/255")
+        if 0 not in alphas or 255 not in alphas:
+            shape_problems.append(f"{name}: sin vidrio transparente y opaco")
+    check("Texturas 0.8.3: 16x16 RGBA, brazos con alpha solo 0/255 y ambos tipos",
           not shape_problems, "; ".join(shape_problems))
 
 

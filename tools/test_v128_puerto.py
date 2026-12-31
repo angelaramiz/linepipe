@@ -1,18 +1,18 @@
-"""Pruebas del parche v1.2.8, punto 1: boca negra del puerto en los 4 tiers.
+"""Pruebas del parche v1.2.8, punto 1: puerto 3D en los 4 tiers y 2 modos.
 
 Cubre:
-  1. Estatico: las 4 texturas port_indicator_* tienen fondo negro 6x6,
-     paredes interiores en escalon cada vez mas oscuras y marco del color del
-     modo (ambar extraccion, azul insercion, verde ambos, gris apagado), sin
-     flecha central; los 4 collares de tier siguen existiendo y el renderizador
-     (tuberia y bloque suelto) elige el collar por tier y la banda por modo.
+  1. Estatico: 25 plantillas 3D (159 elements) y 41 texturas 16x16 del diseno
+     aprobado (bandas con flecha clara/contorno oscuro, rim por modo e inner
+     por metal); PipeGeoModels en renderizadores de puerto (tuberia/suelto) y
+     acoples; sin COLLARS/BANDS ni port_indicator planos.
   2. Servidor: en los 4 tiers (Cobre, Hierro, Oro, Netherita) el puerto se
-     instala, pasa de extraccion a insercion con la flecha y Jade sigue
-     distinguiendo ambos modos con el titulo, modo y cara correctos.
+     instala, pasa de extraccion a insercion y Jade distingue ambos modos con
+     titulo, modo y cara correctos.
 
 Uso: python tools/test_v128_puerto.py
 """
 
+import json
 import os
 import sys
 import time
@@ -45,77 +45,105 @@ def lum(rgb):
 
 def static_checks(check):
     problems = []
-    gen = read(os.path.join(TOOLS, "gen_port_visual_textures.py"))
-    for needle in ('pal["hole"]', 'pal["rim"]', 'pal["mid"]', "for y in range(5, 11)"):
-        if needle not in gen:
-            problems.append(f"generador sin {needle}")
-    if "Flecha simple" in gen or "Aspa de apagado" in gen:
-        problems.append("generador conserva el dibujo de flecha/aspa anterior")
     renderer = read(os.path.join(JAVA_DIR, "PipePortRenderer.java"))
-    for needle in ("pipe.portTier(direction).collarTexture()", '"block/port_indicator_"'):
+    for needle in ("portTier(direction)", "portOverrides(", "port_band_",
+                   "port_rim_", "port_inner_", '"port_3d_" + direction.getName()',
+                   "PipeGeoModels.render(", "PipeGeoModels.scaleToThickness("):
         if needle not in renderer:
             problems.append(f"PipePortRenderer sin {needle}")
+    if "COLLARS" in renderer or "BANDS" in renderer or "port_indicator_" in renderer:
+        problems.append("PipePortRenderer conserva el collar/banda planos antiguos")
     loose = read(os.path.join(JAVA_DIR, "LooseAttachmentRenderer.java"))
-    for needle in ("loose.portTier(direction).collarTexture()", '"block/port_indicator_"'):
+    for needle in ('"port_3d_" + direction.getName()', "PipePortRenderer.portOverrides(",
+                   "PipeGeoModels.render("):
         if needle not in loose:
             problems.append(f"LooseAttachmentRenderer sin {needle}")
+    coupling = read(os.path.join(JAVA_DIR, "PipeCouplingRenderer.java"))
+    for needle in ('coupling_" + family + "_reducer_t', 'coupling_" + family + "_3d_',
+                   "PipeGeoModels.render(", "PipeModelBindings.couplingSlotTexture("):
+        if needle not in coupling:
+            problems.append(f"PipeCouplingRenderer sin {needle}")
 
-    expected = {
-        "extract": (227, 159, 59),
-        "insert": (63, 143, 196),
-        "both": (85, 168, 99),
-        "off": (109, 111, 114),
-    }
-    frames = {}
-    for mode, base in expected.items():
-        rel = f"textures/block/port_indicator_{mode}.png"
-        path = os.path.join(ASSETS, rel)
-        if not os.path.isfile(path):
-            problems.append(f"falta {rel}")
+    # 25 plantillas 3D y 41 texturas del diseno aprobado.
+    geo = os.path.join(ASSETS, "models", "block", "geo")
+    models = [n for n in os.listdir(geo)
+              if n.startswith("port_3d_") or n.startswith("coupling_item_3d_")
+              or n.startswith("coupling_liquid_3d_") or "_reducer_" in n]
+    if len(models) != 25:
+        problems.append(f"se esperaban 25 plantillas 3D y hay {len(models)}")
+    total_elements = 0
+    for name in models:
+        data = json.loads(read(os.path.join(geo, name)))
+        total_elements += len(data.get("elements", []))
+        if data.get("render_type") != "minecraft:cutout":
+            problems.append(f"{name}: render_type inesperado")
+    if total_elements != 159:
+        problems.append(f"se esperaban 159 elements en las plantillas 3D y hay {total_elements}")
+    textures = os.path.join(ASSETS, "textures", "block")
+    new_tex = [n for n in os.listdir(textures)
+               if n.startswith("port_band_") or n.startswith("port_rim_")
+               or n.startswith("port_inner_") or n.startswith("port_collar_")
+               or n.startswith("coupling_item_t") or n.startswith("coupling_liquid_t")
+               or n.startswith("coupling_liquid_inner_")]
+    if len(new_tex) != 41:
+        problems.append(f"se esperaban 41 texturas nuevas y hay {len(new_tex)}")
+    for name in new_tex:
+        w, h, pix = decode_png(os.path.join(textures, name))
+        if (w, h) != (16, 16) or any(pix[i] != 255 for i in range(3, len(pix), 4)):
+            problems.append(f"{name}: no es 16x16 RGBA opaca")
+
+    # Modos con flecha en la banda lateral y color distinto por modo.
+    bases = {"extract": (227, 159, 59), "insert": (63, 143, 196),
+             "both": (85, 168, 99), "off": (109, 111, 114)}
+    mode_hashes = set()
+    for mode in bases:
+        band = os.path.join(textures, f"port_band_{mode}.png")
+        if not os.path.isfile(band):
+            problems.append(f"falta port_band_{mode}.png")
             continue
-        w, h, pix = decode_png(path)
-        if w != 16 or h != 16:
-            problems.append(f"{rel}: tamano {w}x{h}")
-            continue
-        if any(pixel(pix, w, x, y)[3] != 255 for y in range(h) for x in range(w)):
-            problems.append(f"{rel}: no es opaca")
-        core = [pixel(pix, w, x, y) for y in range(5, 11) for x in range(5, 11)]
-        if any(max(p[:3]) > 8 for p in core):
-            problems.append(f"{rel}: centro 6x6 no es negro")
-        rim = [lum(pixel(pix, w, x, y)[:3]) for y in range(3, 13) for x in range(3, 13)
-               if x in (3, 12) or y in (3, 12)]
-        mid = [lum(pixel(pix, w, x, y)[:3]) for y in range(4, 12) for x in range(4, 12)
-               if x in (4, 11) or y in (4, 11)]
-        frame = lum(pixel(pix, w, 2, 7)[:3])
-        core_avg = sum(lum(p[:3]) for p in core) / len(core)
-        rim_avg = sum(rim) / len(rim)
-        mid_avg = sum(mid) / len(mid)
-        if not (frame > rim_avg > mid_avg > core_avg and core_avg <= 8):
-            problems.append(f"{rel}: escalon de profundidad incorrecto "
-                            f"{frame:.1f}/{rim_avg:.1f}/{mid_avg:.1f}/{core_avg:.1f}")
-        got = pixel(pix, w, 2, 7)[:3]
-        if any(abs(got[i] - base[i]) > 2 for i in range(3)):
-            problems.append(f"{rel}: marco {got} no conserva {base}")
-        frames[mode] = got
-    if len(frames) == 4:
-        if len(set(frames.values())) != 4:
-            problems.append(f"los 4 modos no se distinguen por color de marco: {frames}")
-        er, eg, eb = frames["extract"]
-        ir, ig, ib = frames["insert"]
-        if not (er > eg > eb):
-            problems.append(f"extraccion no es ambar: {frames['extract']}")
-        if not (ib > ig > ir):
-            problems.append(f"insercion no es azul: {frames['insert']}")
-    for tier, collar in (("copper", "port_collar"), ("iron", "iron_port_collar"),
-                         ("gold", "gold_port_collar"), ("netherite", "netherite_port_collar")):
-        path = os.path.join(ASSETS, "textures", "block", collar + ".png")
-        if not os.path.isfile(path):
-            problems.append(f"falta collar {tier}: {collar}.png")
+        w, h, pix = decode_png(band)
+        cols = {tuple(pix[i:i + 3]) for i in range(0, len(pix), 4)}
+        if len(cols) < 4:
+            problems.append(f"port_band_{mode}: sin flecha/contraste")
+        if mode == "off":
+            if max(max(c) - min(c) for c in cols) > 40:
+                problems.append("port_band_off no es gris")
         else:
-            w, h, _ = decode_png(path)
-            if (w, h) != (16, 16):
-                problems.append(f"collar {tier}: tamano {w}x{h}")
-    check("v1.2.8 puerto estatico: 4 indicadores con boca negra 6x6 y paredes en escalon, marcos de modo ambar/azul/verde/gris distintos, sin flecha; 4 collares de tier intactos y renderizador de tuberia/suelto elige collar por tier y banda por modo",
+            rs, gs, bs = zip(*cols)
+            mean = (sum(rs) / len(rs), sum(gs) / len(gs), sum(bs) / len(bs))
+            if mode == "extract" and not (mean[0] > mean[1] > mean[2]):
+                problems.append(f"port_band_extract no es ambar: {mean}")
+            if mode == "insert" and not (mean[2] > mean[1] > mean[0]):
+                problems.append(f"port_band_insert no es azul: {mean}")
+            if mode == "both" and not (mean[1] > mean[0] and mean[1] > mean[2]):
+                problems.append(f"port_band_both no es verde: {mean}")
+            if not (any(max(c) > 200 for c in cols) and any(max(c) < 60 for c in cols)):
+                problems.append(f"port_band_{mode}: falta flecha clara con contorno oscuro")
+        with open(os.path.join(textures, f"port_rim_{mode}.png"), "rb") as handle:
+            mode_hashes.add(handle.read())
+    if len(mode_hashes) != 4:
+        problems.append("port_rim_* no tiene 4 variantes distintas")
+    for tier, metal in (("copper", "copper"), ("iron", "iron"),
+                        ("gold", "gold"), ("netherite", "netherite")):
+        for rel in (f"port_inner_{metal}.png",
+                    (f"coupling_liquid_inner_{metal}.png" if metal != "copper"
+                     else "coupling_liquid_inner_copper.png")):
+            path = os.path.join(textures, rel)
+            if not os.path.isfile(path):
+                problems.append(f"falta {rel}")
+            else:
+                w, h, _ = decode_png(path)
+                if (w, h) != (16, 16):
+                    problems.append(f"{rel}: tamano {w}x{h}")
+    for prefix in ("coupling_item_t", "coupling_liquid_t"):
+        for number in range(1, 5):
+            for suffix in ("band", "rim"):
+                rel = f"{prefix}{number}_{suffix}.png"
+                if not os.path.isfile(os.path.join(textures, rel)):
+                    problems.append(f"falta {rel}")
+    check("v1.2.8 puerto estatico: 25 plantillas 3D (159 elements), 41 texturas nuevas 16x16, "
+          "bandas laterales con flecha clara/contorno oscuro y 4 modos distintos, rim por modo, "
+          "port_inner y acoples T1-T4; renderizadores de puerto (tuberia/suelto) y acoples usan PipeGeoModels",
           not problems, "; ".join(problems[:8]))
 
 

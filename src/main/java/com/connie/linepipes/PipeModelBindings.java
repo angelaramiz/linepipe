@@ -34,7 +34,7 @@ final class PipeModelBindings {
 
     private static Map<String, Geometry> geometries;
     private static Map<String, BlockDef> blocks;
-    private static Map<String, Map<Integer, String>> couplingTextures;
+    private static Map<String, Map<Integer, Map<String, String>>> couplingTextures;
     private static boolean liquidPlaceholderMetal;
 
     private PipeModelBindings() {
@@ -82,7 +82,7 @@ final class PipeModelBindings {
                         object.get("kind").getAsString(), object.get("geom").getAsString(),
                         paletteProperty, Collections.unmodifiableMap(palettes)));
             }
-            Map<String, Map<Integer, String>> couplingMap = new LinkedHashMap<>();
+            Map<String, Map<Integer, Map<String, String>>> couplingMap = new LinkedHashMap<>();
             boolean placeholderMetal = false;
             if (root.has("couplings") && root.get("couplings").isJsonObject()) {
                 for (Map.Entry<String, JsonElement> family
@@ -98,19 +98,25 @@ final class PipeModelBindings {
                     if (!familyObject.has("tiers") || !familyObject.get("tiers").isJsonObject()) {
                         continue;
                     }
-                    Map<Integer, String> tiers = new LinkedHashMap<>();
+                    Map<Integer, Map<String, String>> tiers = new LinkedHashMap<>();
                     for (Map.Entry<String, JsonElement> tier
                         : familyObject.getAsJsonObject("tiers").entrySet()) {
                         if (!tier.getValue().isJsonObject()) {
                             continue;
                         }
-                        JsonElement texture = tier.getValue().getAsJsonObject().get("texture");
-                        if (texture != null && texture.isJsonPrimitive()) {
-                            try {
-                                tiers.put(Integer.parseInt(tier.getKey()), texture.getAsString());
-                            } catch (NumberFormatException ignored) {
-                                // clave de tier no numerica: se ignora
+                        Map<String, String> fields = new LinkedHashMap<>();
+                        for (Map.Entry<String, JsonElement> field
+                            : tier.getValue().getAsJsonObject().entrySet()) {
+                            if (field.getValue().isJsonPrimitive()
+                                && field.getValue().getAsJsonPrimitive().isString()) {
+                                fields.put(field.getKey(), field.getValue().getAsString());
                             }
+                        }
+                        try {
+                            tiers.put(Integer.parseInt(tier.getKey()),
+                                Collections.unmodifiableMap(fields));
+                        } catch (NumberFormatException ignored) {
+                            // clave de tier no numerica: se ignora
                         }
                     }
                     couplingMap.put(family.getKey(), Collections.unmodifiableMap(tiers));
@@ -137,15 +143,31 @@ final class PipeModelBindings {
 
     /** Textura de paleta del acople (por familia y tier), configurable en model_bindings.json. */
     static String couplingTexture(String family, int tier) {
+        return couplingSlotTexture(family, tier, "texture");
+    }
+
+    /** Ranura de textura del acople: texture, inner, band o rim. */
+    static String couplingSlotTexture(String family, int tier, String slot) {
         load();
-        Map<Integer, String> tiers = couplingTextures.get(family);
+        Map<Integer, Map<String, String>> tiers = couplingTextures.get(family);
         if (tiers != null) {
-            String texture = tiers.get(tier);
-            if (texture != null) {
-                return texture;
+            Map<String, String> fields = tiers.get(tier);
+            if (fields != null) {
+                String texture = fields.get(slot);
+                if (texture != null) {
+                    return texture;
+                }
             }
         }
-        return "linepipes:block/port_collar";
+        return couplingTextureDefault(family, slot);
+    }
+
+    private static String couplingTextureDefault(String family, String slot) {
+        if (!"texture".equals(slot)) {
+            return "linepipes:block/port_collar";
+        }
+        return "liquid".equals(family)
+            ? "linepipes:block/liquid_copper_pipe_frame" : "linepipes:block/port_collar";
     }
 
     /** True solo si model_bindings.json marca aun el placeholder metalico antiguo. */

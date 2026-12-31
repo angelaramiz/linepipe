@@ -2,34 +2,27 @@ package com.connie.linepipes;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.List;
-import net.minecraft.client.Minecraft;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 /**
- * Renderizador por codigo de los modulos de acople (H8-F3): dibuja el reductor
- * escalonado / collar real en la cara de union, en las 6 direcciones, usando
- * las mismas cajas que la seleccion y la colision (PipeCouplingShapes). No
- * anade modelos JSON por combinacion.
- *
- * <p>Los items usan la textura de collar del tier (model_bindings.json,
- * couplings.item.tiers). Los liquidos usan la placa metalica industrial
- * H8-F9 (couplings.liquid.tiers, sin placeholder): textura de placa del metal
- * del tier y reductor escalonado que coincide con la seccion cuadrada de la
- * carcasa.
+ * Renderiza los acoples de items y liquidos con los modelos 3D aprobados:
+ * manga con hueco rehundido y flechas laterales (coupling_{item|liquid}_3d)
+ * cuando el acople esta suelto o la tuberia propia es igual o mas gruesa que
+ * la vecina, y reductor escalonado (coupling_*_reducer_t*) cuando la propia es
+ * mas delgada. Las sueltas (LooseAttachmentBlock) comparten el mismo camino.
  */
 @OnlyIn(Dist.CLIENT)
 public final class PipeCouplingRenderer {
@@ -50,89 +43,67 @@ public final class PipeCouplingRenderer {
             if (tier <= 0) {
                 continue;
             }
-            PipeThickness own = pipe.thickness();
-            PipeThickness neighbor = PipeCouplings.neighborItemThickness(level, pos, direction);
-            List<float[]> boxes = PipeCouplingShapes.itemBoxes(own,
-                neighbor == null ? own : neighbor, direction);
-            if (boxes.isEmpty()) {
-                continue;
-            }
             if (consumer == null) {
                 consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
             }
-            TextureAtlasSprite sprite = sprite(PipeModelBindings.couplingTexture("item", tier));
-            drawBoxes(consumer, pose.last(), boxes, sprite, light, packedOverlay);
+            PipeThickness neighbor = PipeCouplings.neighborItemThickness(level, pos, direction);
+            renderAttachment(consumer, pose, direction, false, tier, pipe.thickness(), neighbor,
+                light, packedOverlay);
         }
     }
 
-    static TextureAtlasSprite sprite(String textureId) {
-        ResourceLocation location = ResourceLocation.tryParse(textureId);
-        if (location == null) {
-            location = new ResourceLocation(LinePipes.MOD_ID, "block/port_collar");
+    /** Dibuja un acople (item o liquido) en una cara, incluido el de bloque suelto. */
+    static void renderAttachment(VertexConsumer consumer, PoseStack pose, Direction direction,
+                                 boolean liquid, int tier, PipeThickness own, PipeThickness neighbor,
+                                 int light, int packedOverlay) {
+        boolean reducer = neighbor != null && own.ordinal() < neighbor.ordinal();
+        String family = liquid ? "liquid" : "item";
+        Map<String, String> overrides = couplingOverrides(liquid, tier);
+        pose.pushPose();
+        if (reducer) {
+            String model = "coupling_" + family + "_reducer_t" + Math.max(1, tier);
+            orientFromDown(pose, direction);
+            PipeGeoModels.render(consumer, pose, model, overrides, light, packedOverlay);
+        } else {
+            String model = "coupling_" + family + "_3d_" + direction.getName();
+            PipeGeoModels.scaleToThickness(pose, direction, own, PipeGeoModels.width(model));
+            PipeGeoModels.render(consumer, pose, model, overrides, light, packedOverlay);
         }
-        return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(location);
+        pose.popPose();
     }
 
-    static void drawBoxes(VertexConsumer consumer, PoseStack.Pose poseState,
-                                  List<float[]> boxes, TextureAtlasSprite sprite,
-                                  int light, int overlay) {
-        Matrix4f matrix = poseState.pose();
-        float u0 = sprite.getU0();
-        float u1 = sprite.getU1();
-        float v0 = sprite.getV0();
-        float v1 = sprite.getV1();
-        for (float[] box : boxes) {
-            drawBox(consumer, matrix, poseState, box, u0, u1, v0, v1, light, overlay);
+    private static Map<String, String> couplingOverrides(boolean liquid, int tier) {
+        String family = liquid ? "liquid" : "item";
+        String base = PipeModelBindings.couplingTexture(family, tier);
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put(liquid ? "plate" : "metal", base);
+        out.put("floor", base);
+        out.put("particle", base);
+        out.put("inner", PipeModelBindings.couplingSlotTexture(family, tier, "inner"));
+        out.put("band", PipeModelBindings.couplingSlotTexture(family, tier, "band"));
+        out.put("rim", PipeModelBindings.couplingSlotTexture(family, tier, "rim"));
+        return out;
+    }
+
+    /** Orienta el reductor canonico (cara DOWN) hacia la cara indicada. */
+    private static void orientFromDown(PoseStack pose, Direction direction) {
+        Quaternionf rotation = new Quaternionf();
+        switch (direction) {
+            case DOWN -> {
+                return;
+            }
+            case UP -> rotation.rotationX((float) Math.PI);
+            case NORTH -> rotation.rotationX((float) (Math.PI / 2.0));
+            case SOUTH -> rotation.rotationX((float) (-Math.PI / 2.0));
+            case EAST -> rotation.rotationZ((float) (Math.PI / 2.0));
+            case WEST -> rotation.rotationZ((float) (-Math.PI / 2.0));
         }
+        pose.translate(0.5D, 0.5D, 0.5D);
+        pose.mulPose(rotation);
+        pose.translate(-0.5D, -0.5D, -0.5D);
     }
 
-    private static void drawBox(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
-                                float[] box, float u0, float u1, float v0, float v1,
-                                int light, int overlay) {
-        float x0 = Math.min(box[0], box[3]) / 16F;
-        float y0 = Math.min(box[1], box[4]) / 16F;
-        float z0 = Math.min(box[2], box[5]) / 16F;
-        float x1 = Math.max(box[0], box[3]) / 16F;
-        float y1 = Math.max(box[1], box[4]) / 16F;
-        float z1 = Math.max(box[2], box[5]) / 16F;
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, 0, 0, -1);
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, 0, 0, 1);
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, -1, 0, 0);
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, 1, 0, 0);
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0);
-        quad(consumer, matrix, pose, light, overlay, u0, u1, v0, v1,
-            x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0, 0, 1, 0);
-    }
-
-    private static void quad(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
-                             int light, int overlay, float u0, float u1, float v0, float v1,
-                             float x1, float y1, float z1, float x2, float y2, float z2,
-                             float x3, float y3, float z3, float x4, float y4, float z4,
-                             float nx, float ny, float nz) {
-        vertex(consumer, matrix, pose, x1, y1, z1, u0, v1, light, overlay, nx, ny, nz);
-        vertex(consumer, matrix, pose, x2, y2, z2, u1, v1, light, overlay, nx, ny, nz);
-        vertex(consumer, matrix, pose, x3, y3, z3, u1, v0, light, overlay, nx, ny, nz);
-        vertex(consumer, matrix, pose, x4, y4, z4, u0, v0, light, overlay, nx, ny, nz);
-    }
-
-    private static void vertex(VertexConsumer consumer, Matrix4f matrix, PoseStack.Pose pose,
-                               float x, float y, float z, float u, float v,
-                               int light, int overlay, float nx, float ny, float nz) {
-        consumer.vertex(matrix, x, y, z)
-            .color(255, 255, 255, 255)
-            .uv(u, v)
-            .overlayCoords(overlay)
-            .uv2(light)
-            .normal(pose.normal(), nx, ny, nz)
-            .endVertex();
-    }
-
-    /** Renderizador de acoples de liquidos (placa metalica + reductor escalonado H8-F9). */
+    /** Renderizador de acoples de liquidos. */
     public static final class Liquid implements BlockEntityRenderer<LiquidPipeBlockEntity> {
         public Liquid(BlockEntityRendererProvider.Context context) {
         }
@@ -152,18 +123,12 @@ public final class PipeCouplingRenderer {
                 if (tier <= 0) {
                     continue;
                 }
-                PipeThickness own = pipe.thickness();
-                PipeThickness neighbor = PipeCouplings.neighborLiquidThickness(level, pos, direction);
-                List<float[]> boxes = PipeCouplingShapes.liquidBoxes(own,
-                    neighbor == null ? own : neighbor, direction);
-                if (boxes.isEmpty()) {
-                    continue;
-                }
                 if (consumer == null) {
                     consumer = buffer.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
                 }
-                TextureAtlasSprite sprite = sprite(PipeModelBindings.couplingTexture("liquid", tier));
-                drawBoxes(consumer, pose.last(), boxes, sprite, light, packedOverlay);
+                PipeThickness neighbor = PipeCouplings.neighborLiquidThickness(level, pos, direction);
+                renderAttachment(consumer, pose, direction, true, tier, pipe.thickness(), neighbor,
+                    light, packedOverlay);
             }
         }
     }
