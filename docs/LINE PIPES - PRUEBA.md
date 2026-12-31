@@ -466,3 +466,9 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 
 - `PipeDisplayData.couplingSide` reemplaza el extremo libre de un acople por `linepipes.jade.coupling.no_pipe` (`no pipe` / `sin tubería`) en lugar de `unknown ?`; la plantilla `linepipes.jade.coupling` pasa a dos componentes de lado y las claves se anaden en `en_us`, `es_es` y `es_mx`. En liquidos `open channels` solo se muestra si hay vecino.
 - `tools/test_v128_jade.py`: 3/3 OK (estatico + acople de items T2 y liquido T1 en bloque suelto con `... <-> no pipe`, sin `unknown`/`?`, y adopcion al colocar la tuberia nueva). `test_h8f4.py`: 3/3 OK.
+
+### Punto 3 - Auditoria de registros duplicados (guardado viejo)
+
+- **Resultado:** no es bug del codigo actual. `LinePipes.java` declara 56 ids de item y 44 de bloque, todos unicos; la familia Ender actual `wireless_line_pipe_t1..t5` aparece una sola vez como bloque y una sola vez como item.
+- **Origen de los avisos:** `LegacyRegistryAliases.onMissingMappings` solo usa `mapping.remap()` y remapea 15 ids de bloque + 15 de item con metal a los 5 bloques/5 items actuales que ya existian con esos nombres para el Cobre en el guardado pre-H7-F1; eso produce los 30 avisos `registered twice` (15 bloques + 15 items) y los de id distinto. No se registra ningun item nuevo; no se cambia codigo.
+- `tools/test_v128_registro.py`: 3/3 OK. Servidor Forge 1.20.1 con jar final arranca con 0 avisos `registered twice` / `did not get ID it asked for` / `Unidentified mapping` en un mundo actual.
