@@ -74,8 +74,9 @@ CHAIN_ARROWS = ("north_arrow=out,south_arrow=out,east_arrow=out,west_arrow=in,"
                 "up_arrow=out,down_arrow=out")
 
 EXPECTED_TEXTURES = {
-    "port_indicator_extract.png": "7f5977b20dff6f417a2437c64dc4b37f4ed46151a431bcfc51062477612ee83c",
-    "port_indicator_insert.png": "4c17898e42e69fec029304794e624cb4a9705c754152f4b294a791c8bb936914",
+    # v1.2.8: los indicadores cambian la flecha por una boca cuadrada negra.
+    "port_indicator_extract.png": "2546a4c167827be73faa86b4362b5d51fe86c0eb6cee60dca3181c78c1e62a1d",
+    "port_indicator_insert.png": "a21216ae66836e159012324b871fac5ab22e35160b65f6765bec8c62d0a6aea9",
     "pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
     "iron_pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
     "gold_pipe_arm.png": "0f6f0ce5153dd744d6a119295bc287aa1f6a7b4c145104c2fb5b1fb175d8f833",
@@ -129,7 +130,7 @@ def test_static_textures(check):
         got = sha256(path)
         if got != expected:
             problems.append(f"{name}: sha256 {got} != {expected}")
-    check("Texturas 0.8.3: los 6 PNG de triangulos instalados byte a byte con su SHA-256",
+    check("Texturas 0.8.3: los 6 PNG base instalados byte a byte con su SHA-256 (indicadores actualizados en v1.2.8)",
           not problems, "; ".join(problems))
 
     shape_problems = []

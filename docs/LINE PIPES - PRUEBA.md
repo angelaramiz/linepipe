@@ -460,7 +460,7 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 ## Parche v1.2.8 - puerto con boca negra hundida y marco de modo
 
 - La cara central del puerto (`port_indicator_{extract,insert,both,off}.png`, compartida por los 4 tiers con su collar metalico) cambia la flecha por una boca cuadrada negra con fondo negro 6x6 y paredes en escalon; el marco conserva el color del modo (ambar extraccion, azul insercion, verde ambos, gris apagado) y Jade mantiene `▲ Extraction` / `▼ Insertion`.
-- `tools/test_v128_puerto.py`: 2/2 OK (estatico de texturas y 4 collares + servidor con los 4 tiers en extraccion e insercion). `check_models.py`: 15.978 comprobaciones OK.
+- `tools/test_v128_puerto.py`: 2/2 OK (estatico de texturas y 4 collares + servidor con los 4 tiers en extraccion e insercion). `check_models.py`: 15.978 comprobaciones OK al cerrar el punto 1 y 15.984 al cierre de v1.2.8 (suma las 6 claves de idioma nuevas de Jade). `test_v083.py` actualiza los SHA-256 de `port_indicator_extract.png` y `port_indicator_insert.png`; `test_v051.py` ignora valores de solo formato (`%s %s`) al comparar es_mx con en_us.
 
 ### Punto 2 - Jade de acople suelto sin "unknown ?"
 

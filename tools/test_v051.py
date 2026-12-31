@@ -146,8 +146,10 @@ def test_es_mx_file(check):
     # Lo unico que puede coincidir con ingles es la marca, los simbolos + y -
     # y texto sin traduccion posible; cualquier frase debe estar en espanol.
     allowed_same = {"itemGroup.linepipes", "linepipes.port.minus", "linepipes.port.plus"}
+    # Los valores que solo son marcadores de formato ("%s %s") no se traducen.
     same_as_english = {key for key, value in mx.items()
-                       if key in en and en[key] == value}
+                       if key in en and en[key] == value
+                       and re.sub(r"%\d*\$?[sdif]|[%s<>:/\-+.,()·\s]", "", value)}
     untranslated = same_as_english - allowed_same
     # Palabras clave en espanol de Mexico que no deben caer a ingles.
     mexican_ok = ("tubería" in mx.get("block.linepipes.line_pipe", "").lower()
