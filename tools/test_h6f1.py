@@ -602,13 +602,13 @@ def test_static_contract(check):
                  "PipeDisplayData.java", "PipeJadeProvider.java", "JadePlugin.java",
                  "LinePipesCommand.java", "PipeThickness.java",
                  "ClientSetup.java", "DynamicPipeBakedModel.java", "DynamicPipeModels.java",
-                 "PipeModelBindings.java"):
+                 "PipeModelBindings.java", "LiquidTransit.java"):
         path = os.path.join(JAVA_DIR, name)
         if not os.path.isfile(path):
             problems.append(f"falta {name}")
         else:
             sources[name] = read(path)
-    if len(sources) == 22:
+    if len(sources) == 23:
         needles = {
             "LiquidPipeBlock.java": (
                 "extends BaseEntityBlock", "ForgeCapabilities.FLUID_HANDLER",
@@ -623,10 +623,13 @@ def test_static_contract(check):
                 "channelCapacity", "channelCount", "dormantChannelCount", "FluidFilter",
                 "installPort", "uninstallPort"),
             "LiquidNetwork.java": (
-                "IFluidHandler", "FluidBudget", "pumpSources", "flushPipe", "directedEdges",
-                "instanceof AdapterBlock", "instanceof LiquidPipeBlock", "FluidAction.SIMULATE",
-                "FluidAction.EXECUTE", "fluidPerCycleAtThickness", "flushAllBuffers",
-                "effectiveChannels", "admits", "liquidChannels()"),
+                "IFluidHandler", "ForceContext", "forceContext",
+                "instanceof AdapterBlock", "instanceof LiquidPipeBlock", "adapterExits",
+                "fluidPerCycleAtThickness", "effectiveFluidPerCycle", "liquidChannels()",
+                "LiquidTransit.force"),
+            "LiquidTransit.java": (
+                "force(ServerLevel level, BlockPos origin)", "simulate(", "budgetAllowed",
+                "sectionAdd", "ARM_LOCK_TICKS", "naturalPulse", "sectionReadyAt"),
             "PipeThickness.java": (
                 'TITANIC("16x", 16, 64, 0.00F, 16.00F, 9)', "ITEM_VALUES", "LIQUID_VALUES",
                 "liquidChannels()", "tierNumber()"),
@@ -688,6 +691,8 @@ def test_static_contract(check):
             for needle in required:
                 if needle not in sources[name]:
                     problems.append(f"{name} sin {needle}")
+        if "runCycle" in sources["LiquidNetwork.java"]:
+            problems.append("LiquidNetwork conserva runCycle (debe usar LiquidTransit.force)")
         for name in ("LiquidPipeBlock.java", "LiquidPipeBlockEntity.java", "LiquidNetwork.java",
                      "FluidFilter.java", "TestTankBlock.java", "TestTankBlockEntity.java",
                      "LiquidPipeItem.java", "ArmState.java", "DynamicPipeBakedModel.java",

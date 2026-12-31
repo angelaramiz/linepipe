@@ -1,5 +1,6 @@
 package com.connie.linepipes;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,6 +35,17 @@ final class PipeTransit {
     private static final int RETRY_TICKS = 20;
     private static final int MAX_SETTLE_TICKS = 5200;
     private static final int MAX_EXTRACT_SCAN = 4096;
+    /**
+     * Limites del rastreo de sumideros (capacidad y ruta): alineados con el
+     * tope de red (4096 nodos) y por encima de los 256 saltos de transito.
+     */
+    private static final int MAX_SINK_SCAN_HOPS = 512;
+    private static final int MAX_SINK_SCAN_NODES = 4096;
+    private static final int MAX_ROUTE_DEPTH = 512;
+    private static final int MAX_ROUTE_VISITED = 4096;
+
+    private record SinkScanNode(ServerLevel level, BlockPos pos, int depth) {
+    }
 
     private record Ref(ServerLevel level, BlockPos pos) {
     }
@@ -522,7 +534,7 @@ final class PipeTransit {
                                              BlockState targetState, PipeBlock targetPipe,
                                              ItemStack stack, TransitCargo cargo, int distance,
                                              Set<String> visited, int depth) {
-        if (depth > 48 || visited.size() > 96) {
+        if (depth > MAX_ROUTE_DEPTH || visited.size() > MAX_ROUTE_VISITED) {
             return null;
         }
         String key = level.dimension().location() + "|" + targetPos.asLong();
@@ -1160,67 +1172,80 @@ final class PipeTransit {
                                              PipeBlockEntity startPipe, BlockState startState,
                                              ItemStack stack, TransitCargo cargo,
                                              int thicknessMult, Set<String> seen, int depth) {
-        if (depth > 96 || seen.size() > 256) {
-            return 0;
-        }
-        String key = level.dimension().location() + "|" + startPos.asLong();
-        if (!seen.add(key)) {
-            return 0;
-        }
-        if (!(startState.getBlock() instanceof PipeBlock)) {
-            return 0;
-        }
-        if (!(level.getBlockEntity(startPos) instanceof PipeBlockEntity pipe)) {
-            return 0;
-        }
+        // BFS iterativo (sin recursion): soporta lineas de 120+ tuberias y
+        // redes de hasta MAX_SINK_SCAN_NODES / MAX_SINK_SCAN_HOPS, alineado
+        // con el tope de red y el limite de saltos del transito.
+        ArrayDeque<SinkScanNode> queue = new ArrayDeque<>();
+        queue.add(new SinkScanNode(level, startPos, 0));
         int total = 0;
-        for (Direction face : Direction.values()) {
-            IItemHandler handler = sinkHandler(level, startPos, pipe, startState, face);
-            if (handler != null && isSinkPort(level, startPos, pipe, face, stack, cargo)) {
-                total += pipe.portTier(face).itemsPerCycleAtThickness(thicknessMult);
-            }
-        }
-        for (Direction face : Direction.values()) {
-            BlockPos n = startPos.relative(face);
-            if (!level.isLoaded(n)) {
+        int visited = 0;
+        while (!queue.isEmpty()) {
+            SinkScanNode current = queue.poll();
+            if (current.depth() > MAX_SINK_SCAN_HOPS || visited >= MAX_SINK_SCAN_NODES) {
                 continue;
             }
-            BlockState ns = level.getBlockState(n);
-            if (ns.getBlock() instanceof PipeBlock np) {
-                if (canExitToPipe(level, startPos, startState, face, n, ns, np)) {
-                    total += reachableSinkCapacity(level, n, pipe, ns, stack, cargo,
-                        thicknessMult, seen, depth + 1);
+            ServerLevel currentLevel = current.level();
+            BlockPos pos = current.pos();
+            if (!currentLevel.isLoaded(pos)) {
+                continue;
+            }
+            String key = currentLevel.dimension().location() + "|" + pos.asLong();
+            if (!seen.add(key)) {
+                continue;
+            }
+            visited++;
+            BlockState state = currentLevel.getBlockState(pos);
+            if (!(state.getBlock() instanceof PipeBlock)) {
+                continue;
+            }
+            if (!(currentLevel.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+                continue;
+            }
+            for (Direction face : Direction.values()) {
+                IItemHandler handler = sinkHandler(currentLevel, pos, pipe, state, face);
+                if (handler != null && isSinkPort(currentLevel, pos, pipe, face, stack, cargo)) {
+                    total += pipe.portTier(face).itemsPerCycleAtThickness(thicknessMult);
                 }
-            } else if (ns.getBlock() instanceof AdapterBlock
-                && startState.getValue(PipeBlock.ARROWS.get(face)) == FlowArrow.OUT) {
-                for (BlockPos t : adapterTargets(level, n, startState)) {
-                    if (t.equals(startPos) || !level.isLoaded(t)) {
-                        continue;
+            }
+            for (Direction face : Direction.values()) {
+                BlockPos n = pos.relative(face);
+                if (!currentLevel.isLoaded(n)) {
+                    continue;
+                }
+                BlockState ns = currentLevel.getBlockState(n);
+                if (ns.getBlock() instanceof PipeBlock np) {
+                    if (canExitToPipe(currentLevel, pos, state, face, n, ns, np)) {
+                        queue.add(new SinkScanNode(currentLevel, n, current.depth() + 1));
                     }
-                    BlockState ts = level.getBlockState(t);
-                    if (ts.getBlock() instanceof PipeBlock) {
-                        total += reachableSinkCapacity(level, t, pipe, ts, stack, cargo,
-                            thicknessMult, seen, depth + 1);
+                } else if (ns.getBlock() instanceof AdapterBlock
+                    && state.getValue(PipeBlock.ARROWS.get(face)) == FlowArrow.OUT) {
+                    for (BlockPos t : adapterTargets(currentLevel, n, state)) {
+                        if (t.equals(pos) || !currentLevel.isLoaded(t)) {
+                            continue;
+                        }
+                        BlockState ts = currentLevel.getBlockState(t);
+                        if (ts.getBlock() instanceof PipeBlock) {
+                            queue.add(new SinkScanNode(currentLevel, t, current.depth() + 1));
+                        }
                     }
                 }
             }
-        }
-        if (startState.getBlock() instanceof WirelessPipeBlock) {
-            List<net.minecraft.core.GlobalPos> peers = new ArrayList<>();
-            if (pipe.hasWirelessPeer()) {
-                net.minecraft.core.GlobalPos active = WirelessLinks.activePeer(level, startPos, pipe);
-                if (active != null) {
-                    peers.add(active);
+            if (state.getBlock() instanceof WirelessPipeBlock) {
+                List<net.minecraft.core.GlobalPos> peers = new ArrayList<>();
+                if (pipe.hasWirelessPeer()) {
+                    net.minecraft.core.GlobalPos active = WirelessLinks.activePeer(currentLevel, pos, pipe);
+                    if (active != null) {
+                        peers.add(active);
+                    }
+                } else {
+                    peers.addAll(WirelessLinks.activePeers(currentLevel, pos, pipe));
                 }
-            } else {
-                peers.addAll(WirelessLinks.activePeers(level, startPos, pipe));
-            }
-            for (net.minecraft.core.GlobalPos peer : peers) {
-                ServerLevel pl = level.getServer().getLevel(peer.dimension());
-                if (pl != null && pl.isLoaded(peer.pos())
-                    && pl.getBlockState(peer.pos()).getBlock() instanceof PipeBlock) {
-                    total += reachableSinkCapacity(pl, peer.pos(), pipe,
-                        pl.getBlockState(peer.pos()), stack, cargo, thicknessMult, seen, depth + 1);
+                for (net.minecraft.core.GlobalPos peer : peers) {
+                    ServerLevel pl = currentLevel.getServer().getLevel(peer.dimension());
+                    if (pl != null && pl.isLoaded(peer.pos())
+                        && pl.getBlockState(peer.pos()).getBlock() instanceof PipeBlock) {
+                        queue.add(new SinkScanNode(pl, peer.pos(), current.depth() + 1));
+                    }
                 }
             }
         }

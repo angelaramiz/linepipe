@@ -4,8 +4,8 @@ Cubre:
   1. Estatico: liquid_coupling_t1..t4 registrados/creativo, NBT Couplings en
      LiquidPipeBlockEntity, sincronizacion, formas/colision e hit-test COUPLING
      en liquidos, LiquidPipeBlock.computeConnections/toggleManualConnection por
-     acople, LiquidNetwork con aristas acopladas, limite por lado menor en
-     runCycle/pumpSources/flushPipe, canales limitados al minimo y llave que
+     acople, LiquidNetwork con aristas acopladas y limite por lado menor,
+     LiquidTransit.force local por secciones, canales limitados al minimo y llave que
      quita/devuelve el mismo tier.
   2. Servidor con bot mineflayer:
      - instalar acople T1 entre Cobre liquido 2x e Hierro liquido 1x, conexion
@@ -128,12 +128,18 @@ def static_checks(check):
         problems.append("LooseAdoption sin liquidCouplingFor")
     net = read("LiquidNetwork.java")
     for needle in ("liquidEdgeAllowed(", "liquidCoupled(", "effectiveFluidPerCycle",
-                   "component.effectiveFluidPerCycle", "maxChannels",
-                   "roomForFluid(probe, maxChannels)",
-                   "insertFluid(drained.copy(), false, maxChannels)",
-                   "Math.min(owner.channelCount(), Math.max(1, maxChannels))"):
+                   "component.effectiveFluidPerCycle", "forceContext(",
+                   "ForceContext", "component.thickness.liquidChannels()",
+                   "LiquidTransit.force"):
         if needle not in net:
             problems.append(f"LiquidNetwork sin {needle}")
+    if "runCycle" in net:
+        problems.append("LiquidNetwork conserva runCycle")
+    lt = read("LiquidTransit.java")
+    for needle in ("force(ServerLevel level, BlockPos origin)", "maxChannels",
+                   "budgetAllowed", "sectionAdd", "channelSlotForFluid"):
+        if needle not in lt:
+            problems.append(f"LiquidTransit sin {needle}")
     shapes = read("PipeCouplingShapes.java")
     for needle in ("computeLiquidBoxes", "liquidFootprint", "liquidMaskShape", "liquidBoxes("):
         if needle not in shapes:
@@ -142,7 +148,7 @@ def static_checks(check):
     for needle in ("removeLiquidCoupling", "rotateLiquidArm", "LiquidPipeBlockEntity other"):
         if needle not in wrench:
             problems.append(f"PipeWrenchItem sin {needle}")
-    check("H8-F2 estatico: liquid_coupling_t1..t4 registrados/creativo, Couplings NBT/sync, formas e hit COUPLING en liquidos, conexion/manual por acople, LiquidNetwork con aristas acopladas, limite por lado menor en runCycle/pumpSources/flushPipe y canales limitados",
+    check("H8-F2 estatico: liquid_coupling_t1..t4 registrados/creativo, Couplings NBT/sync, formas e hit COUPLING en liquidos, conexion/manual por acople, LiquidNetwork con aristas acopladas, limite por lado menor y LiquidTransit.force local por secciones",
           not problems, "; ".join(problems[:8]))
 
 

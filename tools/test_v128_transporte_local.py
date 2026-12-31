@@ -8,7 +8,8 @@ Cubre:
   2. Servidor: /linepipes links coincide con las conexiones locales (tuberia,
      puerto, acople); migracion unica Buffer -> Transit y Channels -> LiquidFlow;
      romper una tuberia con carga en transito suelta exactamente los items una
-     vez; migracion liquida conserva mB y permite vaciado al tanque.
+     vez; migracion liquida conserva mB y permite vaciado al tanque; linea de
+     120 tuberias de oro extrae y mueve 128 items (forzado y natural).
 """
 
 import os
@@ -47,9 +48,19 @@ def static_checks(check):
     for needle in ("TO_CENTER", "TO_EXIT", "HELD", "MAX_TRANSIT_HOPS", "RETRY_TICKS",
                    "retryHeldAll", "hasReachableSink", "bestDownstreamSink",
                    "arriveAdapter", "arriveEnder", "componentHasBranch",
-                   "extractFromPort", "naturalPulse"):
+                   "extractFromPort", "naturalPulse", "ArrayDeque<SinkScanNode>",
+                   "MAX_SINK_SCAN_HOPS = 512", "MAX_SINK_SCAN_NODES = 4096"):
         if needle not in transit:
             problems.append(f"PipeTransit sin {needle}")
+    if "depth > 96 || seen.size() > 256" in transit:
+        problems.append("PipeTransit conserva el corte 96/256 en reachableSinkCapacity")
+    for needle in ("void clicked(int slotId, int button, ClickType clickType, Player player)",
+                   "case QUICK_MOVE", "moveIntoFilter"):
+        if needle == "moveIntoFilter":
+            if needle in read("PortMenu.java"):
+                problems.append("PortMenu conserva moveIntoFilter")
+        elif needle not in read("PortMenu.java"):
+            problems.append(f"PortMenu sin {needle}")
     lbe = read("LiquidPipeBlockEntity.java")
     for needle in ("LiquidFlowVersion", "LiquidFlow", "centerSection", "armSections",
                    "sectionFluid", "rebuildSectionMirror", "clearAllSections"):
@@ -59,9 +70,15 @@ def static_checks(check):
         problems.append("LiquidPipeBlockEntity sigue llamando LiquidNetwork.serve")
     lt = read("LiquidTransit.java")
     for needle in ("sectionAdd", "ARM_LOCK_TICKS", "naturalPulse", "channelTotal",
-                   "SECTION_DELAY"):
+                   "SECTION_DELAY", "force(ServerLevel level, BlockPos origin)", "simulate(",
+                   "budgetAllowed"):
         if needle not in lt:
             problems.append(f"LiquidTransit sin {needle}")
+    lnet = read("LiquidNetwork.java")
+    if "runCycle" in lnet:
+        problems.append("LiquidNetwork conserva runCycle")
+    if "LiquidTransit.force" not in lnet:
+        problems.append("LiquidNetwork.force no delega en LiquidTransit")
     renderer = read("TransitItemRenderer.java")
     for needle in ("transitSnapshot", "partialTick", "renderStatic",
                    "ItemDisplayContext.FIXED", "TO_CENTER", "TO_EXIT"):
@@ -164,6 +181,66 @@ def test_liquid_section_migration(rc, check):
           flow_ok and got == 400, f"flow={flow[:200]!r} ver={ver!r} got={got}")
 
 
+def test_long_line_120(rc, check):
+    """Linea recta de 120 tuberias de oro: 128 items forzados y luego 128 naturales."""
+    z = 360
+    y = 100
+    left = 300
+    right = 419
+    src = (left - 1, y, z)
+    dst = (right + 1, y, z)
+    rc.cmd("forceload add 296 356 424 364")
+    for _ in range(2):
+        rc.cmd(f"fill 296 99 356 424 102 364 minecraft:air")
+        time.sleep(0.12)
+    rc.cmd(f"setblock {pos(src)} minecraft:barrel")
+    for x in range(left, right + 1):
+        rc.cmd(f"setblock {x} {y} {z} linepipes:gold_line_pipe")
+    rc.cmd(f"setblock {pos(dst)} minecraft:barrel")
+    for x in range(left, right + 1):
+        rc.cmd(f"linepipes arrow {x} {y} {z} west in")
+        rc.cmd(f"linepipes arrow {x} {y} {z} east out")
+    rc.cmd(f"linepipes port {pos((left, y, z))} west install netherite")
+    rc.cmd(f"linepipes port {pos((right, y, z))} east install netherite")
+    info = rc.cmd(f"linepipes info {pos((left, y, z))}")
+    rc.cmd(f"item replace block {pos(src)} container.0 with minecraft:iron_ingot 64")
+    rc.cmd(f"item replace block {pos(src)} container.1 with minecraft:iron_ingot 64")
+    time.sleep(0.2)
+    forced = 0
+    forced_ok = True
+    for _ in range(8):
+        body = rc.cmd(f"linepipes run {pos((left, y, z))}")
+        match = re.search(r"(\d+) items", body)
+        moved = int(match.group(1)) if match else -1
+        forced += max(0, moved)
+        if moved != 16:
+            forced_ok = False
+    src_after_forced = count_items(rc, src).get("minecraft:iron_ingot", 0)
+    dst_after_forced = count_items(rc, dst).get("minecraft:iron_ingot", 0)
+    forced_ok = (forced_ok and forced == 128 and src_after_forced == 0
+                 and dst_after_forced == 128 and "Red de 120 tubos" in info)
+    # Otra tanda de 128 por flujo natural (pulsos de Oro cada 5 ticks).
+    rc.cmd(f"item replace block {pos(src)} container.0 with minecraft:iron_ingot 64")
+    rc.cmd(f"item replace block {pos(src)} container.1 with minecraft:iron_ingot 64")
+    time.sleep(0.1)
+    deadline = time.time() + 45
+    natural_total = 0
+    while time.time() < deadline:
+        natural_total = count_items(rc, dst).get("minecraft:iron_ingot", 0)
+        if natural_total >= 256 and not count_items(rc, src):
+            break
+        time.sleep(0.4)
+    natural_total = count_items(rc, dst).get("minecraft:iron_ingot", 0)
+    src_final = count_items(rc, src).get("minecraft:iron_ingot", 0)
+    natural_ok = (natural_total == 256 and src_final == 0)
+    rc.cmd(f"fill 296 99 356 424 102 364 minecraft:air")
+    rc.cmd("forceload remove 296 356 424 364")
+    check("Linea de 120 tuberias de oro: 128 items por /linepipes run (8x16) y otros 128 por flujo natural llegan completos al destino",
+          forced_ok and natural_ok,
+          f"info={info.splitlines()[:1]!r} forced={forced_ok}({forced},src={src_after_forced},dst={dst_after_forced}) "
+          f"natural={natural_ok}(dst={natural_total},src={src_final})")
+
+
 def main():
     results = []
 
@@ -177,6 +254,7 @@ def main():
         test_legacy_buffer_migration(rc, check)
         test_break_with_transit(rc, check)
         test_liquid_section_migration(rc, check)
+        test_long_line_120(rc, check)
     finally:
         clean(rc)
         rc.sock.close()

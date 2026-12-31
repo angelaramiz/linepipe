@@ -162,9 +162,9 @@ def test_c_click_types(rc, bot, check):
     r = bot.cmd("CLICK_MODE 0 0 0")
     results["pickup_empty"] = (filter_items(rc, pipe, "west", "Extract") == []
                                and player_items(rc) == baseline)
-    # PICKUP con 1 diamante real en el cursor sobre filtro con hierro:
-    # el filtro guarda copia del diamante; el cursor/inventario no cambian
-    # (antes el diamante desaparecia y aparecia 1 lingote de hierro).
+    # PICKUP con diamante real en cursor sobre filtro con hierro: guarda copia
+    # de 1 en el filtro y no modifica cursor/inventario (antes el diamante
+    # desaparecia y aparecia 1 lingote de hierro en la hotbar).
     reset_filter(rc, pipe)
     bot.cmd("CLICK_AT 6 0")                # recoge los 5 diamantes al cursor
     bot.cmd("CLICK_MODE 0 0 0")            # clic izquierdo sobre filtro 0
@@ -177,46 +177,51 @@ def test_c_click_types(rc, bot, check):
         and mid_drop == {"minecraft:gold_ingot": 16}   # los 5 diamantes siguen en el cursor
         and inv_after_pickup == baseline
         and "minecraft:iron_ingot" not in inv_after_pickup)
-    # SWAP (tecla numerica, boton 0 = hotbar 0): copia el oro de la hotbar sin
-    # consumirlo; antes ClickType.SWAP gastaba 1 lingote (16 -> 15).
+    # SWAP (tecla numerica 1-9 / F): no-op sobre el filtro, no gasta hotbar.
     reset_filter(rc, pipe)
     r = bot.cmd("CLICK_MODE 0 0 2")
     results["swap"] = (filter_items(rc, pipe, "west", "Extract")
-                       == [("minecraft:gold_ingot", 1)]
+                       == [("minecraft:iron_ingot", 1)]
                        and player_items(rc) == baseline
                        and (r.get("slots") or {}).get("33") == "gold_ingot x16")
-    # QUICK_MOVE (shift-clic) no hace nada desde el inventario ni desde el filtro.
+    # QUICK_MOVE desde inventario: no-op (no mueve items al filtro).
     reset_filter(rc, pipe)
     bot.cmd("SHIFT minecraft:diamond")
+    results["quick_move_inventory"] = (
+        filter_items(rc, pipe, "west", "Extract") == [("minecraft:iron_ingot", 1)]
+        and player_items(rc) == baseline)
+    # QUICK_MOVE sobre el filtro: borra la entrada sin tocar el inventario.
     bot.cmd("CLICK_MODE 0 0 1")
-    results["quick_move"] = (filter_items(rc, pipe, "west", "Extract")
-                             == [("minecraft:iron_ingot", 1)]
-                             and player_items(rc) == baseline)
-    # PICKUP_ALL (doble clic) y QUICK_CRAFT (arrastre) se ignoran en filtros.
+    results["quick_move_filter"] = (
+        filter_items(rc, pipe, "west", "Extract") == [] and player_items(rc) == baseline)
+    # THROW (Q), PICKUP_ALL (doble clic) y QUICK_CRAFT (arrastre) son no-op.
     reset_filter(rc, pipe)
+    bot.cmd("CLICK_MODE 0 0 4")
+    results["throw"] = (filter_items(rc, pipe, "west", "Extract")
+                        == [("minecraft:iron_ingot", 1)]
+                        and player_items(rc) == baseline)
     bot.cmd("CLICK_MODE 0 0 6")
     results["pickup_all"] = (filter_items(rc, pipe, "west", "Extract")
                              == [("minecraft:iron_ingot", 1)]
                              and player_items(rc) == baseline)
-    reset_filter(rc, pipe)
     bot.cmd("CLICK_MODE 0 0 5")
     bot.cmd("CLICK_MODE 0 1 5")
     bot.cmd("CLICK_MODE 0 2 5")
     results["quick_craft"] = (filter_items(rc, pipe, "west", "Extract")
                               == [("minecraft:iron_ingot", 1)]
                               and player_items(rc) == baseline)
-    # THROW limpia el filtro sin tocar el inventario.
-    reset_filter(rc, pipe)
-    bot.cmd("CLICK_MODE 0 0 4")
-    results["throw"] = (filter_items(rc, pipe, "west", "Extract") == []
-                        and player_items(rc) == baseline)
+    # CLONE en supervivencia tampoco toca el filtro por paquete manual.
+    bot.cmd("CLICK_MODE 0 2 3")
+    results["clone_survival"] = (filter_items(rc, pipe, "west", "Extract")
+                                 == [("minecraft:iron_ingot", 1)]
+                                 and player_items(rc) == baseline)
     bot.cmd("CLOSE")
     time.sleep(0.2)
     final_inv = player_items(rc)
     drops_after = drops(rc, pipe, radius=6)
     ok = (opened.get("ok") and all(results.values())
           and final_inv == baseline and drops_after == {})
-    check("C r2 ClickType: PICKUP/SWAP/QUICK_MOVE/THROW/PICKUP_ALL/QUICK_CRAFT sobre un filtro dejan el inventario del jugador idéntico (sin perdida ni duplicado)",
+    check("C r2 ClickType: PICKUP guarda/borra copia, QUICK_MOVE borra el filtro, y SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT son no-op; inventario identico sin perdida ni duplicado",
           ok, f"baseline={baseline} caso={results} final={final_inv} drops={drops_after} slots={opened.get('slotCount')}")
 
 
@@ -225,35 +230,35 @@ def test_c_click_types_creative(rc, bot, check):
     baseline = player_items(rc)
     opened = bot.cmd(f"OPEN {pos(pipe)} 4")
     # CLONE (clic central en creativo) con filtro ocupado y hotbar con oro:
-    # copia el oro al filtro sin crear items para el cursor/inventario.
+    # no-op, no crea items al cursor ni duplica nada.
     reset_filter(rc, pipe)
     r = bot.cmd("CLICK_MODE 0 2 3")
-    cloned = filter_items(rc, pipe, "west", "Extract")
+    after_clone = filter_items(rc, pipe, "west", "Extract")
     inv_clone = player_items(rc)
-    clone_ok = (cloned == [("minecraft:gold_ingot", 1)]
+    clone_ok = (after_clone == [("minecraft:iron_ingot", 1)]
                 and inv_clone == baseline
                 and (r.get("slots") or {}).get("33") == "gold_ingot x16")
-    # CLONE con filtro ocupado y hotbar vacia no debe clonar la entrada al
-    # cursor ni duplicar nada al cerrar.
+    # CLONE con hotbar vacia sobre filtro ocupado tampoco duplica.
     for slot in range(9):
         rc.cmd(f"item replace entity {BOT_NAME} hotbar.{slot} with minecraft:air")
     time.sleep(0.25)
     baseline_empty_hotbar = player_items(rc)
     r2 = bot.cmd("CLICK_MODE 0 2 3")
-    after_clone = filter_items(rc, pipe, "west", "Extract")
+    after_clone2 = filter_items(rc, pipe, "west", "Extract")
     bot.cmd("CLOSE")
     time.sleep(0.25)
     final_inv = player_items(rc)
     drops_after = drops(rc, pipe, radius=6)
-    creative_ok = (after_clone == [("minecraft:gold_ingot", 1)]
+    creative_ok = (after_clone2 == [("minecraft:iron_ingot", 1)]
+                   and after_clone2 == after_clone
                    and final_inv == baseline_empty_hotbar
                    and drops_after == {})
     # Restaurar supervivencia para no afectar pruebas siguientes.
     rc.cmd(f"gamemode survival {BOT_NAME}")
     ok = opened.get("ok") and clone_ok and creative_ok
-    check("C r2 creativo: CLONE sobre un filtro no duplica items al cursor ni al inventario",
-          ok, f"baseline={baseline} clone={cloned} inv_clone={inv_clone} clone_ok={clone_ok} "
-              f"sin_hotbar={baseline_empty_hotbar} after={after_clone} final={final_inv} drops={drops_after} r2={r2.get('changed')}")
+    check("C r2 creativo: CLONE sobre un filtro es no-op y no duplica items al cursor ni al inventario",
+          ok, f"baseline={baseline} clone={after_clone} inv_clone={inv_clone} clone_ok={clone_ok} "
+              f"sin_hotbar={baseline_empty_hotbar} after={after_clone2} final={final_inv} drops={drops_after} r2={r2.get('changed')}")
 
 
 def test_c_migration(rc, check):

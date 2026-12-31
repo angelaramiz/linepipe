@@ -31,8 +31,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * <p>Filter slots are reference-only entries (filtros fantasma): clicked()
  * handles every ClickType on a filter index server-side without touching the
  * player's cursor or inventory; PICKUP stores a copy of the carried item (or
- * clears with an empty cursor), SWAP/CLONE copy a hotbar item, THROW clears,
- * and QUICK_MOVE/PICKUP_ALL/QUICK_CRAFT are ignored. quickMoveStack() never
+ * clears with an empty cursor), QUICK_MOVE clears the filter slot, and SWAP,
+ * CLONE, THROW, PICKUP_ALL and QUICK_CRAFT are ignored. quickMoveStack() never
  * moves items into or out of filters. The header shows the face and neighbour
  * inventory, and the subtitle shows the port tier and effective speed
  * (minimum of pipe tier and port tier).
@@ -357,38 +357,24 @@ public class PortMenu extends AbstractContainerMenu {
                 writeFilterSlot(slotId, carried.isEmpty() ? ItemStack.EMPTY : carried);
             }
             case QUICK_MOVE -> {
-                // Shift-clic: no hace nada sobre un filtro.
-            }
-            case PICKUP_ALL -> {
-                // Doble clic: se ignora sobre los filtros.
-            }
-            case QUICK_CRAFT -> {
-                // Arrastre: se ignora sobre los filtros.
+                // Shift-clic sobre un filtro: lo borra sin mover nada al jugador.
+                writeFilterSlot(slotId, ItemStack.EMPTY);
             }
             case SWAP -> {
-                if (button >= 0 && button < Inventory.getSelectionSize()) {
-                    writeFilterSlot(slotId, player.getInventory().getItem(button));
-                }
+                // Teclas 1-9 / F: no-op sobre filtros.
             }
             case CLONE -> {
-                ItemStack source = this.getCarried();
-                if (source.isEmpty() && button >= 0 && button < Inventory.getSelectionSize()) {
-                    source = player.getInventory().getItem(button);
-                }
-                if (source.isEmpty()) {
-                    for (int hotbar = 0; hotbar < Inventory.getSelectionSize(); hotbar++) {
-                        ItemStack candidate = player.getInventory().getItem(hotbar);
-                        if (!candidate.isEmpty()) {
-                            source = candidate;
-                            break;
-                        }
-                    }
-                }
-                if (!source.isEmpty()) {
-                    writeFilterSlot(slotId, source);
-                }
+                // Clic central en creativo: no-op sobre filtros.
             }
-            case THROW -> writeFilterSlot(slotId, ItemStack.EMPTY);
+            case THROW -> {
+                // Tecla Q: no-op sobre filtros.
+            }
+            case PICKUP_ALL -> {
+                // Doble clic: no-op sobre filtros.
+            }
+            case QUICK_CRAFT -> {
+                // Arrastre: no-op sobre filtros.
+            }
             default -> {
                 // Cualquier otro clic sobre un filtro se ignora.
             }

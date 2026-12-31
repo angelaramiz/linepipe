@@ -494,9 +494,9 @@ def test_gui_shift_extract(rc, bot, check):
           and inv_after.get("minecraft:iron_ingot") == 5
           and not again.get("changed") and extract_again == extract_after
           and inv_again.get("minecraft:iron_ingot") == 5
-          and back.get("ok") and not back.get("changed") and extract_back == extract_after
+          and back.get("ok") and back.get("changed") and extract_back == []
           and inv_back.get("minecraft:iron_ingot") == 5)
-    check("Shift-clic (QUICK_MOVE) en extraccion no mueve items hacia/desde el filtro fantasma ni toca el inventario",
+    check("Shift-clic (QUICK_MOVE): desde inventario no mueve al filtro fantasma; sobre el filtro lo borra sin tocar el inventario",
           ok, f"slots={slots} extracto={extract_after}/{extract_again}/{extract_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
@@ -526,9 +526,9 @@ def test_gui_shift_insert_priority(rc, bot, check):
           and inv_after.get("minecraft:gold_ingot") == 3
           and not again.get("changed") and insert_again == insert_after
           and inv_again.get("minecraft:gold_ingot") == 3
-          and back.get("ok") and not back.get("changed") and insert_back == insert_after
+          and back.get("ok") and back.get("changed") and insert_back == []
           and inv_back.get("minecraft:gold_ingot") == 3)
-    check("Shift-clic (QUICK_MOVE) en modo insercion no toca el filtro ni duplica el item",
+    check("Shift-clic (QUICK_MOVE) en modo insercion: inventario no mueve al filtro; sobre el filtro lo borra sin duplicar",
           ok, f"slots={slots} extraer={extract_after} insertar={insert_after}/{insert_again}/{insert_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 

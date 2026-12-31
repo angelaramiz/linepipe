@@ -196,282 +196,39 @@ public final class LiquidNetwork {
             return intervalTicks;
         }
     }
-
-    /** Presupuesto por fluido: red y cada puerto tienen su propio tope por ciclo. */
-    private static final class FluidBudget {
-        final int networkLimit;
-        final int[] portLimit;
-        final int maxFluids;
-        final Set<Fluid> admittedFluids;
-        final Map<Fluid, Integer> networkLeft = new HashMap<>();
-        final List<Map<Fluid, Integer>> sourceLeft = new ArrayList<>();
-        final List<Map<Fluid, Integer>> sinkLeft = new ArrayList<>();
-
-        FluidBudget(int networkLimit, int[] portLimit, int portCount,
-                    int maxFluids, Set<Fluid> admittedFluids) {
-            this.networkLimit = networkLimit;
-            this.portLimit = portLimit;
-            this.maxFluids = Math.max(1, maxFluids);
-            this.admittedFluids = admittedFluids;
-            for (int i = 0; i < portCount; i++) {
-                sourceLeft.add(new HashMap<>());
-                sinkLeft.add(new HashMap<>());
-            }
-        }
-
-        /** True si este fluido puede circular en el ciclo (tope de canales efectivos). */
-        boolean admits(Fluid fluid) {
-            if (admittedFluids.contains(fluid)) {
-                return true;
-            }
-            if (admittedFluids.size() >= maxFluids) {
-                return false;
-            }
-            admittedFluids.add(fluid);
-            return true;
-        }
-
-        int networkRemaining(Fluid fluid) {
-            return networkLeft.computeIfAbsent(fluid, key -> networkLimit);
-        }
-
-        int sourceRemaining(int index, Fluid fluid) {
-            return sourceLeft.get(index).computeIfAbsent(fluid, key -> portLimit[index]);
-        }
-
-        int sinkRemaining(int index, Fluid fluid) {
-            return sinkLeft.get(index).computeIfAbsent(fluid, key -> portLimit[index]);
-        }
-
-        void consumeSource(int index, Fluid fluid, int amount) {
-            sourceLeft.get(index).merge(fluid, -amount, Integer::sum);
-        }
-
-        void consumeNetwork(Fluid fluid, int amount) {
-            networkLeft.merge(fluid, -amount, Integer::sum);
-        }
-
-        void consumeSink(int index, Fluid fluid, int amount) {
-            sinkLeft.get(index).merge(fluid, -amount, Integer::sum);
-        }
-    }
-
     // --- Ciclo natural y forzado ---------------------------------------------
 
-    /** Fuerza un ciclo completo y entrega en el acto lo recien bombeado. */
+    /**
+     * Pulso manual (/linepipes run): delega en el flujo local de secciones.
+     * Se conserva este punto de entrada para comandos y pruebas existentes.
+     */
     public static int force(ServerLevel level, BlockPos origin) {
-        if (!level.isLoaded(origin)) {
-            return 0;
-        }
-        Node originNode = new Node(level, origin);
-        Component component = componentAt(originNode);
+        return LiquidTransit.force(level, origin);
+    }
+
+    /** Contexto de solo lectura para que LiquidTransit.force recorra la red. */
+    record ForceContext(List<Node> pipes, int networkLimit, int thicknessMult, int maxChannels,
+                        int intervalTicks, boolean coupledOrMixed,
+                        @Nullable LiquidPipeBlockEntity dispatcher) {
+    }
+
+    @Nullable
+    static ForceContext forceContext(ServerLevel level, BlockPos origin) {
+        Component component = componentAt(new Node(level, origin));
         if (component.tooLarge || component.pipes.isEmpty()) {
-            return 0;
-        }
-        Node runner = component.dispatcher;
-        if (!runner.level().isLoaded(runner.pos())
-            || !(runner.level().getBlockEntity(runner.pos()) instanceof LiquidPipeBlockEntity be)) {
-            return 0;
+            return null;
         }
         List<Node> pipes = loadedPipes(component.pipes);
         if (pipes.isEmpty()) {
-            return 0;
+            return null;
         }
-        if (component.coupled || component.mixed) {
-            // Un ciclo manual en una red acoplada/mixta no debe disparar justo despues
-            // un ciclo natural pendiente y duplicar el caudal medido.
-            be.setLastNaturalDispatchTick(level.getGameTime());
-        }
-        int moved = runCycle(component, pipes, be, true);
-        long now = level.getGameTime();
-        int interval = Math.max(1, component.naturalIntervalTicks());
-        for (Node node : pipes) {
-            if (node.level().isLoaded(node.pos())
-                && node.level().getBlockEntity(node.pos()) instanceof LiquidPipeBlockEntity pipe) {
-                pipe.markLiquidPulsesFrom(now, interval);
-            }
-        }
-        return moved;
-    }
-
-    /**
-     * Un ciclo: primero vacia los canales de las tuberias hacia destinos
-     * validos; luego bombea de las fuentes a los canales de su tuberia. En
-     * modo forzado hace un vaciado extra con presupuesto nuevo para entregar
-     * en el mismo comando; en modo natural el lote bombeado queda en los
-     * canales hasta el siguiente ciclo (asi Jade muestra los fluidos cargados).
-     */
-    private static int runCycle(Component component, List<Node> pipes, LiquidPipeBlockEntity be,
-                                boolean deliverNew) {
-        be.setLastMoved(0);
-        int multiplier = component.thickness.multiplier();
-        int networkLimit = component.effectiveFluidPerCycle;
-        Map<Node, Integer> distances = distances(component.controller, pipes, component);
-        List<Port> ports = collectPorts(pipes, distances);
-        if (ports.isEmpty()) {
-            be.setLastMoved(0);
-            return 0;
-        }
-        int[] portLimit = new int[ports.size()];
-        for (Port port : ports) {
-            portLimit[port.index] = port.portTier.fluidPerCycleAtThickness(multiplier);
-        }
-        Map<Node, List<Node>> edges = directedEdges(pipes, component);
-        Map<Node, Map<Node, Integer>> distancesByPipe = new HashMap<>();
-        int effectiveChannels = component.thickness.liquidChannels();
-        Set<Fluid> admittedFluids = new HashSet<>();
-        FluidBudget budget = new FluidBudget(networkLimit, portLimit, ports.size(),
-            effectiveChannels, admittedFluids);
-        int moved = flushAllBuffers(pipes, ports, edges, budget, distancesByPipe, effectiveChannels);
-        pumpSources(ports, edges, budget, effectiveChannels);
-        if (deliverNew) {
-            FluidBudget delivery = new FluidBudget(networkLimit, portLimit, ports.size(),
-                effectiveChannels, admittedFluids);
-            moved += flushAllBuffers(pipes, ports, edges, delivery, distancesByPipe, effectiveChannels);
-        }
-        be.setLastMoved(moved);
-        return moved;
-    }
-
-    private static int flushAllBuffers(List<Node> pipes, List<Port> ports,
-                                       Map<Node, List<Node>> edges, FluidBudget budget,
-                                       Map<Node, Map<Node, Integer>> distancesByPipe,
-                                       int maxChannels) {
-        int moved = 0;
-        for (Node pipeNode : pipes) {
-            if (!pipeNode.level().isLoaded(pipeNode.pos())
-                || !(pipeNode.level().getBlockEntity(pipeNode.pos()) instanceof LiquidPipeBlockEntity owner)
-                || !owner.hasFluids()) {
-                continue;
-            }
-            Map<Node, Integer> fromPipe = distancesByPipe.computeIfAbsent(
-                pipeNode, start -> directedDistances(start, edges));
-            moved += flushPipe(owner, ports, fromPipe, budget, maxChannels);
-        }
-        return moved;
-    }
-
-    private static int flushPipe(LiquidPipeBlockEntity owner, List<Port> ports,
-                                 Map<Node, Integer> distancesFromPipe, FluidBudget budget,
-                                 int maxChannels) {
-        int moved = 0;
-        boolean progressed = true;
-        while (progressed) {
-            progressed = false;
-            int activeChannels = Math.min(owner.channelCount(), Math.max(1, maxChannels));
-            for (int channel = 0; channel < activeChannels; channel++) {
-                FluidStack content = owner.channel(channel);
-                if (content.isEmpty()) {
-                    continue;
-                }
-                FluidStack probe = new FluidStack(content, 1);
-                List<Port> destinations = validDestinations(ports, null, probe,
-                    distancesFromPipe, budget);
-                if (destinations.isEmpty() || !budget.admits(probe.getFluid())) {
-                    continue;
-                }
-                for (Port destination : destinations) {
-                    FluidStack current = owner.channel(channel);
-                    if (current.isEmpty() || !current.isFluidEqual(probe)) {
-                        break;
-                    }
-                    int allow = Math.min(current.getAmount(), Math.min(
-                        budget.networkRemaining(probe.getFluid()),
-                        budget.sinkRemaining(destination.index, probe.getFluid())));
-                    if (allow <= 0) {
-                        continue;
-                    }
-                    FluidStack request = new FluidStack(current, allow);
-                    int accepted = destination.handler.fill(request.copy(), IFluidHandler.FluidAction.SIMULATE);
-                    if (accepted <= 0) {
-                        continue;
-                    }
-                    int amount = Math.min(allow, accepted);
-                    FluidStack taken = owner.extractFluid(channel, amount, false);
-                    if (taken.isEmpty()) {
-                        continue;
-                    }
-                    int filled = destination.handler.fill(taken.copy(), IFluidHandler.FluidAction.EXECUTE);
-                    if (filled < taken.getAmount()) {
-                        owner.insertFluid(new FluidStack(taken, taken.getAmount() - filled), false);
-                    }
-                    if (filled > 0) {
-                        budget.consumeNetwork(taken.getFluid(), filled);
-                        budget.consumeSink(destination.index, taken.getFluid(), filled);
-                        moved += filled;
-                        progressed = true;
-                    }
-                }
-            }
-        }
-        return moved;
-    }
-
-    private static int pumpSources(List<Port> ports, Map<Node, List<Node>> edges,
-                                   FluidBudget budget, int maxChannels) {
-        int pumped = 0;
-        for (Port source : ports) {
-            if (!source.canSource()) {
-                continue;
-            }
-            Map<Node, Integer> distancesFromSource = null;
-            for (Fluid fluid : fluidsInHandler(source.handler)) {
-                FluidStack probe = new FluidStack(fluid, 1);
-                if (!source.owner.extractFilter(source.face).allows(probe)) {
-                    continue;
-                }
-                if (budget.sourceRemaining(source.index, fluid) <= 0) {
-                    continue;
-                }
-                int room = source.owner.roomForFluid(probe, maxChannels);
-                if (room <= 0 || !budget.admits(fluid)) {
-                    continue;
-                }
-                if (distancesFromSource == null) {
-                    distancesFromSource = directedDistances(source.node, edges);
-                }
-                List<Port> destinations = validDestinations(ports, source, probe,
-                    distancesFromSource, null);
-                if (destinations.isEmpty()) {
-                    continue;
-                }
-                while (budget.sourceRemaining(source.index, fluid) > 0
-                    && budget.networkRemaining(fluid) > 0) {
-                    room = source.owner.roomForFluid(probe, maxChannels);
-                    if (room <= 0) {
-                        break;
-                    }
-                    int allow = Math.min(Math.min(budget.sourceRemaining(source.index, fluid),
-                        budget.networkRemaining(fluid)), room);
-                    FluidStack simulated = source.handler.drain(
-                        new FluidStack(fluid, allow), IFluidHandler.FluidAction.SIMULATE);
-                    if (simulated.isEmpty()) {
-                        break;
-                    }
-                    int take = Math.min(allow, simulated.getAmount());
-                    if (take <= 0) {
-                        break;
-                    }
-                    FluidStack drained = source.handler.drain(
-                        new FluidStack(fluid, take), IFluidHandler.FluidAction.EXECUTE);
-                    if (drained.isEmpty()) {
-                        break;
-                    }
-                    int inserted = source.owner.insertFluid(drained.copy(), false, maxChannels);
-                    if (inserted < drained.getAmount()) {
-                        FluidStack rest = new FluidStack(drained, drained.getAmount() - inserted);
-                        source.handler.fill(rest, IFluidHandler.FluidAction.EXECUTE);
-                    }
-                    if (inserted <= 0) {
-                        break;
-                    }
-                    budget.consumeSource(source.index, fluid, inserted);
-                    pumped += inserted;
-                    break;
-                }
-            }
-        }
-        return pumped;
+        LiquidPipeBlockEntity dispatcher = component.dispatcher.level().isLoaded(
+            component.dispatcher.pos())
+            && component.dispatcher.level().getBlockEntity(component.dispatcher.pos())
+                instanceof LiquidPipeBlockEntity be ? be : null;
+        return new ForceContext(List.copyOf(pipes), component.effectiveFluidPerCycle,
+            component.thickness.multiplier(), component.thickness.liquidChannels(),
+            component.naturalIntervalTicks(), component.coupled || component.mixed, dispatcher);
     }
 
     // --- Grafo de la red -----------------------------------------------------
@@ -565,71 +322,6 @@ public final class LiquidNetwork {
         }
         return result;
     }
-
-    private static Map<Node, List<Node>> directedEdges(List<Node> pipes, Component component) {
-        Set<Node> allowed = new HashSet<>(pipes);
-        Map<Node, List<Node>> edges = new HashMap<>();
-        for (Node node : pipes) {
-            List<Node> next = new ArrayList<>();
-            ServerLevel level = node.level();
-            BlockPos pipePos = node.pos();
-            if (!level.isLoaded(pipePos)) {
-                edges.put(node, next);
-                continue;
-            }
-            BlockState state = level.getBlockState(pipePos);
-            if (state.getBlock() instanceof LiquidPipeBlock pipeBlock) {
-                for (Direction direction : Direction.values()) {
-                    if (!state.getValue(LiquidPipeBlock.ARMS.get(direction)).connected()) {
-                        continue;
-                    }
-                    FlowArrow leaving = state.getValue(LiquidPipeBlock.ARMS.get(direction)).arrow();
-                    BlockPos neighbourPos = pipePos.relative(direction);
-                    if (!level.isLoaded(neighbourPos)) {
-                        continue;
-                    }
-                    BlockState neighbourState = level.getBlockState(neighbourPos);
-                    Block neighbourBlock = neighbourState.getBlock();
-                    Node neighbourNode = new Node(level, neighbourPos);
-                    if (neighbourBlock instanceof LiquidPipeBlock otherPipe) {
-                        if (!allowed.contains(neighbourNode)
-                            || !liquidEdgeAllowed(node, state, pipeBlock, direction, neighbourState, otherPipe)
-                            || !neighbourState.getValue(
-                                LiquidPipeBlock.ARMS.get(direction.getOpposite())).connected()) {
-                            continue;
-                        }
-                        FlowArrow entering = neighbourState.getValue(
-                            LiquidPipeBlock.ARMS.get(direction.getOpposite())).arrow();
-                        if (leaving == FlowArrow.OUT && entering == FlowArrow.IN) {
-                            addNode(next, neighbourNode);
-                        }
-                    } else if (neighbourBlock instanceof AdapterBlock) {
-                        if (leaving != FlowArrow.OUT) {
-                            continue;
-                        }
-                        for (AdapterExit exit : adapterExits(level, neighbourPos, pipeBlock.tier())) {
-                            Node exitNode = new Node(level, exit.pipe());
-                            if (exit.pipe().equals(pipePos) || !allowed.contains(exitNode)) {
-                                continue;
-                            }
-                            BlockState exitState = level.getBlockState(exit.pipe());
-                            if (!(exitState.getBlock() instanceof LiquidPipeBlock)) {
-                                continue;
-                            }
-                            FlowArrow entering = exitState.getValue(
-                                LiquidPipeBlock.ARMS.get(exit.face())).arrow();
-                            if (entering == FlowArrow.IN) {
-                                addNode(next, exitNode);
-                            }
-                        }
-                    }
-                }
-            }
-            edges.put(node, next);
-        }
-        return edges;
-    }
-
     private static Map<Node, Integer> directedDistances(Node start, Map<Node, List<Node>> edges) {
         Map<Node, Integer> distances = new HashMap<>();
         ArrayDeque<Node> queue = new ArrayDeque<>();
@@ -683,65 +375,6 @@ public final class LiquidNetwork {
         }
         return distances;
     }
-
-    // --- Puertos y destinos --------------------------------------------------
-
-    private static List<Fluid> fluidsInHandler(IFluidHandler handler) {
-        Set<Fluid> fluids = new LinkedHashSet<>();
-        for (int tank = 0; tank < handler.getTanks(); tank++) {
-            FluidStack stack = handler.getFluidInTank(tank);
-            if (stack != null && !stack.isEmpty() && stack.getAmount() > 0) {
-                fluids.add(stack.getFluid());
-            }
-        }
-        return new ArrayList<>(fluids);
-    }
-
-    private static long score(Port port, int distance) {
-        return (long) port.priority * 1_000_000L
-            + (long) ((1.0 - port.fillRatio()) * 10_000.0)
-            - (long) port.order * 1_000L
-            - (long) distance * 10L;
-    }
-
-    private static List<Port> validDestinations(List<Port> ports, @Nullable Port source,
-                                                FluidStack fluid,
-                                                Map<Node, Integer> distancesFromSource,
-                                                @Nullable FluidBudget budget) {
-        List<Port> candidates = new ArrayList<>();
-        if (fluid == null || fluid.isEmpty()) {
-            return candidates;
-        }
-        Fluid probeFluid = fluid.getFluid();
-        for (Port port : ports) {
-            if (!port.canSink()) {
-                continue;
-            }
-            if (budget != null && budget.sinkRemaining(port.index, probeFluid) <= 0) {
-                continue;
-            }
-            if (!distancesFromSource.containsKey(port.node)) {
-                continue;
-            }
-            if (source != null && port.inventoryKey.equals(source.inventoryKey)) {
-                continue;
-            }
-            if (!port.owner.insertFilter(port.face).allows(fluid)) {
-                continue;
-            }
-            int accepted = port.handler.fill(new FluidStack(probeFluid, Math.max(1, fluid.getAmount())),
-                IFluidHandler.FluidAction.SIMULATE);
-            if (accepted <= 0) {
-                continue;
-            }
-            candidates.add(port);
-        }
-        candidates.sort((left, right) -> Long.compare(
-            score(right, distancesFromSource.get(right.node)),
-            score(left, distancesFromSource.get(left.node))));
-        return candidates;
-    }
-
     private static List<Port> collectPorts(List<Node> pipes, Map<Node, Integer> distances) {
         List<Port> ports = new ArrayList<>();
         for (Node node : pipes) {
