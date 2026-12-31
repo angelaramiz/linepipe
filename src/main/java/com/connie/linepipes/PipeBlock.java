@@ -529,27 +529,31 @@ public class PipeBlock extends BaseEntityBlock {
             }
             return InteractionResult.PASS;
         }
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
         if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
             return InteractionResult.PASS;
         }
         PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit);
-        Direction port = portForHit(pointed, pipe, hit.getDirection(), hit.getLocation());
-        if (player.isShiftKeyDown()) {
-            if (port == null) {
+        // H8 v1.2.8: solo el collar del puerto abre el puerto; el cuerpo/brazo
+        // de la tuberia es la tuberia (nada o info), nunca el puerto.
+        Direction port = pointed.isPort() ? pointed.direction() : null;
+        if (port == null) {
+            if (level.isClientSide) {
+                return InteractionResult.PASS;
+            }
+            if (player.isShiftKeyDown()) {
                 player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
                 return InteractionResult.CONSUME;
             }
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (player.isShiftKeyDown()) {
             pipe.uninstallPort(level, port, player);
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS, 0.7F, 1.0F);
             player.displayClientMessage(Component.translatable("linepipes.message.port_removed",
                 Component.translatable("linepipes.face." + port.getName())), true);
-            return InteractionResult.CONSUME;
-        }
-        if (port == null) {
-            player.displayClientMessage(Component.translatable("linepipes.message.no_port"), true);
             return InteractionResult.CONSUME;
         }
         if (!hasInventoryAt(level, pos, port)) {

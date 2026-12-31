@@ -372,6 +372,69 @@ async function handle(line) {
     await sleep(150);
     return { event: "removed", ok: true };
   }
+  if (command === "USE_AT") {
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    const dir = Number(parts[4] || 0);
+    const cx = Number(parts[5]);
+    const cy = Number(parts[6]);
+    const cz = Number(parts[7]);
+    const hand = Number(parts[8] || 0);
+    const before = state.beUpdates;
+    bot._client.write("block_place", {
+      hand,
+      location: new Vec3(x, y, z),
+      direction: dir,
+      cursorX: cx,
+      cursorY: cy,
+      cursorZ: cz,
+      insideBlock: false,
+      sequence: sequence++,
+    });
+    await sleep(500);
+    return {
+      event: "use",
+      ok: true,
+      beUpdates: state.beUpdates - before,
+      lastBePos: state.lastBePos,
+      windowId: state.windowId,
+      openSeq: state.openSeq,
+    };
+  }
+  if (command === "DIG_POINT") {
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    const px = Number(parts[4]);
+    const py = Number(parts[5]);
+    const pz = Number(parts[6]);
+    const mode = (parts[7] || "survival").toLowerCase();
+    const target = new Vec3(x, y, z);
+    const point = new Vec3(x + px / 16, y + py / 16, z + pz / 16);
+    await bot.lookAt(point, true);
+    await sleep(180);
+    const dig = (status) => bot._client.write("block_dig", {
+      status,
+      location: target,
+      face: 1,
+      sequence: sequence++,
+    });
+    dig(0);
+    await sleep(mode === "creative" ? 350 : 260);
+    if (mode !== "creative") {
+      dig(1);
+    }
+    await sleep(200);
+    const after = bot.blockAt(target);
+    return {
+      event: "dig_point",
+      ok: true,
+      mode,
+      name: after ? after.name : null,
+      stateId: after ? after.stateId : null,
+    };
+  }
   if (command === "WINDOW") {
     return {
       event: "window",
