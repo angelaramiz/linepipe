@@ -363,6 +363,12 @@ public final class LooseAdoption {
                 pipe.setMode(face, mode);
             }
         });
+        for (ItemStack legacy : pipe.extractFilter(face).drainLegacyItems()) {
+            giveOrDrop(level, pos, null, legacy);
+        }
+        for (ItemStack legacy : pipe.insertFilter(face).drainLegacyItems()) {
+            giveOrDrop(level, pos, null, legacy);
+        }
     }
 
     /** Aplica el NBT de un item de puerto recuperado a una tuberia de liquidos. */

@@ -1,6 +1,8 @@
 package com.connie.linepipes;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -13,6 +15,10 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.Containers;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -41,6 +47,8 @@ public class LooseAttachmentBlockEntity extends BlockEntity {
     private String pipeTier = "copper";
     private boolean suppressDrops;
     private boolean loading;
+    /** Items reales de filtros antiguos pendientes de devolver una sola vez. */
+    private final List<ItemStack> legacyFilterItems = new ArrayList<>();
 
     public LooseAttachmentBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.LOOSE_ATTACHMENT_ENTITY.get(), pos, state);
@@ -200,6 +208,9 @@ public class LooseAttachmentBlockEntity extends BlockEntity {
             if (insert != null) {
                 insertFilters.get(direction).load(insert);
             }
+            legacyFilterItems.addAll(extractFilters.get(direction).drainLegacyItems());
+            legacyFilterItems.addAll(insertFilters.get(direction).drainLegacyItems());
+            dropLegacyFilterItems();
         }
         changed();
     }
@@ -452,6 +463,11 @@ public class LooseAttachmentBlockEntity extends BlockEntity {
                         insertFilters.get(direction).load(faceTag.getCompound("Insert"));
                     }
                 }
+                for (Direction direction : Direction.values()) {
+                    legacyFilterItems.addAll(extractFilters.get(direction).drainLegacyItems());
+                    legacyFilterItems.addAll(insertFilters.get(direction).drainLegacyItems());
+                }
+                dropLegacyFilterItems();
             }
             if (tag.contains("FluidPortFilters", Tag.TAG_COMPOUND)) {
                 CompoundTag filters = tag.getCompound("FluidPortFilters");
@@ -474,6 +490,25 @@ public class LooseAttachmentBlockEntity extends BlockEntity {
         if (level != null && level.isClientSide) {
             requestModelDataUpdate();
         }
+    }
+
+    @Override
+    public void setLevel(Level currentLevel) {
+        super.setLevel(currentLevel);
+        dropLegacyFilterItems();
+    }
+
+    private void dropLegacyFilterItems() {
+        if (legacyFilterItems.isEmpty() || !(level instanceof ServerLevel server)) {
+            return;
+        }
+        for (ItemStack stack : legacyFilterItems) {
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(server, worldPosition.getX() + 0.5,
+                    worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack.copy());
+            }
+        }
+        legacyFilterItems.clear();
     }
 
     @Override

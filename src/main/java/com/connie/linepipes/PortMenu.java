@@ -29,10 +29,11 @@ import net.minecraft.world.level.block.state.BlockState;
  * the priority and line order controls. Both filters stay stored separately
  * in the pipe, so turning the arrow with the wrench never loses either list.
  *
- * <p>Filter slots are real slots of the pipe block entity: the item placed is
- * the filter entry and is returned when taken out. The header shows the face
- * and neighbour inventory, and the subtitle shows the port tier and effective
- * speed (minimum of pipe tier and port tier).
+ * <p>Filter slots are reference-only entries: clicking or shift-clicking
+ * stores a copy without consuming the player's item, and removing an entry
+ * only deletes it. The header shows the face and neighbour inventory, and the
+ * subtitle shows the port tier and effective speed (minimum of pipe tier and
+ * port tier).
  */
 public class PortMenu extends AbstractContainerMenu {
     public static final int PANEL_W = 200;
@@ -150,7 +151,7 @@ public class PortMenu extends AbstractContainerMenu {
         for (int i = 0; i < filterSlots; i++) {
             int row = i / cols;
             int col = i % cols;
-            addSlot(new Slot(active, i, gridX + col * FILTER_SLOT_STEP,
+            addSlot(new ReferenceFilterSlot(active, i, gridX + col * FILTER_SLOT_STEP,
                 FILTER_Y + row * FILTER_SLOT_STEP));
         }
         int playerStart = filterSlots;
@@ -340,16 +341,10 @@ public class PortMenu extends AbstractContainerMenu {
         }
         ItemStack stack = slot.getItem();
         if (index < filterSlots) {
-            ItemStack copy = stack.copy();
-            if (!moveItemStackTo(stack, filterSlots, slots.size(), true)) {
-                return ItemStack.EMPTY;
-            }
-            if (stack.isEmpty()) {
-                slot.set(ItemStack.EMPTY);
-            } else {
-                slot.setChanged();
-            }
-            return copy;
+            // Un filtro es solo una referencia: sacarlo del menu lo borra y no
+            // devuelve ningun item al jugador.
+            slot.set(ItemStack.EMPTY);
+            return ItemStack.EMPTY;
         }
         return moveIntoFilter(player, slot, stack);
     }
@@ -404,15 +399,75 @@ public class PortMenu extends AbstractContainerMenu {
         Slot target = slots.get(empty);
         ItemStack single = stack.copy();
         single.setCount(1);
+        // Copia de referencia: el inventario del jugador no cambia.
         target.set(single);
         target.setChanged();
-        stack.shrink(1);
-        if (stack.isEmpty()) {
-            source.set(ItemStack.EMPTY);
-        } else {
-            source.setChanged();
-        }
         return single.copy();
+    }
+
+    /**
+     * Slot de filtro solo de referencia: clic con un item guarda una copia de
+     * 1 sin gastar el cursor; clic sobre una entrada la borra sin devolverla;
+     * Shift+clic desde el inventario guarda la copia sin mover el original.
+     */
+    private static final class ReferenceFilterSlot extends Slot {
+        ReferenceFilterSlot(Container container, int slot, int x, int y) {
+            super(container, slot, x, y);
+        }
+
+        @Override
+        public boolean mayPlace(ItemStack stack) {
+            return true;
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return true;
+        }
+
+        @Override
+        public int getMaxStackSize() {
+            return 1;
+        }
+
+        @Override
+        public ItemStack remove(int amount) {
+            if (amount <= 0) {
+                return ItemStack.EMPTY;
+            }
+            // Borra la entrada sin ponerla en el cursor.
+            container.removeItem(getSlotIndex(), amount);
+            return ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack safeInsert(ItemStack stack) {
+            return safeInsert(stack, stack.getCount());
+        }
+
+        @Override
+        public ItemStack safeInsert(ItemStack stack, int amount) {
+            if (stack.isEmpty() || amount <= 0 || !mayPlace(stack)) {
+                return stack;
+            }
+            if (!hasItem()) {
+                ItemStack single = stack.copy();
+                single.setCount(1);
+                container.setItem(getSlotIndex(), single);
+            }
+            return stack;
+        }
+
+        @Override
+        public void setByPlayer(ItemStack stack) {
+            if (stack.isEmpty()) {
+                container.setItem(getSlotIndex(), ItemStack.EMPTY);
+                return;
+            }
+            ItemStack single = stack.copy();
+            single.setCount(1);
+            container.setItem(getSlotIndex(), single);
+        }
     }
 
     @Override

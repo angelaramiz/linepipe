@@ -324,6 +324,34 @@ async function handle(line) {
       slots: summarizeSlots(),
     };
   }
+  if (command === "CLICK_AT") {
+    if (state.windowId === null) {
+      return { event: "click", ok: false, error: "no open window" };
+    }
+    const index = Number(parts[1]);
+    const button = Number(parts[2] || 0);
+    const previous = state.updatedAt;
+    bot._client.write("window_click", {
+      windowId: state.windowId,
+      stateId: state.stateId,
+      slot: index,
+      mouseButton: button,
+      mode: 0,
+      changedSlots: [],
+      cursorItem: { present: false },
+    });
+    const changed = await waitForUpdate(previous);
+    await sleep(120);
+    return {
+      event: "click",
+      ok: true,
+      slot: index,
+      changed,
+      windowId: state.windowId,
+      data: state.data,
+      slots: summarizeSlots(),
+    };
+  }
   if (command === "REMOVE") {
     const x = Number(parts[1]);
     const y = Number(parts[2]);

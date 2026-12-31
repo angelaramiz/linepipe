@@ -1,5 +1,7 @@
 package com.connie.linepipes;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -26,6 +28,8 @@ public class PortFilter implements Container {
     public static final int DEFAULT_ACTIVE_SLOTS = PipeTier.COPPER.filterSlots();
 
     private final NonNullList<ItemStack> items = NonNullList.withSize(MAX_SIZE, ItemStack.EMPTY);
+    /** Items reales de filtros antiguos (sin marca Reference) pendientes de devolver una vez. */
+    private final List<ItemStack> legacyItems = new ArrayList<>();
     private boolean whitelist = true;
     private boolean matchNbt;
     private int activeSlots;
@@ -163,6 +167,7 @@ public class PortFilter implements Container {
         tag.put("Items", list);
         tag.putBoolean("Whitelist", whitelist);
         tag.putBoolean("MatchNbt", matchNbt);
+        tag.putBoolean("Reference", true);
         return tag;
     }
 
@@ -171,16 +176,33 @@ public class PortFilter implements Container {
             items.set(slot, ItemStack.EMPTY);
         }
         ListTag list = tag.getList("Items", Tag.TAG_COMPOUND);
+        boolean reference = tag.contains("Reference") && tag.getBoolean("Reference");
         for (int i = 0; i < list.size() && i < MAX_SIZE; i++) {
             ItemStack stack = ItemStack.of(list.getCompound(i));
-            if (!stack.isEmpty()) {
-                stack.setCount(1);
+            if (stack.isEmpty()) {
+                continue;
             }
+            if (!reference) {
+                // Filtro antiguo: el item era real y se devuelve una sola vez.
+                legacyItems.add(stack.copy());
+                continue;
+            }
+            stack.setCount(1);
             items.set(i, stack);
         }
         whitelist = !tag.contains("Whitelist") || tag.getBoolean("Whitelist");
         matchNbt = tag.getBoolean("MatchNbt");
         changed.run();
+    }
+
+    /** Devuelve y vacia los items reales migrados de un filtro antiguo. */
+    public List<ItemStack> drainLegacyItems() {
+        if (legacyItems.isEmpty()) {
+            return List.of();
+        }
+        List<ItemStack> result = new ArrayList<>(legacyItems);
+        legacyItems.clear();
+        return result;
     }
 
     // --- Container used by the port screen slots ---

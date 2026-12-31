@@ -75,6 +75,8 @@ public class PipeBlockEntity extends BlockEntity {
      * chunk future when calling setChanged/sendBlockUpdated).
      */
     private boolean visualDirty;
+    /** Items reales de filtros antiguos que se devuelven una sola vez al cargar. */
+    private final List<ItemStack> legacyFilterItems = new ArrayList<>();
 
     public PipeBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.PIPE_ENTITY.get(), pos, state);
@@ -95,6 +97,15 @@ public class PipeBlockEntity extends BlockEntity {
     public static void serverTick(Level level, BlockPos pos, BlockState state, PipeBlockEntity pipe) {
         if (!(level instanceof ServerLevel server)) {
             return;
+        }
+        if (!pipe.legacyFilterItems.isEmpty()) {
+            for (ItemStack stack : pipe.legacyFilterItems) {
+                if (!stack.isEmpty()) {
+                    Containers.dropItemStack(server, pos.getX() + 0.5, pos.getY() + 0.5,
+                        pos.getZ() + 0.5, stack.copy());
+                }
+            }
+            pipe.legacyFilterItems.clear();
         }
         if (pipe.visualDirty) {
             pipe.visualDirty = false;
@@ -530,33 +541,22 @@ public class PipeBlockEntity extends BlockEntity {
             worldPosition.getZ() + 0.5, portStack);
     }
 
-    /** Drops the filter items stored in the ports (used when the pipe is broken). */
+    /** Limpia los filtros de todos los puertos: son referencias, no se tiran items. */
     public void dropFilters(Level level, BlockPos pos) {
         for (Direction direction : Direction.values()) {
             dropFaceFilters(level, pos, direction);
         }
     }
 
-    /** Drops and clears the extraction and insertion filters of one face. */
+    /** Limpia los filtros de una cara sin tirar ni devolver items de referencia. */
     public void dropFaceFilters(Level level, BlockPos pos, Direction direction) {
-        dropFilter(level, pos, extractFilters.get(direction));
-        dropFilter(level, pos, insertFilters.get(direction));
+        extractFilters.get(direction).clearContent();
+        insertFilters.get(direction).clearContent();
     }
 
-    /** Drops and clears one filter (extract or insert) of one face, keeping its items. */
+    /** Limpia un filtro (extraer o insertar) de una cara sin tirar items. */
     public void dropPortFilter(Level level, BlockPos pos, Direction direction, boolean extract) {
-        dropFilter(level, pos, extract ? extractFilters.get(direction) : insertFilters.get(direction));
-    }
-
-    private static void dropFilter(Level level, BlockPos pos, PortFilter filter) {
-        for (int slot = 0; slot < filter.getContainerSize(); slot++) {
-            ItemStack stack = filter.getItem(slot);
-            if (!stack.isEmpty()) {
-                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                    pos.getZ() + 0.5, stack.copy());
-            }
-        }
-        filter.clearContent();
+        (extract ? extractFilters.get(direction) : insertFilters.get(direction)).clearContent();
     }
 
     public int priority(Direction direction) {
@@ -939,6 +939,10 @@ public class PipeBlockEntity extends BlockEntity {
                     insertFilters.get(direction).load(faceTag.getCompound("Insert"));
                 }
             }
+        }
+        for (Direction direction : Direction.values()) {
+            legacyFilterItems.addAll(extractFilters.get(direction).drainLegacyItems());
+            legacyFilterItems.addAll(insertFilters.get(direction).drainLegacyItems());
         }
         buffer.clear();
         if (tag.contains("Buffer", Tag.TAG_LIST)) {
