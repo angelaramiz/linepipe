@@ -462,6 +462,30 @@ async function handle(line) {
       type: after ? after.type : null,
     };
   }
+  if (command === "LEFT_AT") {
+    // Clic izquierdo real: mira al punto local exacto del bloque y envia
+    // block_dig START; el servidor hace su propio pick para decidir puerto/pipe.
+    const x = Number(parts[1]);
+    const y = Number(parts[2]);
+    const z = Number(parts[3]);
+    const lx = Number(parts[4]);
+    const ly = Number(parts[5]);
+    const lz = Number(parts[6]);
+    const target = new Vec3(x, y, z);
+    await bot.lookAt(new Vec3(x + lx, y + ly, z + lz), true);
+    await sleep(150);
+    const dig = (status) => bot._client.write("block_dig", {
+      status,
+      location: target,
+      face: 4,
+      sequence: sequence++,
+    });
+    dig(0);
+    await sleep(280);
+    dig(1);
+    await sleep(250);
+    return { event: "left_at", ok: true, target: [lx, ly, lz] };
+  }
   if (command === "HAND") {
     const slot = Number(parts[1]);
     bot.setQuickBarSlot(slot);
