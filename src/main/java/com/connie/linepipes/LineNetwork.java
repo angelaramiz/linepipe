@@ -635,10 +635,47 @@ public final class LineNetwork {
      * extremos (en dimensiones distintas para T5); el flujo sigue saliendo por
      * puertos/flechas como en cualquier red.
      */
+    /** True si la tuberia tiene tres o mas brazos conectados a otras tuberias. */
+    private static boolean isBranch(Node node, BlockState state, Map<Node, Boolean> cache) {
+        Boolean cached = cache.get(node);
+        if (cached != null) {
+            return cached;
+        }
+        int count = 0;
+        ServerLevel level = node.level();
+        BlockPos pos = node.pos();
+        for (Direction direction : Direction.values()) {
+            if (!state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
+                continue;
+            }
+            BlockPos next = pos.relative(direction);
+            if (next.equals(pos)) {
+                continue;
+            }
+            if (level.isLoaded(next) && level.getBlockState(next).getBlock() instanceof PipeBlock) {
+                count++;
+            }
+        }
+        boolean result = count >= 3;
+        cache.put(node, result);
+        return result;
+    }
+
     private static Map<Node, List<Node>> directedEdges(List<Node> pipes, Component component) {
         PipeTier contextTier = component.traversalTier;
         Set<Node> allowed = new HashSet<>(pipes);
         Map<Node, List<Node>> edges = new HashMap<>();
+        Map<Node, Boolean> branchCache = new HashMap<>();
+        boolean hasBranch = false;
+        for (Node node : pipes) {
+            if (!node.level().isLoaded(node.pos())) {
+                continue;
+            }
+            BlockState nodeState = node.level().getBlockState(node.pos());
+            if (nodeState.getBlock() instanceof PipeBlock && isBranch(node, nodeState, branchCache)) {
+                hasBranch = true;
+            }
+        }
         for (Node node : pipes) {
             List<Node> next = new ArrayList<>();
             ServerLevel level = node.level();
@@ -671,7 +708,13 @@ public final class LineNetwork {
                         }
                         FlowArrow entering = neighbourState.getValue(
                             PipeBlock.ARROWS.get(direction.getOpposite()));
-                        if (leaving == FlowArrow.OUT && entering == FlowArrow.IN) {
+                        // Regla de cruce: una union recta con las dos flechas en
+                        // OUT sigue cerrada (test_arrows), pero un cruce con tres
+                        // o mas brazos de tuberia se abre solo en OUT/OUT para que
+                        // la carga que entra por un brazo pueda salir por otro.
+                        if ((leaving == FlowArrow.OUT && entering == FlowArrow.IN)
+                            || (leaving == FlowArrow.OUT && entering == FlowArrow.OUT
+                                && hasBranch)) {
                             addNode(next, neighbourNode);
                         }
                     } else if (neighbourBlock instanceof AdapterBlock) {
@@ -977,8 +1020,7 @@ public final class LineNetwork {
     private static List<Port> collectPorts(List<Node> pipes,
                                            Map<Node, Integer> distances) {
         List<Port> ports = new ArrayList<>();
-        Set<Node> seenInventories = new HashSet<>();
-        Set<IItemHandler> seenHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
+        Map<IItemHandler, Set<String>> seenPorts = new IdentityHashMap<>();
         for (Node node : pipes) {
             ServerLevel level = node.level();
             BlockPos pipePos = node.pos();
@@ -1024,14 +1066,15 @@ public final class LineNetwork {
                 }
                 BlockPos inventoryPos = inventoryKey(neighbourPos, neighbourState);
                 Node inventoryKey = new Node(level, inventoryPos);
-                if (mergedChest(neighbourState) && !seenInventories.add(inventoryKey)) {
-                    continue;
-                }
-                if (!seenHandlers.add(handler)) {
-                    continue;
-                }
                 PortRole mark = marks.roleAt(neighbourPos);
                 PortMode effective = mark == null ? owner.arrowMode(direction) : mark.asMode();
+                // Un barril (o cualquier inventario) expone el mismo handler en
+                // todas sus caras: se conservan los puertos de caras o roles
+                // distintos y solo se deduplica el mismo puerto repetido.
+                Set<String> keys = seenPorts.computeIfAbsent(handler, ignored -> new HashSet<>());
+                if (!keys.add(direction.getName() + "|" + effective.name())) {
+                    continue;
+                }
                 FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(direction));
                 ports.add(new Port(node, direction, neighbourPos, inventoryKey, handler,
                     effective, mark, owner.priority(direction), owner.order(direction),
