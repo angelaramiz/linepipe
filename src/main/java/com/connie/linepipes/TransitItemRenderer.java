@@ -30,7 +30,7 @@ final class TransitItemRenderer {
         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
         double now = level.getGameTime() + partialTick;
         float factor = pipe.thickness().widthFactor();
-        float scale = 0.20F * Math.max(1.0F, Math.min(1.55F, factor));
+        float scale = 0.50F * Math.max(1.0F, Math.min(1.55F, factor));
         for (TransitCargo cargo : cargos) {
             if (cargo.stack.isEmpty()) {
                 continue;

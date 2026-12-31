@@ -67,9 +67,14 @@ def static_checks(check):
                    "ItemDisplayContext.FIXED", "TO_CENTER", "TO_EXIT"):
         if needle not in renderer:
             problems.append(f"TransitItemRenderer sin {needle}")
+    if "0.50F * Math.max" not in renderer:
+        problems.append("TransitItemRenderer con escala demasiado pequena para verse en el vidrio")
     port = read("PipePortRenderer.java")
     if "TransitItemRenderer.render(" not in port:
         problems.append("PipePortRenderer no llama TransitItemRenderer.render")
+    pipe_block = read("PipeBlock.java")
+    if "pipe.dropBuffer(level, pos);" not in pipe_block or "wasSuppressed" in pipe_block:
+        problems.append("PipeBlock.onRemove no suelta siempre las cargas reales (tambien en creativo)")
     check("v1.2.8 refactor estatico: FaceLink por cara, transito local versionado, "
           "secciones liquidas por canal, render interpolado y sin despacho viejo automatico",
           not problems, "; ".join(problems[:8]))
