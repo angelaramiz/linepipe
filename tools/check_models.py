@@ -382,7 +382,7 @@ def face_planes(elements):
     for index, element in enumerate(elements):
         lo, hi = element["from"], element["to"]
         for face, data in element.get("faces", {}).items():
-            if face not in FACE_AXIS:
+            if face not in FACE_AXIS or data.get("texture") == "#cap":
                 continue
             axis, side = FACE_AXIS[face]
             plane = lo[axis] if side < 0 else hi[axis]
@@ -913,6 +913,7 @@ def check_pipe_tier(check, tier):
             arrow_faces = 0
             cap_faces = 0
             glass_elements = 0
+            frame_touches_face = 0
             for element in elements:
                 lo, hi = element["from"], element["to"]
                 face_map = element.get("faces", {})
@@ -973,8 +974,9 @@ def check_pipe_tier(check, tier):
                     near = lo[axis] if side < 0 else 16.0 - hi[axis]
                     far = hi[axis] if side < 0 else 16.0 - lo[axis]
                     axis_scale = glass_lo / 6.0
-                    check(near >= 0.30 * axis_scale - 0.01
-                          and far <= 5.30 * axis_scale + 0.01,
+                    if near <= 0.001:
+                        frame_touches_face += 1
+                    check(near >= -0.001 and far <= 5.30 * axis_scale + 0.01,
                           f"{name}: marco en eje inesperado {lo}..{hi}")
             check(glass_elements == 1,
                   f"{name}: se esperaba un elemento de vidrio y hay {glass_elements}")
@@ -982,6 +984,8 @@ def check_pipe_tier(check, tier):
                   f"{name}: se esperaban 4 caras con flecha y hay {arrow_faces}")
             check(cap_faces == 1,
                   f"{name}: se esperaba 1 cara de tapa y hay {cap_faces}")
+            check(frame_touches_face >= 1,
+                  f"{name}: ningun marco del brazo llega al plano exterior (hueco en la union)")
             check(not coplanar_overlaps(core_elements, elements),
                   f"{name}: caras coplanares solapadas entre el nucleo y el brazo")
 

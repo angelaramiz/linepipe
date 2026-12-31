@@ -258,6 +258,7 @@ def check_models(check):
             arm_els = arm_model.get("elements", [])
             axis, side = DIR_AXIS[arm.upper()]
             seen_glass = 0
+            touches_face = 0
             if len(arm_els) != 9:
                 arm_bad.append(f"{arm_name}: {len(arm_els)} elementos")
             for element in arm_els:
@@ -279,16 +280,21 @@ def check_models(check):
                             arm_bad.append(f"{arm_name}: vidrio no nace en 0 ({lo}..{hi})")
                         if side > 0 and abs(hi[axis] - 16.0) > 1e-6:
                             arm_bad.append(f"{arm_name}: vidrio no nace en 16 ({lo}..{hi})")
-                elif is_base:
-                    for k in range(3):
-                        if k == axis:
-                            continue
-                        if lo[k] < 5.35 - 1e-9 or hi[k] > 10.65 + 1e-9:
-                            arm_bad.append(f"{arm_name}: marco perpendicular {lo}..{hi}")
+                else:
                     near = lo[axis] if side < 0 else 16.0 - hi[axis]
                     far = hi[axis] if side < 0 else 16.0 - lo[axis]
-                    if near < 0.30 - 1e-9 or far > 5.30 + 1e-9:
-                        arm_bad.append(f"{arm_name}: marco en eje {lo}..{hi}")
+                    if near <= 1e-6:
+                        touches_face += 1
+                    if is_base:
+                        for k in range(3):
+                            if k == axis:
+                                continue
+                            if lo[k] < 5.35 - 1e-9 or hi[k] > 10.65 + 1e-9:
+                                arm_bad.append(f"{arm_name}: marco perpendicular {lo}..{hi}")
+                        if near < -1e-6 or far > 5.30 + 1e-9:
+                            arm_bad.append(f"{arm_name}: marco en eje {lo}..{hi}")
+            if touches_face < 1:
+                arm_bad.append(f"{arm_name}: ningun marco llega a la cara conectada")
             if seen_glass != 1:
                 arm_bad.append(f"{arm_name}: {seen_glass} vidrios")
     check("modelos: nucleos de 13 elementos y vidrio/marco 1x exactos (6..10 / 5.45..10.55) en la plantilla compartida",
