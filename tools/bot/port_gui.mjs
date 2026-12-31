@@ -103,8 +103,14 @@ function parseOpenContainer(data) {
   const extraPos = { i: 0 };
   const blockPos = extra.subarray(0, 8);
   extraPos.i = 8;
-  const faceOrdinal = readVarInt(extra, extraPos);
-  const inventory = parseComponent(readString(extra, extraPos));
+  let faceOrdinal = null;
+  let inventory = null;
+  if (extraPos.i < extra.length) {
+    faceOrdinal = readVarInt(extra, extraPos);
+  }
+  if (extraPos.i < extra.length) {
+    inventory = parseComponent(readString(extra, extraPos));
+  }
   return {
     menuId,
     windowId,
@@ -365,6 +371,16 @@ async function handle(line) {
     setSneak(false);
     await sleep(150);
     return { event: "removed", ok: true };
+  }
+  if (command === "WINDOW") {
+    return {
+      event: "window",
+      ok: state.windowId !== null,
+      windowId: state.windowId,
+      openInfo: state.openInfo,
+      data: state.data,
+      slotCount: state.slots.length,
+    };
   }
   if (command === "USE") {
     const x = Number(parts[1]);

@@ -1237,7 +1237,7 @@ def check_wireless(check):
     for needle in ('tag.put("WirelessPeer"', 'tag.contains("WirelessPeer"', "setWirelessPeer",
                    "hasWirelessPeer", "wirelessPeerRange"):
         check(needle in files["PipeBlockEntity.java"], f"ender: PipeBlockEntity sin {needle}")
-    for needle in ("WirelessPipeBlock", "WirelessLinks.status", "LINK_STATUS", "EFFECTIVE_RANGE", "PEER"):
+    for needle in ("WirelessPipeBlock", "WirelessLinks.report", "LINK_STATUS", "EFFECTIVE_RANGE", "PEER"):
         check(needle in files["PipeDisplayData.java"], f"ender: PipeDisplayData sin {needle}")
     for needle in ("linepipes.jade.ender_range", "linepipes.jade.wireless_link",
                    "linepipes.jade.wireless_status", "linepipes.jade.link_none"):

@@ -27,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -134,7 +135,17 @@ public final class LinePipesCommand {
                     .executes(LinePipesCommand::wirelessUnlink)))
             .then(Commands.literal("info")
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                    .executes(LinePipesCommand::wirelessInfo))));
+                    .executes(LinePipesCommand::wirelessInfo)))
+            .then(Commands.literal("channel")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("channel", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            channelNames(), builder))
+                        .executes(context -> wirelessChannel(context, null))
+                        .then(Commands.literal("public")
+                            .executes(context -> wirelessChannel(context, true)))
+                        .then(Commands.literal("private")
+                            .executes(context -> wirelessChannel(context, false)))))));
 
         root.then(Commands.literal("recipes").executes(LinePipesCommand::recipes));
 
@@ -497,6 +508,44 @@ public final class LinePipesCommand {
         return removed ? 1 : 0;
     }
 
+    private static String[] channelNames() {
+        DyeColor[] colors = DyeColor.values();
+        String[] names = new String[colors.length];
+        for (int i = 0; i < colors.length; i++) {
+            names[i] = colors[i].getName();
+        }
+        return names;
+    }
+
+    private static int wirelessChannel(CommandContext<CommandSourceStack> context, @Nullable Boolean visibility)
+        throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockState(pos).getBlock() instanceof WirelessPipeBlock)) {
+            throw NOT_WIRELESS.create();
+        }
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_WIRELESS.create();
+        }
+        String raw = StringArgumentType.getString(context, "channel").toLowerCase(java.util.Locale.ROOT)
+            .replace(' ', '_');
+        DyeColor color = DyeColor.byName(raw, null);
+        if (color == null) {
+            throw new SimpleCommandExceptionType(Component.literal(
+                "Color invalido. Usa white, orange, magenta, light_blue, yellow, lime, pink, gray, "
+                    + "light_gray, cyan, purple, blue, brown, green, red o black.")).create();
+        }
+        pipe.setWirelessChannel(color);
+        if (visibility != null) {
+            pipe.setWirelessPublic(visibility);
+        }
+        boolean isPublic = pipe.wirelessPublic();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Frecuencia Ender: " + color.getName() + " (" + (isPublic ? "publica" : "privada")
+                + ")."), false);
+        return 1;
+    }
+
     private static int wirelessInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         ServerLevel level = context.getSource().getLevel();
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
@@ -506,19 +555,29 @@ public final class LinePipesCommand {
         if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
             throw NOT_WIRELESS.create();
         }
-        WirelessLinks.LinkStatus status = WirelessLinks.status(level, pos, pipe);
+        WirelessLinks.LinkReport report = WirelessLinks.report(level, pos, pipe);
+        WirelessLinks.LinkStatus status = report.status();
         WirelessRange effective = WirelessLinks.effectiveRange(wireless, pipe);
-        GlobalPos peer = pipe.hasWirelessPeer() ? pipe.wirelessPeer() : null;
+        GlobalPos peer = report.firstPeer();
         String peerText = peer == null ? "sin pareja" : WirelessLinks.formatPos(peer);
         String[] lines = {
             "Tuberia Ender: alcance " + wireless.range().id()
                 + " (" + wireless.range().rangeTextEs() + ")",
             "Alcance efectivo: " + effective.id() + " (" + effective.rangeTextEs() + ")",
+            "Frecuencia: " + pipe.wirelessChannel() + " (" + (pipe.wirelessPublic() ? "publica" : "privada") + ")",
             "Enlace: " + peerText,
             "Estado del enlace: " + status.id(),
+            "Parejas en la frecuencia: " + report.linked() + " enlazadas, " + report.outOfRange()
+                + " fuera de alcance, " + report.total() + " en total",
         };
         for (String line : lines) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
+        }
+        if (report.hasReason()) {
+            String motivo = WirelessLinks.reasonTextEs(report.reasonCode(), report.reasonRange());
+            String key = WirelessLinks.reasonKey(report.reasonCode());
+            context.getSource().sendSuccess(() -> Component.literal(
+                "Motivo: " + motivo + " [" + key + "]"), false);
         }
         return 1;
     }

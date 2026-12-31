@@ -3,6 +3,7 @@ package com.connie.linepipes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import snownee.jade.api.ui.IElement;
@@ -223,6 +224,16 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             }
             tooltip.add(Component.translatable("linepipes.jade.ender_range",
                 range.label()).withStyle(ChatFormatting.GOLD));
+            DyeColor color = DyeColor.byName(data.getString(PipeDisplayData.WIRELESS_CHANNEL),
+                DyeColor.WHITE);
+            if (color == null) {
+                color = DyeColor.WHITE;
+            }
+            boolean selfPublic = data.getBoolean(PipeDisplayData.WIRELESS_PUBLIC);
+            tooltip.add(Component.translatable("linepipes.jade.wireless_frequency",
+                Component.translatable("color.minecraft." + color.getName()),
+                Component.translatable(selfPublic ? "linepipes.wireless.scope.public"
+                    : "linepipes.wireless.scope.private")).withStyle(ChatFormatting.GOLD));
             tooltip.add(Component.translatable("linepipes.jade.capacity",
                 data.getInt(PipeDisplayData.PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.PER_SECOND)))
@@ -246,6 +257,23 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             tooltip.add(Component.translatable("linepipes.jade.wireless_status",
                     Component.translatable("linepipes.wireless.status." + statusId))
                 .withStyle(ChatFormatting.YELLOW));
+            int linkedPeers = data.getInt(PipeDisplayData.PEERS_LINKED);
+            int outPeers = data.getInt(PipeDisplayData.PEERS_OUT);
+            tooltip.add((linkedPeers > 0
+                ? Component.translatable("linepipes.jade.wireless_linked_yes", linkedPeers)
+                : Component.translatable("linepipes.jade.wireless_linked_no"))
+                .withStyle(ChatFormatting.YELLOW));
+            int reasonCode = data.getInt(PipeDisplayData.REASON_CODE);
+            if (reasonCode != WirelessLinks.REASON_NONE) {
+                WirelessRange reasonRange = WirelessRange.byId(data.getString(PipeDisplayData.REASON_RANGE));
+                Component reason = WirelessLinks.reasonComponent(reasonCode, reasonRange);
+                tooltip.add(Component.translatable("linepipes.jade.wireless_reason_prefix", reason)
+                    .withStyle(ChatFormatting.YELLOW));
+                if (linkedPeers > 0 && outPeers > 0) {
+                    tooltip.add(Component.translatable("linepipes.jade.wireless_out_of_range",
+                        outPeers, reason).withStyle(ChatFormatting.GOLD));
+                }
+            }
             tooltip.add(Component.translatable("linepipes.jade.buffer",
                 data.getInt(PipeDisplayData.BUFFER_COUNT),
                 data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));

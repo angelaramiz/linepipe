@@ -57,6 +57,14 @@ public final class PipeDisplayData {
     public static final String PEER_Y = "PeerY";
     public static final String PEER_Z = "PeerZ";
     public static final String LINK_STATUS = "LinkStatus";
+    public static final String WIRELESS_CHANNEL = "WirelessChannel";
+    public static final String WIRELESS_PUBLIC = "WirelessPublic";
+    public static final String PEERS_LINKED = "PeersLinked";
+    public static final String PEERS_OUT = "PeersOutOfRange";
+    public static final String PEERS_TOTAL = "PeersTotal";
+    public static final String REASON_CODE = "ReasonCode";
+    public static final String REASON_RANGE = "ReasonRange";
+    public static final String WIRELESS_MANUAL = "WirelessManual";
     // H6-F1: datos de la tuberia de liquidos multi-canal.
     public static final String LIQUID = "Liquid";
     public static final String CHANNEL_COUNT = "ChannelCount";
@@ -198,13 +206,35 @@ public final class PipeDisplayData {
             data.putString(RANGE, range.id());
             WirelessRange effective = WirelessLinks.effectiveRange(wireless, pipe);
             data.putString(EFFECTIVE_RANGE, effective.id());
-            WirelessLinks.LinkStatus status = pipe.getLevel() instanceof ServerLevel server
-                ? WirelessLinks.status(server, pipe.getBlockPos(), pipe)
+            data.putString(WIRELESS_CHANNEL, pipe.wirelessChannel());
+            data.putBoolean(WIRELESS_PUBLIC, pipe.wirelessPublic());
+            WirelessLinks.LinkReport report = null;
+            if (pipe.getLevel() instanceof ServerLevel server) {
+                report = WirelessLinks.report(server, pipe.getBlockPos(), pipe);
+            }
+            WirelessLinks.LinkStatus status = report != null ? report.status()
                 : (pipe.hasWirelessPeer() ? WirelessLinks.LinkStatus.CHUNK_UNLOADED
                     : WirelessLinks.LinkStatus.NO_PEER);
             data.putString(LINK_STATUS, status.id());
-            if (pipe.hasWirelessPeer()) {
-                GlobalPos peer = pipe.wirelessPeer();
+            if (report != null) {
+                data.putInt(PEERS_LINKED, report.linked());
+                data.putInt(PEERS_OUT, report.outOfRange());
+                data.putInt(PEERS_TOTAL, report.total());
+                data.putInt(REASON_CODE, report.reasonCode());
+                data.putString(REASON_RANGE, report.reasonRange() == null ? ""
+                    : report.reasonRange().id());
+                data.putBoolean(WIRELESS_MANUAL, report.manual());
+            } else {
+                data.putInt(PEERS_LINKED, 0);
+                data.putInt(PEERS_OUT, 0);
+                data.putInt(PEERS_TOTAL, 0);
+                data.putInt(REASON_CODE, WirelessLinks.REASON_NO_PARTNER);
+                data.putString(REASON_RANGE, "");
+                data.putBoolean(WIRELESS_MANUAL, pipe.hasWirelessPeer());
+            }
+            GlobalPos peer = pipe.hasWirelessPeer() ? pipe.wirelessPeer()
+                : (report != null ? report.firstPeer() : null);
+            if (peer != null) {
                 data.putString(PEER_DIM, peer.dimension().location().toString());
                 data.putInt(PEER_X, peer.pos().getX());
                 data.putInt(PEER_Y, peer.pos().getY());
@@ -455,9 +485,27 @@ public final class PipeDisplayData {
             }
             out.append('\n');
             out.append("Alcance efectivo: ").append(data.getString(EFFECTIVE_RANGE)).append('\n');
+            String channel = data.getString(WIRELESS_CHANNEL);
+            out.append("Frecuencia: ").append(channel).append(" (")
+                .append(data.getBoolean(WIRELESS_PUBLIC) ? "publica" : "privada").append(")\n");
             String peer = data.getString(PEER);
             out.append("Enlace: ").append(peer.isEmpty() ? "sin pareja" : peer).append('\n');
             out.append("Estado del enlace: ").append(data.getString(LINK_STATUS)).append('\n');
+            int linkedPeers = data.getInt(PEERS_LINKED);
+            out.append("Parejas en la frecuencia: ").append(linkedPeers)
+                .append(" enlazadas, ").append(data.getInt(PEERS_OUT))
+                .append(" fuera de alcance, ").append(data.getInt(PEERS_TOTAL))
+                .append(" en total\n");
+            out.append(linkedPeers > 0
+                ? "Enlazada: sí (" + linkedPeers + " parejas en la frecuencia)\n"
+                : "Enlazada: no\n");
+            int reasonCode = data.getInt(REASON_CODE);
+            if (reasonCode != WirelessLinks.REASON_NONE) {
+                WirelessRange reasonRange = WirelessRange.byId(data.getString(REASON_RANGE));
+                out.append("Motivo: ")
+                    .append(WirelessLinks.reasonTextEs(reasonCode, reasonRange))
+                    .append(" [").append(WirelessLinks.reasonKey(reasonCode)).append("]\n");
+            }
         }
         out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
             .append(data.getInt(BUFFER_CAPACITY)).append('\n');

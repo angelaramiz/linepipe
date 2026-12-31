@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +21,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -56,6 +58,13 @@ public class PipeBlockEntity extends BlockEntity {
     private PipeTier wirelessPeerTier;
     @Nullable
     private WirelessRange wirelessPeerRange;
+    /** Dueno de la tuberia Ender (para frecuencias privadas). */
+    @Nullable
+    private UUID wirelessOwner;
+    /** Frecuencia/canal Ender (color): tuberias con el mismo canal se enlazan solas. */
+    private String wirelessChannel = "white";
+    /** True = canal publico (cualquier dueno); false = privado por dueno. */
+    private boolean wirelessPublic;
 
     private int cursor;
     /** Turno Round-Robin de destinos de una red de Hierro; se guarda en NBT. */
@@ -455,9 +464,20 @@ public class PipeBlockEntity extends BlockEntity {
     @Override
     public void setLevel(Level currentLevel) {
         super.setLevel(currentLevel);
-        if (currentLevel instanceof ServerLevel) {
+        if (currentLevel instanceof ServerLevel server) {
             visualDirty = true;
+            if (getBlockState().getBlock() instanceof WirelessPipeBlock) {
+                WirelessLinks.registerEndpoint(server, worldPosition);
+            }
         }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (level instanceof ServerLevel server) {
+            WirelessLinks.unregisterEndpoint(server, worldPosition);
+        }
+        super.setRemoved();
     }
 
     @Override
@@ -752,9 +772,62 @@ public class PipeBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    public boolean isWireless() {
+        return getBlockState().getBlock() instanceof WirelessPipeBlock;
+    }
+
+    @Nullable
+    public UUID wirelessOwner() {
+        return wirelessOwner;
+    }
+
+    public void setWirelessOwner(@Nullable UUID owner) {
+        wirelessOwner = owner;
+        setChanged();
+    }
+
+    public String wirelessChannel() {
+        return wirelessChannel == null || wirelessChannel.isEmpty() ? "white" : wirelessChannel;
+    }
+
+    public DyeColor wirelessChannelColor() {
+        DyeColor color = DyeColor.byName(wirelessChannel(), DyeColor.WHITE);
+        return color == null ? DyeColor.WHITE : color;
+    }
+
+    public boolean wirelessPublic() {
+        return wirelessPublic;
+    }
+
+    public void setWirelessChannel(DyeColor color) {
+        wirelessChannel = (color == null ? DyeColor.WHITE : color).getName();
+        setChanged();
+        syncWirelessConfig();
+    }
+
+    public void setWirelessPublic(boolean value) {
+        wirelessPublic = value;
+        setChanged();
+        syncWirelessConfig();
+    }
+
+    /** Persiste y sincroniza la configuracion de frecuencia con clientes y red. */
+    public void syncWirelessConfig() {
+        if (level instanceof ServerLevel server) {
+            BlockState state = getBlockState();
+            server.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_ALL);
+            LineNetwork.invalidate(server);
+        }
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        if (wirelessOwner != null) {
+            tag.putString("WirelessOwner", wirelessOwner.toString());
+        }
+        tag.putString("WirelessChannel", wirelessChannel());
+        tag.putBoolean("WirelessPublic", wirelessPublic);
         byte[] modeBytes = new byte[6];
         int[] prio = new int[6];
         int[] order = new int[6];
@@ -948,6 +1021,17 @@ public class PipeBlockEntity extends BlockEntity {
         if (tag.contains("Buffer", Tag.TAG_LIST)) {
             buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
         }
+        wirelessOwner = null;
+        if (tag.contains("WirelessOwner", Tag.TAG_STRING)) {
+            try {
+                wirelessOwner = UUID.fromString(tag.getString("WirelessOwner"));
+            } catch (IllegalArgumentException ignored) {
+                wirelessOwner = null;
+            }
+        }
+        wirelessChannel = tag.contains("WirelessChannel", Tag.TAG_STRING)
+            ? tag.getString("WirelessChannel") : "white";
+        wirelessPublic = tag.getBoolean("WirelessPublic");
         wirelessPeer = null;
         wirelessPeerTier = null;
         wirelessPeerRange = null;

@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -88,19 +89,35 @@ public class WirelessPipeBlock extends PipeBlock {
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (held.isEmpty() && !player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
-            // Si hay un puerto instalado, la mano vacia sigue abriendo su GUI;
-            // si no lo hay, muestra el estado del enlace inalambrico.
+        if (held.isEmpty() && !player.isShiftKeyDown()
+            && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            // Clic derecho en el puerto -> GUI del puerto (super.use).
+            // Clic derecho en el cuerpo/brazos de la Ender -> GUI de la Ender.
             PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit);
-            Direction port = portForHit(pointed, pipe, hit.getDirection(), hit.getLocation());
-            if (port == null) {
-                if (!level.isClientSide && level instanceof ServerLevel server) {
-                    player.displayClientMessage(WirelessLinks.describe(server, pos, pipe), true);
+            if (!pointed.isPort()) {
+                if (level.isClientSide) {
+                    return InteractionResult.SUCCESS;
                 }
-                return InteractionResult.sidedSuccess(level.isClientSide);
+                if (player instanceof ServerPlayer serverPlayer) {
+                    openEnderScreen(serverPlayer, pos);
+                }
+                return InteractionResult.CONSUME;
             }
         }
         return super.use(state, level, pos, player, hand, hit);
+    }
+
+    @Override
+    public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer,
+                            ItemStack stack) {
+        super.setPlacedBy(level, pos, state, placer, stack);
+        if (!level.isClientSide && placer instanceof Player player
+            && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
+            pipe.setWirelessOwner(player.getUUID());
+            if (level instanceof ServerLevel server) {
+                WirelessLinks.registerEndpoint(server, pos);
+            }
+        }
     }
 
     @Override

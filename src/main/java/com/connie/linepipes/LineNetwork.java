@@ -578,6 +578,16 @@ public final class LineNetwork {
         return pipeBlock instanceof WirelessPipeBlock ? WirelessPipeBlock.ENDER_TIER : pipeBlock.tier();
     }
 
+    private static void addWirelessNeighbor(List<Node> result, ServerLevel level, @Nullable GlobalPos peer) {
+        if (peer == null) {
+            return;
+        }
+        ServerLevel peerLevel = level.getServer().getLevel(peer.dimension());
+        if (peerLevel != null && peerLevel.isLoaded(peer.pos())) {
+            addNode(result, new Node(peerLevel, peer.pos()));
+        }
+    }
+
     /** Vecinos de tuberia (sin flechas), directos, acoplados, via Adaptador o enlace inalambrico activo. */
     private static List<Node> undirectedPipeNeighbors(Node pipeNode, BlockState state, PipeTier contextTier) {
         List<Node> result = new ArrayList<>();
@@ -614,11 +624,12 @@ public final class LineNetwork {
         }
         if (state.getBlock() instanceof WirelessPipeBlock
             && level.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe) {
-            GlobalPos peer = WirelessLinks.activePeer(level, pipePos, pipe);
-            if (peer != null) {
-                ServerLevel peerLevel = level.getServer().getLevel(peer.dimension());
-                if (peerLevel != null && peerLevel.isLoaded(peer.pos())) {
-                    addNode(result, new Node(peerLevel, peer.pos()));
+            if (pipe.hasWirelessPeer()) {
+                GlobalPos peer = WirelessLinks.activePeer(level, pipePos, pipe);
+                addWirelessNeighbor(result, level, peer);
+            } else {
+                for (GlobalPos peer : WirelessLinks.activePeers(level, pipePos, pipe)) {
+                    addWirelessNeighbor(result, level, peer);
                 }
             }
         }
@@ -741,8 +752,11 @@ public final class LineNetwork {
                 }
                 if (state.getBlock() instanceof WirelessPipeBlock
                     && level.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe) {
-                    GlobalPos peer = WirelessLinks.activePeer(level, pipePos, pipe);
-                    if (peer != null) {
+                    List<GlobalPos> peers = pipe.hasWirelessPeer()
+                        ? (WirelessLinks.activePeer(level, pipePos, pipe) == null ? List.of()
+                            : List.of(WirelessLinks.activePeer(level, pipePos, pipe)))
+                        : WirelessLinks.activePeers(level, pipePos, pipe);
+                    for (GlobalPos peer : peers) {
                         ServerLevel peerLevel = level.getServer().getLevel(peer.dimension());
                         if (peerLevel != null && peerLevel.isLoaded(peer.pos())) {
                             Node peerNode = new Node(peerLevel, peer.pos());

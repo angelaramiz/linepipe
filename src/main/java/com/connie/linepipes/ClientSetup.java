@@ -17,7 +17,10 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> MenuScreens.register(LinePipes.PORT_MENU.get(), PortScreen::new));
+        event.enqueueWork(() -> {
+            MenuScreens.register(LinePipes.PORT_MENU.get(), PortScreen::new);
+            MenuScreens.register(LinePipes.ENDER_MENU.get(), EnderScreen::new);
+        });
     }
 
     @SubscribeEvent

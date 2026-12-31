@@ -630,6 +630,22 @@ public class PipeBlock extends BaseEntityBlock {
             });
     }
 
+    /** Opens the Ender pipe configuration screen (frequency, scope, link state). */
+    public static void openEnderScreen(ServerPlayer player, BlockPos pos) {
+        // Las tuberias Ender de guardados antiguos no tienen dueno: el primer
+        // jugador que abre su GUI las reclama para las frecuencias privadas.
+        if (player.level().getBlockEntity(pos) instanceof PipeBlockEntity pipe
+            && pipe.isWireless() && pipe.wirelessOwner() == null) {
+            pipe.setWirelessOwner(player.getUUID());
+            pipe.syncWirelessConfig();
+        }
+        NetworkHooks.openScreen(player,
+            new SimpleMenuProvider(
+                (id, inventory, p) -> new EnderMenu(id, inventory, pos),
+                Component.translatable("linepipes.ender.gui.title")),
+            buffer -> buffer.writeBlockPos(pos));
+    }
+
     /**
      * The inventory face a new port would attach to. The clicked face wins when
      * it touches an inventory; otherwise the nearest inventory face to the

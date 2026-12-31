@@ -346,6 +346,9 @@ public final class LinePipes {
     public static final RegistryObject<MenuType<PortMenu>> PORT_MENU =
         MENUS.register("port", () -> IForgeMenuType.create(PortMenu::new));
 
+    public static final RegistryObject<MenuType<EnderMenu>> ENDER_MENU =
+        MENUS.register("ender", () -> IForgeMenuType.create(EnderMenu::new));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("linepipes",
         () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.linepipes"))
