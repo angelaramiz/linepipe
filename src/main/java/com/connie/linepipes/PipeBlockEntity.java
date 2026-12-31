@@ -747,7 +747,7 @@ public class PipeBlockEntity extends BlockEntity {
 
     /** Evita que un pulso natural inmediato duplique un pulso manual (force). */
     public void markNaturalPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval);
+        long next = now + Math.max(1, interval) * 4L;
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }

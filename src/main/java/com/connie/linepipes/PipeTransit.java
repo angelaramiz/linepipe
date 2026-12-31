@@ -1330,7 +1330,7 @@ final class PipeTransit {
             if (due <= 0L) {
                 // Primer aviso: esperar un intervalo antes del primer pulso
                 // natural para no competir con el pulso manual inicial.
-                pipe.setNextPulseAt(face, now + interval * 2L);
+                pipe.setNextPulseAt(face, now + interval * 4L);
                 continue;
             }
             if (now < due) {
