@@ -49,8 +49,12 @@ public class PipeBlockEntity extends BlockEntity {
     private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> extractFilters = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
-    /** Buffer interno tipo tolva, sin GUI; su capacidad depende del grosor. */
+    /** Buffer legado tipo tolva; se migra una vez a cargas retenidas (R11/paso 6). */
     private final PipeBuffer buffer = new PipeBuffer();
+    /** Cargas reales en transito/retenidas; cada una pertenece solo a esta tuberia. */
+    private final List<TransitCargo> transit = new ArrayList<>();
+    public static final int TRANSIT_NBT_VERSION = 1;
+    public static final int MAX_TRANSIT_HOPS = 256;
     /** Extremo opuesto del enlace inalambrico (solo tuberias inalambricas). */
     @Nullable
     private GlobalPos wirelessPeer;
@@ -764,18 +768,78 @@ public class PipeBlockEntity extends BlockEntity {
         return thickness().bufferCapacity();
     }
 
-    /** Ocupación actual del buffer interno, en ítems. */
+    /** Ocupación actual en ítems: cargas reales en tránsito/retenidas + buffer legado. */
     public int bufferCount() {
-        return buffer.count();
+        return transitCount() + buffer.count();
     }
 
-    /** Copia de los stacks retenidos en el buffer (para drops, Jade y pruebas). */
+    /** Copia de los stacks retenidos/en tránsito (para drops, Jade y pruebas). */
     public List<ItemStack> bufferStacks() {
-        return buffer.snapshot();
+        List<ItemStack> out = new ArrayList<>();
+        for (TransitCargo cargo : transit) {
+            if (!cargo.stack.isEmpty()) {
+                out.add(cargo.stack.copy());
+            }
+        }
+        out.addAll(buffer.snapshot());
+        return out;
+    }
+
+    /** Numero total de items en cargas reales de transito (incluye retenidas). */
+    public int transitCount() {
+        int total = 0;
+        for (TransitCargo cargo : transit) {
+            total += cargo.stack.getCount();
+        }
+        return total;
+    }
+
+    /** Numero de items en cargas retenidas en el centro (HELD). */
+    public int heldCount() {
+        int total = 0;
+        for (TransitCargo cargo : transit) {
+            if (cargo.state == TransitCargo.State.HELD) {
+                total += cargo.stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public int transitCargoCount() {
+        return transit.size();
+    }
+
+    /** Copia profunda de las cargas para diagnostico, pruebas y render. */
+    public List<TransitCargo> transitSnapshot() {
+        List<TransitCargo> out = new ArrayList<>(transit.size());
+        for (TransitCargo cargo : transit) {
+            out.add(cargo.copy());
+        }
+        return out;
+    }
+
+    /** Acceso de escritura controlado para el motor de transito (mismo paquete). */
+    List<TransitCargo> transitMutable() {
+        return transit;
+    }
+
+    /** Reemplaza la lista de cargas (usado por el motor de transito y las pruebas). */
+    public void setTransit(List<TransitCargo> cargos) {
+        transit.clear();
+        for (TransitCargo cargo : cargos) {
+            transit.add(cargo);
+        }
+        super.setChanged();
+    }
+
+    /** Añade una carga real; no usa buffer. */
+    public void addTransit(TransitCargo cargo) {
+        transit.add(cargo);
+        super.setChanged();
     }
 
     /**
-     * Inserta en el buffer interno respetando capacidad y maxStackSize.
+     * Inserta en el buffer legado respetando capacidad y maxStackSize.
      * Devuelve la cantidad insertada; marca guardado sin invalidar la red.
      */
     public int insertBuffer(ItemStack stack, boolean simulate) {
@@ -786,7 +850,7 @@ public class PipeBlockEntity extends BlockEntity {
         return inserted;
     }
 
-    /** Extrae hasta {@code max} ítems del buffer (empezando por el primer stack). */
+    /** Extrae hasta {@code max} ítems del buffer legado (empezando por el primer stack). */
     public ItemStack extractBuffer(int max, boolean simulate) {
         ItemStack extracted = buffer.extractFirst(max, simulate);
         if (!extracted.isEmpty() && !simulate) {
@@ -795,11 +859,35 @@ public class PipeBlockEntity extends BlockEntity {
         return extracted;
     }
 
-    /** Vacía el buffer y suelta su contenido al suelo sin duplicar ni perder. */
-    public void dropBuffer(Level level, BlockPos pos) {
+    /** Migra el buffer legado a cargas retenidas en el centro (una sola vez, R11/paso 6). */
+    private void migrateLegacyBuffer() {
         if (buffer.isEmpty()) {
             return;
         }
+        for (ItemStack legacy : buffer.snapshot()) {
+            ItemStack rest = legacy.copy();
+            int limit = Math.max(1, rest.getMaxStackSize());
+            while (!rest.isEmpty()) {
+                int take = Math.min(limit, rest.getCount());
+                ItemStack piece = rest.split(take);
+                transit.add(TransitCargo.held(piece));
+            }
+        }
+        buffer.clear();
+    }
+
+    /** Vacía cargas reales (transito y retenidas) y el buffer legado soltando todo una vez. */
+    public void dropBuffer(Level level, BlockPos pos) {
+        if (transit.isEmpty() && buffer.isEmpty()) {
+            return;
+        }
+        for (TransitCargo cargo : transit) {
+            if (!cargo.stack.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                    pos.getZ() + 0.5, cargo.stack.copy());
+            }
+        }
+        transit.clear();
         for (ItemStack stack : buffer.snapshot()) {
             if (!stack.isEmpty()) {
                 Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
@@ -808,6 +896,11 @@ public class PipeBlockEntity extends BlockEntity {
         }
         buffer.clear();
         super.setChanged();
+    }
+
+    /** Suelta solo cargas retenidas/en transito (equivalente al drop de rotura). */
+    public void dropTransit(Level level, BlockPos pos) {
+        dropBuffer(level, pos);
     }
 
     public int lastMoved() {
@@ -934,6 +1027,14 @@ public class PipeBlockEntity extends BlockEntity {
             }
         }
         tag.put("Rules", list);
+        tag.putInt("TransitVersion", TRANSIT_NBT_VERSION);
+        ListTag transitList = new ListTag();
+        for (TransitCargo cargo : transit) {
+            if (!cargo.stack.isEmpty()) {
+                transitList.add(cargo.save());
+            }
+        }
+        tag.put("Transit", transitList);
         tag.put("Buffer", buffer.save());
         if (wirelessPeer != null) {
             CompoundTag peerTag = new CompoundTag();
@@ -1100,9 +1201,22 @@ public class PipeBlockEntity extends BlockEntity {
             legacyFilterItems.addAll(extractFilters.get(direction).drainLegacyItems());
             legacyFilterItems.addAll(insertFilters.get(direction).drainLegacyItems());
         }
+        transit.clear();
         buffer.clear();
-        if (tag.contains("Buffer", Tag.TAG_LIST)) {
-            buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
+        if (tag.contains("TransitVersion", Tag.TAG_INT)) {
+            ListTag transitList = tag.getList("Transit", Tag.TAG_COMPOUND);
+            for (int i = 0; i < transitList.size(); i++) {
+                TransitCargo cargo = TransitCargo.load(transitList.getCompound(i));
+                if (cargo != null) {
+                    transit.add(cargo);
+                }
+            }
+        } else {
+            if (tag.contains("Buffer", Tag.TAG_LIST)) {
+                buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
+            }
+            // Migracion unica de mundos anteriores: PipeBuffer -> cargas retenidas.
+            migrateLegacyBuffer();
         }
         wirelessOwner = null;
         if (tag.contains("WirelessOwner", Tag.TAG_STRING)) {
