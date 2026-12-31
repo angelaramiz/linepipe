@@ -111,6 +111,10 @@ public final class LinePipesCommand {
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::shapeInfo)));
 
+        root.then(Commands.literal("links")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .executes(LinePipesCommand::linksInfo)));
+
         root.then(Commands.literal("hit")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .then(Commands.argument("x", DoubleArgumentType.doubleArg())
@@ -387,6 +391,21 @@ public final class LinePipesCommand {
         for (String line : lines) {
             context.getSource().sendSuccess(() -> Component.literal(line), false);
         }
+        return 1;
+    }
+
+    private static int linksInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_A_PIPE.create();
+        }
+        StringBuilder out = new StringBuilder("Enlaces locales:");
+        for (Direction direction : Direction.values()) {
+            out.append(' ').append(direction.getName()).append('=')
+                .append(pipe.faceLink(direction).name().toLowerCase(java.util.Locale.ROOT));
+        }
+        context.getSource().sendSuccess(() -> Component.literal(out.toString()), false);
         return 1;
     }
 

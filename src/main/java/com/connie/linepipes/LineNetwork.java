@@ -13,6 +13,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -64,6 +65,8 @@ import net.minecraftforge.items.IItemHandler;
 public final class LineNetwork {
     /** Safety cap for one connected component; larger networks are not dispatched. */
     public static final int MAX_NETWORK_PIPES = 4096;
+    /** Version global de topologia: cambia con cada invalidacion de red. */
+    private static final AtomicLong TOPOLOGY_EPOCH = new AtomicLong();
     /** Ticks a cached component stays valid without an explicit invalidation. */
     private static final int CACHE_TTL = LinePipes.TRANSFER_INTERVAL;
 
@@ -1331,6 +1334,12 @@ public final class LineNetwork {
     /** Drops the cached topology; it is rebuilt on demand. */
     public static void invalidate(@Nullable LevelAccessor level) {
         COUPLED_CACHE.clear();
+        TOPOLOGY_EPOCH.incrementAndGet();
+    }
+
+    /** Version monotona de la topologia para invalidar caches locales por cara. */
+    public static long topologyEpoch() {
+        return TOPOLOGY_EPOCH.get();
     }
 
     /**

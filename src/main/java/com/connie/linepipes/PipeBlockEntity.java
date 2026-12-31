@@ -87,6 +87,18 @@ public class PipeBlockEntity extends BlockEntity {
     /** Items reales de filtros antiguos que se devuelven una sola vez al cargar. */
     private final List<ItemStack> legacyFilterItems = new ArrayList<>();
 
+    /** Estado local de conexion por cara (R2): sin conexion, tuberia, acople o puerto. */
+    public enum FaceLink {
+        NONE, PIPE, COUPLING, PORT
+    }
+
+    private final FaceLink[] faceLinks = new FaceLink[6];
+    private long faceLinksEpoch = Long.MIN_VALUE;
+
+    static {
+        // Valores por defecto antes de la primera lectura.
+    }
+
     public PipeBlockEntity(BlockPos pos, BlockState state) {
         super(LinePipes.PIPE_ENTITY.get(), pos, state);
         for (int i = 0; i < 6; i++) {
@@ -95,6 +107,7 @@ public class PipeBlockEntity extends BlockEntity {
             priorities[i] = 0;
             orders[i] = i;
             visuals[i] = PortVisual.NONE;
+            faceLinks[i] = FaceLink.NONE;
         }
         for (Direction direction : Direction.values()) {
             rules.put(direction, new ArrayList<>());
@@ -288,6 +301,75 @@ public class PipeBlockEntity extends BlockEntity {
                 worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
         }
         return true;
+    }
+
+
+    /**
+     * Conexion local de una cara (R2) calculada bajo demanda y cacheada por
+     * version de topologia. Solo lectura; no altera el transporte.
+     */
+    public FaceLink faceLink(Direction direction) {
+        ensureFaceLinks();
+        return faceLinks[direction.ordinal()];
+    }
+
+    /** Mascara de 6 bits con las caras que tienen cualquier enlace local. */
+    public int faceLinkMask() {
+        ensureFaceLinks();
+        int mask = 0;
+        for (int i = 0; i < 6; i++) {
+            if (faceLinks[i] != FaceLink.NONE) {
+                mask |= 1 << i;
+            }
+        }
+        return mask;
+    }
+
+    public void invalidateFaceLinks() {
+        faceLinksEpoch = Long.MIN_VALUE;
+    }
+
+    private void ensureFaceLinks() {
+        long epoch = LineNetwork.topologyEpoch();
+        if (faceLinksEpoch == epoch) {
+            return;
+        }
+        faceLinksEpoch = epoch;
+        for (Direction direction : Direction.values()) {
+            faceLinks[direction.ordinal()] = computeFaceLink(direction);
+        }
+    }
+
+    private FaceLink computeFaceLink(Direction direction) {
+        if (!(level instanceof ServerLevel server) || !server.isLoaded(worldPosition)) {
+            return FaceLink.NONE;
+        }
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof PipeBlock)) {
+            return FaceLink.NONE;
+        }
+        if (isDisconnected(direction) || !state.getValue(PipeBlock.CONNECTIONS.get(direction))) {
+            return FaceLink.NONE;
+        }
+        BlockPos neighborPos = worldPosition.relative(direction);
+        if (!server.isLoaded(neighborPos)) {
+            return FaceLink.NONE;
+        }
+        BlockState neighborState = server.getBlockState(neighborPos);
+        if (neighborState.getBlock() instanceof PipeBlock) {
+            return PipeCouplings.itemCoupled(server, worldPosition, direction)
+                ? FaceLink.COUPLING : FaceLink.PIPE;
+        }
+        if (neighborState.getBlock() instanceof AdapterBlock) {
+            return FaceLink.PIPE;
+        }
+        if (hasPort(direction) && server.getBlockEntity(neighborPos) != null) {
+            boolean hasHandler = server.getBlockEntity(neighborPos)
+                .getCapability(net.minecraftforge.common.capabilities.ForgeCapabilities.ITEM_HANDLER,
+                    direction.getOpposite()).isPresent();
+            return hasHandler ? FaceLink.PORT : FaceLink.NONE;
+        }
+        return FaceLink.NONE;
     }
 
     /** True when this face was manually disconnected with Shift + wrench. */
@@ -913,6 +995,7 @@ public class PipeBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        invalidateFaceLinks();
         if (tag.contains("Modes", Tag.TAG_BYTE_ARRAY)) {
             byte[] modeBytes = tag.getByteArray("Modes");
             for (int i = 0; i < Math.min(6, modeBytes.length); i++) {
