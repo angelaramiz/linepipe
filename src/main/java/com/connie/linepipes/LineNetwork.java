@@ -350,29 +350,9 @@ public final class LineNetwork {
         run(component, pipes, self);
     }
 
-    /** Forces one dispatch cycle. Used by /linepipes run. */
+    /** Forces one manual extraction pulse and settles local transit. Used by /linepipes run. */
     public static int force(ServerLevel level, BlockPos origin) {
-        if (!level.isLoaded(origin)) {
-            return 0;
-        }
-        Node originNode = new Node(level, origin);
-        Component component = componentAt(originNode);
-        if (component.tooLarge || component.pipes.isEmpty()) {
-            return 0;
-        }
-        Node runner = component.dispatcher;
-        if (!runner.level().isLoaded(runner.pos())
-            || !(runner.level().getBlockEntity(runner.pos()) instanceof PipeBlockEntity be)) {
-            return 0;
-        }
-        List<Node> pipes = loadedPipes(component.pipes);
-        if (pipes.isEmpty()) {
-            return 0;
-        }
-        if (component.mixed || component.coupled) {
-            be.setLastNaturalDispatchTick(level.getGameTime());
-        }
-        return run(component, pipes, be);
+        return PipeTransit.force(level, origin);
     }
 
     /** Per-cycle budgets shared by the whole network and by each port. */

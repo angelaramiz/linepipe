@@ -156,6 +156,9 @@ final class PipeTransit {
 
     private static boolean retryCenter(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                        TransitCargo cargo, long now) {
+        // Un reintento retenido vuelve a probar todas las salidas (p.ej. un
+        // destino que se lleno y ya tiene hueco).
+        cargo.failedMask = 0;
         if (cargo.hops >= PipeBlockEntity.MAX_TRANSIT_HOPS) {
             cargo.blockedEpoch = LineNetwork.topologyEpoch();
             cargo.retryTick = now + RETRY_TICKS;
@@ -917,7 +920,7 @@ final class PipeTransit {
         int remaining = Math.max(0, budget - delivered);
         // 2) Extraer por pulsos de los puertos fuente, con cursor de fuentes persistente.
         if (remaining > 0) {
-            delivered += pulseSources(level, pipePositions, origin, now, remaining,
+            pulseSources(level, pipePositions, origin, now, remaining,
                 thicknessMult, interval, epoch);
         }
         // 3) Avanzar el transito hasta que no queden cargas en movimiento.
@@ -1077,7 +1080,14 @@ final class PipeTransit {
             if (!isSourcePort(level, pos, pipe, state, face)) {
                 continue;
             }
-            if (now < pipe.nextPulseAt(face)) {
+            long due = pipe.nextPulseAt(face);
+            if (due <= 0L) {
+                // Primer aviso: esperar un intervalo antes del primer pulso
+                // natural para no competir con el pulso manual inicial.
+                pipe.setNextPulseAt(face, now + interval);
+                continue;
+            }
+            if (now < due) {
                 continue;
             }
             int cap = Math.min(budget, portCapacity(pipe, face, thicknessMult));

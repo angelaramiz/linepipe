@@ -141,16 +141,11 @@ public class PipeBlockEntity extends BlockEntity {
         }
         pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
+        // R1/R4: cada tuberia cargada actualiza su transito y sus pulsos de
+        // extraccion en el servidor una vez por tick; el despacho viejo ya no
+        // corre (una sola ruta activa).
         PipeTransit.tick(server, pos, pipe, time);
-        // Todas las redes se revisan cada 5 ticks: el Oro despacha cada 5, el
-        // resto cada 10 y el Cobre alarga su ciclo con la oxidación. El propio
-        // LineNetwork.serve aplica el intervalo efectivo de la red.
-        int quantum = PipeTier.GOLD_IMPULSE_TICKS;
-        int offset = Math.floorMod(pos.hashCode(), quantum);
-        if (time % quantum != offset) {
-            return;
-        }
-        LineNetwork.serve(server, pos, pipe);
+        PipeTransit.naturalPulse(server, pos, pipe, time);
     }
 
     /**
@@ -790,7 +785,7 @@ public class PipeBlockEntity extends BlockEntity {
 
     /** Ocupación actual en ítems: cargas reales en tránsito/retenidas + buffer legado. */
     public int bufferCount() {
-        return transitCount() + buffer.count();
+        return transitCount();
     }
 
     /** Copia de los stacks retenidos/en tránsito (para drops, Jade y pruebas). */
@@ -801,7 +796,6 @@ public class PipeBlockEntity extends BlockEntity {
                 out.add(cargo.stack.copy());
             }
         }
-        out.addAll(buffer.snapshot());
         return out;
     }
 
@@ -908,12 +902,6 @@ public class PipeBlockEntity extends BlockEntity {
             }
         }
         transit.clear();
-        for (ItemStack stack : buffer.snapshot()) {
-            if (!stack.isEmpty()) {
-                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
-                    pos.getZ() + 0.5, stack.copy());
-            }
-        }
         buffer.clear();
         super.setChanged();
     }
@@ -1015,6 +1003,16 @@ public class PipeBlockEntity extends BlockEntity {
         }
     }
 
+    /** Refleja las cargas reales en el Buffer legado solo para lectura de NBT antiguo. */
+    private void syncLegacyBufferMirror() {
+        buffer.clear();
+        for (TransitCargo cargo : transit) {
+            if (!cargo.stack.isEmpty()) {
+                buffer.insert(cargo.stack.copy(), Integer.MAX_VALUE, false);
+            }
+        }
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
@@ -1055,6 +1053,7 @@ public class PipeBlockEntity extends BlockEntity {
             }
         }
         tag.put("Transit", transitList);
+        syncLegacyBufferMirror();
         tag.put("Buffer", buffer.save());
         if (wirelessPeer != null) {
             CompoundTag peerTag = new CompoundTag();
