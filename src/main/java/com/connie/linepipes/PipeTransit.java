@@ -785,7 +785,10 @@ final class PipeTransit {
         PortFilter insertFilter = pipe.insertFilter(face);
         if (insertFilter.isWhitelist() && insertFilter.entryCount() > 0
             && insertFilter.allows(stack)) {
-            whiteBonus = 50_000L;
+            // Un destino con filtro blanco explicito para este item gana a un
+            // sumidero generico que ya guarda el mismo item (p. ej. el horno
+            // de Angel frente al barril de origen en un anillo).
+            whiteBonus = 200_000L;
         }
         long fill = 10_000L;
         long used = 0;

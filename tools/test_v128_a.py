@@ -98,6 +98,54 @@ def test_a_circuit(rc, check):
           ok, f"info={info[:200]!r} lit={lit} ingots={ingots} barril={barrel} horno={furnace}")
 
 
+def test_a_large_batch(rc, check):
+    """Mismo circuito con lote mayor al presupuesto por pulso y filtro de
+    extraccion en el barril: el horno debe recibir materia prima y combustible
+    aunque el barril aun conserve lingotes (el filtro blanco del horno gana al
+    bonus de "mismo item" del barril) y los lingotes quedan en el barril."""
+    clean(rc)
+    pipe_ring(rc)
+    rc.cmd("linepipes arrow 3 101 0 down in")
+    rc.cmd("linepipes port 3 101 0 down install")
+    rc.cmd("linepipes port 3 101 0 down extract add minecraft:raw_iron")
+    rc.cmd("linepipes port 3 101 0 down extract add minecraft:coal")
+    rc.cmd("linepipes arrow 2 100 0 east out")
+    rc.cmd("linepipes port 2 100 0 east install")
+    rc.cmd("linepipes arrow -3 101 0 down out")
+    rc.cmd("linepipes port -3 101 0 down install")
+    rc.cmd("linepipes arrow -2 100 0 west out")
+    rc.cmd("linepipes port -2 100 0 west install")
+    rc.cmd("linepipes arrow -3 99 0 up in")
+    rc.cmd("linepipes port -3 99 0 up install")
+    rc.cmd("linepipes port -2 100 0 west insert whitelist")
+    rc.cmd("linepipes port -2 100 0 west insert add minecraft:coal")
+    rc.cmd("linepipes port -3 101 0 down insert whitelist")
+    rc.cmd("linepipes port -3 101 0 down insert add minecraft:raw_iron")
+    time.sleep(0.15)
+    fill(rc, (3, 100, 0), "minecraft:raw_iron", 8, 1, 0)
+    fill(rc, (3, 100, 0), "minecraft:coal", 8, 1, 1)
+    time.sleep(0.15)
+    lit = False
+    ingots = 0
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        body = rc.cmd("execute if block -3 100 0 minecraft:furnace[lit=true]")
+        if "passed" in body.lower() or "success" in body.lower():
+            lit = True
+        ingots = count_items(rc, (3, 100, 0)).get("minecraft:iron_ingot", 0)
+        if lit and ingots >= 1:
+            break
+        time.sleep(0.3)
+    barrel = count_items(rc, (3, 100, 0))
+    furnace = count_items(rc, (-3, 100, 0))
+    ok = (lit and ingots >= 1
+          and furnace.get("minecraft:raw_iron", 0) >= 4
+          and furnace.get("minecraft:iron_ingot", 0) == 0
+          and barrel.get("minecraft:iron_ingot", 0) == ingots)
+    check("A2: circuito de Angel con lote de 8+8 y filtro de extraccion - el filtro blanco del horno gana al barril que aun guarda items, funde y devuelve lingotes al barril",
+          ok, f"lit={lit} lingotes={ingots} barril={barrel} horno={furnace}")
+
+
 def static_checks(check):
     net = read("LineNetwork.java")
     problems = []
@@ -120,6 +168,7 @@ def main():
     try:
         static_checks(check)
         test_a_circuit(rc, check)
+        test_a_large_batch(rc, check)
     finally:
         clean(rc)
         rc.cmd("forceload remove -6 -3 6 3")
