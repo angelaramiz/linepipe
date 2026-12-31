@@ -461,3 +461,8 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 
 - La cara central del puerto (`port_indicator_{extract,insert,both,off}.png`, compartida por los 4 tiers con su collar metalico) cambia la flecha por una boca cuadrada negra con fondo negro 6x6 y paredes en escalon; el marco conserva el color del modo (ambar extraccion, azul insercion, verde ambos, gris apagado) y Jade mantiene `▲ Extraction` / `▼ Insertion`.
 - `tools/test_v128_puerto.py`: 2/2 OK (estatico de texturas y 4 collares + servidor con los 4 tiers en extraccion e insercion). `check_models.py`: 15.978 comprobaciones OK.
+
+### Punto 2 - Jade de acople suelto sin "unknown ?"
+
+- `PipeDisplayData.couplingSide` reemplaza el extremo libre de un acople por `linepipes.jade.coupling.no_pipe` (`no pipe` / `sin tubería`) en lugar de `unknown ?`; la plantilla `linepipes.jade.coupling` pasa a dos componentes de lado y las claves se anaden en `en_us`, `es_es` y `es_mx`. En liquidos `open channels` solo se muestra si hay vecino.
+- `tools/test_v128_jade.py`: 3/3 OK (estatico + acople de items T2 y liquido T1 en bloque suelto con `... <-> no pipe`, sin `unknown`/`?`, y adopcion al colocar la tuberia nueva). `test_h8f4.py`: 3/3 OK.

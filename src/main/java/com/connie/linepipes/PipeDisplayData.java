@@ -246,8 +246,8 @@ public final class PipeDisplayData {
             entry.putInt("Tier", tier);
             BlockState neighborState = level.getBlockState(pos.relative(face));
             double rateA = PipeCouplings.liquidPipePerSecond(block.tier(), block.thickness());
-            String metalB = "unknown";
-            String thicknessB = "?";
+            String metalB = "";
+            String thicknessB = "";
             double limit = rateA;
             int openChannels = 0;
             int maxChannels = 0;
@@ -294,8 +294,8 @@ public final class PipeDisplayData {
             BlockPos neighborPos = pos.relative(face);
             BlockState neighborState = level.getBlockState(neighborPos);
             String metalA = pipeMetal(block);
-            String metalB = "unknown";
-            String thicknessB = "?";
+            String metalB = "";
+            String thicknessB = "";
             double limit;
             int openChannels = 0;
             int maxChannels = 0;
@@ -360,6 +360,16 @@ public final class PipeDisplayData {
         return tier == null ? Component.literal(metal) : tier.label();
     }
 
+    /** Lado de un acople en Jade: metal y grosor, o "sin tuberia" si ese extremo esta libre. */
+    private static Component couplingSide(String metal, String thickness) {
+        if (metal == null || metal.isEmpty() || "unknown".equals(metal)
+            || thickness == null || thickness.isEmpty() || "?".equals(thickness)) {
+            return Component.translatable("linepipes.jade.coupling.no_pipe");
+        }
+        return Component.translatable("linepipes.jade.coupling.side",
+            metalLabel(metal), thickness);
+    }
+
     /** Lineas de Jade para cada acople: dos lados, tier, limite efectivo y canales abiertos. */
     public static List<Component> couplingLines(CompoundTag data) {
         List<Component> lines = new ArrayList<>();
@@ -371,13 +381,13 @@ public final class PipeDisplayData {
             double limit = entry.getDouble("EffectiveLimit");
             Component line = Component.translatable("linepipes.jade.coupling",
                 tier,
-                metalLabel(entry.getString("SideAMetal")), entry.getString("SideAThickness"),
-                metalLabel(entry.getString("SideBMetal")), entry.getString("SideBThickness"),
+                couplingSide(entry.getString("SideAMetal"), entry.getString("SideAThickness")),
+                couplingSide(entry.getString("SideBMetal"), entry.getString("SideBThickness")),
                 formatSpeed(limit), Component.translatable(liquid
                     ? "linepipes.jade.coupling.unit.fluid"
                     : "linepipes.jade.coupling.unit.items")).withStyle(ChatFormatting.GOLD);
             lines.add(line);
-            if (liquid) {
+            if (liquid && entry.getInt("MaxChannels") > 0) {
                 lines.add(Component.translatable("linepipes.jade.coupling_liquid_channels",
                     entry.getInt("OpenChannels"), entry.getInt("MaxChannels"))
                     .withStyle(ChatFormatting.DARK_AQUA));
@@ -715,8 +725,8 @@ public final class PipeDisplayData {
         PipeThickness ownThickness = loose.thickness();
         double rateA = loose.liquid() ? PipeCouplings.liquidPipePerSecond(ownTier, ownThickness)
             : ownTier.itemsPerSecondAtThickness(ownThickness.multiplier());
-        String metalB = "unknown";
-        String thicknessB = "?";
+        String metalB = "";
+        String thicknessB = "";
         double limit = rateA;
         int openChannels = 0;
         int maxChannels = 0;
