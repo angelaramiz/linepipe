@@ -501,14 +501,13 @@ public class PipeBlock extends BaseEntityBlock {
             LineNetwork.invalidate(level);
         }
         PipeBlockEntity removedPipe = null;
-        boolean wasSuppressed = false;
         if (!state.is(newState.getBlock())
             && level.getBlockEntity(pos) instanceof PipeBlockEntity pipe) {
             removedPipe = pipe;
-            wasSuppressed = pipe.dropsSuppressed();
-            if (!wasSuppressed) {
-                pipe.dropBuffer(level, pos);
-            }
+            // Las cargas reales en transito (y el buffer legado) nunca se
+            // pierden al romper la tuberia, tampoco en creativo; los puertos y
+            // filtros de referencia siguen la regla de no soltarse en creativo.
+            pipe.dropBuffer(level, pos);
         }
         super.onRemove(state, level, pos, newState, isMoving);
         // El item de la tuberia lo suelta una sola vez el loot table vanilla
