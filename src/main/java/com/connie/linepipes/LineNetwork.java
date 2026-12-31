@@ -434,7 +434,7 @@ public final class LineNetwork {
             }
             Map<Node, Integer> fromPipe = distancesByPipe.computeIfAbsent(
                 pipeNode, start -> directedDistances(start, edges));
-            moved += flushPipeBuffer(owner, ports, fromPipe, budget, thickness);
+            moved += flushPipeBuffer(owner, ports, fromPipe, budget, thickness, null);
         }
         return moved;
     }
@@ -446,7 +446,7 @@ public final class LineNetwork {
      */
     private static int flushPipeBuffer(PipeBlockEntity owner, List<Port> ports,
                                        Map<Node, Integer> distancesFromPipe, CycleBudget budget,
-                                       PipeThickness thickness) {
+                                       PipeThickness thickness, @Nullable Port origin) {
         int moved = 0;
         while (budget.networkLeft > 0 && owner.bufferCount() > 0) {
             List<ItemStack> retained = owner.bufferStacks();
@@ -454,7 +454,7 @@ public final class LineNetwork {
                 break;
             }
             ItemStack head = retained.get(0);
-            List<Port> destinations = destinations(ports, null, head, distancesFromPipe, budget);
+            List<Port> destinations = destinations(ports, origin, head, distancesFromPipe, budget);
             if (destinations.isEmpty()) {
                 break;
             }
@@ -798,7 +798,7 @@ public final class LineNetwork {
                 int allowance = Math.min(budget.sourceLeft[source.index], budget.networkLeft);
                 if (ironRoundRobin) {
                     List<Port> ring = roundRobinDestinations(
-                        ports, source, stack, distancesFromSource, budget);
+                        ports, source, stack, distancesFromSource, budget, slot);
                     if (ring.isEmpty()) {
                         break;
                     }
@@ -860,7 +860,7 @@ public final class LineNetwork {
                 }
                 budget.sourceLeft[source.index] -= inserted;
                 int delivered = flushPipeBuffer(source.owner, ports, distancesFromSource,
-                    budget, networkThickness);
+                    budget, networkThickness, source);
                 if (delivered <= 0) {
                     break;
                 }
@@ -887,7 +887,9 @@ public final class LineNetwork {
         if (simulated.isEmpty()) {
             return 0;
         }
-        ItemStack rejected = insertAll(destination.handler, simulated, true);
+        int skipSlot = source != null && destination.inventoryKey.equals(source.inventoryKey)
+            && destination.handler == handler ? slot : -1;
+        ItemStack rejected = insertAll(destination.handler, simulated, true, skipSlot);
         int accepted = simulated.getCount() - rejected.getCount();
         if (accepted <= 0) {
             return 0;
@@ -896,7 +898,7 @@ public final class LineNetwork {
         if (taken.isEmpty()) {
             return 0;
         }
-        ItemStack leftover = insertAll(destination.handler, taken, false);
+        ItemStack leftover = insertAll(destination.handler, taken, false, skipSlot);
         if (!leftover.isEmpty()) {
             ItemStack back = insertAll(handler, leftover, false);
             if (!back.isEmpty()) {
@@ -924,6 +926,12 @@ public final class LineNetwork {
     private static List<Port> validDestinations(List<Port> ports, @Nullable Port source, ItemStack stack,
                                                  Map<Node, Integer> distancesFromSource,
                                                  CycleBudget budget) {
+        return validDestinations(ports, source, stack, distancesFromSource, budget, -1);
+    }
+
+    private static List<Port> validDestinations(List<Port> ports, @Nullable Port source, ItemStack stack,
+                                                 Map<Node, Integer> distancesFromSource,
+                                                 CycleBudget budget, int sourceSlot) {
         List<Port> candidates = new ArrayList<>();
         for (Port port : ports) {
             if (!port.canSink()) {
@@ -936,7 +944,19 @@ public final class LineNetwork {
                 continue;
             }
             if (source != null && port.inventoryKey.equals(source.inventoryKey)) {
-                continue;
+                if (port.pipe.equals(source.pipe) && port.face == source.face) {
+                    continue;
+                }
+                // Mismo inventario por otra cara: solo se permite si sale de
+                // una salida de maquina (el slot origen no acepta el item, p.ej.
+                // la salida del horno) o si el destino tiene slots restringidos.
+                // Un barril/cofre aceptaria el item en cualquier slot y seria un
+                // lazo de ida y vuelta.
+                boolean fromMachineOutput = sourceSlot >= 0
+                    && source != null && !source.handler.isItemValid(sourceSlot, stack);
+                if (!fromMachineOutput && !hasRestrictedSlot(port.handler, stack)) {
+                    continue;
+                }
             }
             if (!port.allows(stack)) {
                 continue;
@@ -950,6 +970,15 @@ public final class LineNetwork {
             candidates.add(port);
         }
         return candidates;
+    }
+
+    private static boolean hasRestrictedSlot(IItemHandler handler, ItemStack stack) {
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            if (!handler.isItemValid(slot, stack)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Port> destinations(List<Port> ports, @Nullable Port source, ItemStack stack,
@@ -972,8 +1001,9 @@ public final class LineNetwork {
      */
     private static List<Port> roundRobinDestinations(List<Port> ports, Port source, ItemStack stack,
                                                       Map<Node, Integer> distancesFromSource,
-                                                      CycleBudget budget) {
-        List<Port> candidates = validDestinations(ports, source, stack, distancesFromSource, budget);
+                                                      CycleBudget budget, int sourceSlot) {
+        List<Port> candidates = validDestinations(ports, source, stack, distancesFromSource,
+            budget, sourceSlot);
         candidates.sort((left, right) -> {
             int cmp = Integer.compare(right.priority, left.priority);
             if (cmp != 0) {
@@ -1010,8 +1040,16 @@ public final class LineNetwork {
     }
 
     private static ItemStack insertAll(IItemHandler handler, ItemStack stack, boolean simulate) {
+        return insertAll(handler, stack, simulate, -1);
+    }
+
+    private static ItemStack insertAll(IItemHandler handler, ItemStack stack, boolean simulate,
+                                       int skipSlot) {
         ItemStack remaining = stack.copy();
         for (int slot = 0; slot < handler.getSlots() && !remaining.isEmpty(); slot++) {
+            if (slot == skipSlot) {
+                continue;
+            }
             remaining = handler.insertItem(slot, remaining, simulate);
         }
         return remaining;
