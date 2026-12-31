@@ -2,7 +2,10 @@
 
 - port_collar.png: brida de cobre mate con cuatro tornillos.
 - pipe_socket.png: extremo de cobre con boca oscura (inventario sin puerto).
-- port_indicator_extract/insert/both/off.png: banda de color por modo.
+- port_indicator_extract/insert/both/off.png: marco de color por modo con
+  boca cuadrada negra hundida (borde interior en escalon y fondo negro), sin
+  flechas; el modo se distingue por el color del marco (ambar=extraccion,
+  azul=insercion, verde=ambos, gris=apagado) y por Jade.
 Sin dependencias externas: escribe PNG RGBA con struct y zlib.
 """
 
@@ -29,22 +32,26 @@ BAND_PALETTES = {
     "extract": {
         "edge": (0x3A, 0x25, 0x12, 255), "base": (0xE3, 0x9F, 0x3B, 255),
         "light": (0xFF, 0xCE, 0x7A, 255), "shade": (0x9A, 0x62, 0x1F, 255),
-        "mark": (0x4A, 0x2C, 0x10, 255),
+        "rim": (0x5C, 0x38, 0x14, 255), "mid": (0x2C, 0x1B, 0x09, 255),
+        "hole": (0x04, 0x04, 0x05, 255),
     },
     "insert": {
         "edge": (0x12, 0x2C, 0x44, 255), "base": (0x3F, 0x8F, 0xC4, 255),
         "light": (0x8C, 0xD2, 0xF5, 255), "shade": (0x25, 0x5C, 0x88, 255),
-        "mark": (0x0F, 0x30, 0x4C, 255),
+        "rim": (0x1F, 0x4E, 0x73, 255), "mid": (0x0C, 0x24, 0x3A, 255),
+        "hole": (0x03, 0x04, 0x06, 255),
     },
     "both": {
         "edge": (0x15, 0x34, 0x1D, 255), "base": (0x55, 0xA8, 0x63, 255),
         "light": (0x9B, 0xE0, 0xA3, 255), "shade": (0x31, 0x6B, 0x3C, 255),
-        "mark": (0x14, 0x3E, 0x20, 255),
+        "rim": (0x2A, 0x5A, 0x33, 255), "mid": (0x12, 0x2E, 0x18, 255),
+        "hole": (0x03, 0x05, 0x03, 255),
     },
     "off": {
         "edge": (0x22, 0x23, 0x25, 255), "base": (0x6D, 0x6F, 0x72, 255),
         "light": (0xA7, 0xAA, 0xAD, 255), "shade": (0x44, 0x46, 0x49, 255),
-        "mark": (0x22, 0x23, 0x25, 255),
+        "rim": (0x3A, 0x3C, 0x3F, 255), "mid": (0x1A, 0x1B, 0x1D, 255),
+        "hole": (0x04, 0x04, 0x05, 255),
     },
 }
 
@@ -111,38 +118,26 @@ def socket():
 
 
 def indicator(mode):
+    """Marco del color del modo y boca cuadrada negra hundida en el centro.
+
+    La placa conserva el borde y el marco de color del modo (ambar para
+    extraccion, azul para insercion, verde para ambos, gris para apagado).
+    La flecha desaparece: en su lugar queda una boca de 10x10 px con esquinas
+    en escalon, pared interior en dos tonos cada vez mas oscuros y fondo negro.
+    """
     pal = BAND_PALETTES[mode]
     grid = blank()
     plate(grid, pal["base"], pal["light"], pal["shade"], pal["edge"])
-    mark = pal["mark"]
-    if mode in ("extract", "insert"):
-        # Flecha simple: hacia arriba para extraer, hacia abajo para insertar.
-        for i in range(5):
-            y = 3 + i if mode == "extract" else 12 - i
-            for x in range(7 - i, 8 + i + 1):
-                if 2 <= x <= 13 and 2 <= y <= 13:
-                    grid[y][x] = mark
-        for y in range(3, 13):
-            for x in (7, 8):
-                if mode == "extract" and y >= 8:
-                    grid[y][x] = mark
-                elif mode == "insert" and y <= 7:
-                    grid[y][x] = mark
-    elif mode == "both":
-        # Dos rombos pequenos, uno a cada lado.
-        for cx in (5, 10):
-            for y in range(2, 14):
-                for x in range(2, 14):
-                    if abs(x - cx) + abs(y - 7) <= 2:
-                        grid[y][x] = mark
-    else:
-        # Aspa de apagado.
-        for i in range(2, 14):
-            grid[i][i] = mark
-            grid[i][15 - i] = mark
-            if i + 1 < 14:
-                grid[i][i + 1] = mark
-                grid[i][14 - i] = mark
+    for y in range(3, 13):
+        for x in range(3, 13):
+            corner = x in (3, 12) and y in (3, 12)
+            grid[y][x] = pal["shade"] if corner else pal["rim"]
+    for y in range(4, 12):
+        for x in range(4, 12):
+            grid[y][x] = pal["mid"]
+    for y in range(5, 11):
+        for x in range(5, 11):
+            grid[y][x] = pal["hole"]
     return grid
 
 

@@ -10,6 +10,11 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._
 
+### Parche v1.2.8 - Puerto con boca negra hundida (pedido de Angel)
+
+- **Textura del puerto (4 tiers, extraccion e insercion):** la cara central del puerto ya no dibuja flecha ni triangulo. En su lugar lleva una boca cuadrada negra de 10x10 px (fondo negro 6x6, paredes interiores en dos escalones cada vez mas oscuros y esquinas en escalon) que se lee como el agujero donde entra la tuberia. Se conservan los 4 collares metalicos (`port_collar`, `iron_port_collar`, `gold_port_collar`, `netherite_port_collar`) y el marco de la banda mantiene el color del modo: ambar `extraccion`, azul `insercion`, verde `ambos`, gris `apagado`; Jade sigue mostrando `▲ Extraction` / `▼ Insertion`. Aplicado igual en los 4 tiers mediante las texturas compartidas `port_indicator_{extract,insert,both,off}.png` generadas por `tools/gen_port_visual_textures.py`; sin modelos JSON nuevos (presupuesto 72 JSON / 352 elements / 123.310 bytes intacto).
+- **Pruebas:** `tools/test_v128_puerto.py` 2/2 (boca negra, escalon de profundidad y colores de marco distintos + 4 collares por tier; servidor: los 4 tiers se instalan y Jade distingue extraccion/insercion). `check_models.py` anade la validacion de la boca negra y el marco por modo: 15.978 comprobaciones OK.
+
 ### H8-F6 - Romper la tuberia conserva el puerto o acople en su lugar (correccion de Angel, mismo 1.2.0)
 
 - **Regla corregida:** al romper una tuberia con puertos/acoples, ya NO se rompen ni caen como item: los puertos quedan instalados en la cara del cofre/inventario/tanque con su tier, modo, flecha y filtros intactos en un bloque ligero `linepipes:loose_attachment`, y los acoples quedan en la junta (se transfieren a la tuberia vecina en la cara opuesta; si no hay vecina quedan en el bloque suelto con su tier). Al colocar una tuberia compatible en la posicion del bloque suelto, esta lo reemplaza y adopta automaticamente todo el NBT (puertos, modos, filtros y acoples) sin reinstalar nada.

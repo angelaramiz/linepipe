@@ -456,3 +456,8 @@ Logs de los arranques reales: `/var/tmp/opencode/qa-item.log`, `/var/tmp/opencod
 
 - `LooseAdoption.stash` encola la adopcion con `dueTick = getTickCount() + 1` en una `ConcurrentLinkedQueue` y se vacia en `TickEvent.ServerTickEvent` END (`LooseAdoption.onServerTick` registrado en `LinePipes`), en lugar de `server.execute()` que corre de inmediato en el hilo del servidor. `LooseAttachmentBlock.placeLoose` envia `sendBlockUpdated(pos, old, placed, 3)` + paquete BE.
 - `test_h8f6.py` **5/5 OK** (estatico cola/tick + cliente mineflayer real). Validacion adicional en cliente Forge 1.20.1 real `-Xmx4G`, rompiendo como jugador en creativo y supervivencia con clic real bajo Xvfb: `f6-fix-creative_immediate.png` y `f6-fix-survival_immediate.png` muestran el puerto suelto visible e interactuable (Jade `Iron Port (Tier 2)`, `loose port (no pipe)`) sin recargar chunk; logs `f6-fix-creative.log` y `f6-fix-survival.log`.
+
+## Parche v1.2.8 - puerto con boca negra hundida y marco de modo
+
+- La cara central del puerto (`port_indicator_{extract,insert,both,off}.png`, compartida por los 4 tiers con su collar metalico) cambia la flecha por una boca cuadrada negra con fondo negro 6x6 y paredes en escalon; el marco conserva el color del modo (ambar extraccion, azul insercion, verde ambos, gris apagado) y Jade mantiene `▲ Extraction` / `▼ Insertion`.
+- `tools/test_v128_puerto.py`: 2/2 OK (estatico de texturas y 4 collares + servidor con los 4 tiers en extraccion e insercion). `check_models.py`: 15.978 comprobaciones OK.

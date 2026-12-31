@@ -657,6 +657,76 @@ def check_png_alpha(check, rel_path, mode):
               f"textura {rel_path}: alpha distinto de 255 en {invalid} pixeles")
 
 
+
+def check_port_aperture_textures(check):
+    """Valida la boca negra hundida de los 4 indicadores de modo del puerto.
+
+    El centro 6x6 debe ser negro, las paredes en escalon deben oscurecerse
+    desde el marco hacia el fondo, y el marco debe conservar el color del modo
+    (ambar extraccion, azul insercion, verde ambos, gris apagado) para que los
+    modos sigan distinguiendose sin flechas.
+    """
+    expected = {
+        "extract": (227, 159, 59),
+        "insert": (63, 143, 196),
+        "both": (85, 168, 99),
+        "off": (109, 111, 114),
+    }
+    frames = {}
+    for mode, base in expected.items():
+        rel = f"textures/block/port_indicator_{mode}.png"
+        path = os.path.join(ASSETS, rel)
+        if not os.path.exists(path):
+            check(False, f"falta la textura {rel}")
+            continue
+        try:
+            w, h, pix = decode_png(path)
+        except (OSError, ValueError) as error:
+            check(False, f"textura {rel} invalida: {error}")
+            continue
+
+        def px(x, y):
+            i = (y * w + x) * 4
+            return pix[i], pix[i + 1], pix[i + 2], pix[i + 3]
+
+        def lum(x, y):
+            r, g, b, _ = px(x, y)
+            return 0.299 * r + 0.587 * g + 0.114 * b
+
+        check(w == 16 and h == 16, f"{rel}: tamano {w}x{h}")
+        check(all(px(x, y)[3] == 255 for y in range(h) for x in range(w)),
+              f"{rel}: debe ser opaca")
+        core = [px(x, y) for y in range(5, 11) for x in range(5, 11)]
+        check(all(max(r, g, b) <= 8 for r, g, b, _ in core),
+              f"{rel}: el fondo 6x6 no es negro ({core[:2]})")
+        rim = [lum(x, y) for y in range(3, 13) for x in range(3, 13)
+               if x in (3, 12) or y in (3, 12)]
+        mid = [lum(x, y) for y in range(4, 12) for x in range(4, 12)
+               if x in (4, 11) or y in (4, 11)]
+        frame = lum(2, 7)
+        rim_avg = sum(rim) / len(rim)
+        mid_avg = sum(mid) / len(mid)
+        core_avg = sum(lum(x, y) for y in range(5, 11) for x in range(5, 11)) / 36.0
+        check(frame > rim_avg > mid_avg > core_avg and core_avg <= 8,
+              f"{rel}: escalon de profundidad incorrecto frame={frame:.1f} "
+              f"rim={rim_avg:.1f} mid={mid_avg:.1f} core={core_avg:.1f}")
+        got = px(2, 7)[:3]
+        check(all(abs(got[i] - base[i]) <= 2 for i in range(3)),
+              f"{rel}: marco {got} no conserva el color {base}")
+        frames[mode] = got
+    if len(frames) == 4:
+        check(len(set(frames.values())) == 4,
+              f"port_indicator: los 4 modos comparten marco {frames}")
+        r, g, b = frames["extract"]
+        check(r > g > b, f"port_indicator_extract: marco no ambar {frames['extract']}")
+        r, g, b = frames["insert"]
+        check(b > g > r, f"port_indicator_insert: marco no azul {frames['insert']}")
+        r, g, b = frames["both"]
+        check(g > r and g > b, f"port_indicator_both: marco no verde {frames['both']}")
+        r, g, b = frames["off"]
+        check(max(r, g, b) - min(r, g, b) <= 12,
+              f"port_indicator_off: marco no gris {frames['off']}")
+
 def check_pipe_tier(check, tier):
     tid = tier["id"]
     prefix = tier["prefix"]
@@ -2345,6 +2415,7 @@ def main():
                 "block/port_indicator_both", "block/port_indicator_off",
                 "item/pipe_wrench", "item/port_marker"):
         check_png(check, f"textures/{tex}.png", tex)
+    check_port_aperture_textures(check)
 
     # --- Recetas base (ademas de las 4 tuberias y 4 puertos ya comprobadas)
     recipes = os.path.join(RES, "data", MOD, "recipes")
