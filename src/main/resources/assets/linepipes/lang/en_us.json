@@ -252,5 +252,6 @@
   "linepipes.ender.gui.effective": "Effective range: %s",
   "linepipes.ender.gui.status": "Status: %s",
   "linepipes.ender.gui.peers": "Pairs on frequency: %s linked · %s out of range",
-  "linepipes.ender.gui.clear_manual": "Remove manual link"
+  "linepipes.ender.gui.clear_manual": "Remove manual link",
+  "linepipes.jade.transit": "In transit: %s items (%s held, %s blocked)"
 }

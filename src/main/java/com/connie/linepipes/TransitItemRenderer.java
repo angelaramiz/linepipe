@@ -45,7 +45,8 @@ final class TransitItemRenderer {
                     (now - (double) cargo.startTick) / span));
                 double edge = 0.5D;
                 double offset = cargo.state == TransitCargo.State.TO_CENTER
-                    ? edge * (1.0D - progress) : edge * progress;
+                    ? edge * (1.0D - progress)
+                    : cargo.state == TransitCargo.State.TO_EXIT ? edge * progress : 0.0D;
                 x += face.getStepX() * offset;
                 y += face.getStepY() * offset;
                 z += face.getStepZ() * offset;

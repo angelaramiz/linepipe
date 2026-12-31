@@ -211,7 +211,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     }
 
     public void markLiquidPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval) * 4L;
+        long next = now + Math.max(1, interval) + 2L;
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }
@@ -828,6 +828,12 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         super.setChanged();
         if (level instanceof ServerLevel server) {
             LiquidNetwork.invalidate(server);
+            long now = server.getGameTime();
+            int interval = tier() == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS
+                : LinePipes.TRANSFER_INTERVAL;
+            for (int i = 0; i < 6; i++) {
+                nextPulseAt[i] = now + interval + 2L;
+            }
         }
     }
 
@@ -1019,7 +1025,8 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         for (int i = 0; i < channels.length; i++) {
             legacySnapshot[i] = channels[i] == null ? FluidStack.EMPTY : channels[i].copy();
         }
-        boolean hasFlow = tag.contains("LiquidFlowVersion", Tag.TAG_INT);
+        boolean hasFlow = tag.contains("LiquidFlowVersion", Tag.TAG_INT)
+            && tag.getInt("LiquidFlowVersion") >= 1;
         if (hasFlow) {
             ListTag flowList = tag.getList("LiquidFlow", Tag.TAG_COMPOUND);
             for (int i = 0; i < flowList.size(); i++) {

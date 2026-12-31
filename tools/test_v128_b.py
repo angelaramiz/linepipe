@@ -94,13 +94,13 @@ def test_b_charcoal(rc, check):
 
 
 def static_checks(check):
-    net = read("LineNetwork.java")
+    transit = read("PipeTransit.java")
     problems = []
-    if "port.pipe.equals(source.pipe) && port.face == source.face" not in net:
-        problems.append("validDestinations no distingue puerto/cara")
-    if "hasRestrictedSlot" not in net:
-        problems.append("falta regla de mismo inventario para maquinas")
-    check("v1.2.8 B estatico: mismo inventario permitido por otra cara/salida de maquina y round-robin con sourceSlot",
+    if "cargo.originPipe.equals(pos)" not in transit or "cargo.originFace == face.ordinal()" not in transit:
+        problems.append("el transito local no distingue el mismo puerto de origen")
+    if "bestDownstreamSink" not in transit or "portScore(" not in transit:
+        problems.append("falta enrutamiento local por prioridad/score")
+    check("v1.2.8 B estatico: el transito local permite el mismo inventario por otro puerto (R7) y conserva prioridad/score local",
           not problems, "; ".join(problems))
 
 

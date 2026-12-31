@@ -216,12 +216,17 @@ def test_static_contract(check):
         if needle not in entity_src:
             problems.append(f"PipeBlockEntity sin {needle}")
     network_src = read(os.path.join(JAVA_DIR, "LineNetwork.java"))
-    for needle in ("itemsPerCycleAtThickness(thickness)", "flushAllBuffers", "flushPipeBuffer",
-                   "source.owner.insertBuffer", "int stackLimit = stack.getMaxStackSize();"):
+    transit_src = read(os.path.join(JAVA_DIR, "PipeTransit.java"))
+    for needle in ("effectiveBudget", "PipeTransit.force"):
         if needle not in network_src:
             problems.append(f"LineNetwork sin {needle}")
-    if "Math.min(stack.getMaxStackSize(), 64)" in network_src or ", 64)" in network_src:
-        problems.append("LineNetwork conserva tope fijo 64")
+    for needle in ("itemsPerCycleAtThickness(thicknessMult)", "retryHeldAll", "settle",
+                   "extractFromPort", "int stackLimit = stack.getMaxStackSize();"):
+        if needle not in transit_src:
+            problems.append(f"PipeTransit sin {needle}")
+    if "Math.min(stack.getMaxStackSize(), 64)" in network_src or ", 64)" in network_src \
+            or "Math.min(stack.getMaxStackSize(), 64)" in transit_src or ", 64)" in transit_src:
+        problems.append("transito conserva tope fijo 64")
     # Sin GUI de buffer: no se registra menu nuevo y use() no abre pantalla por buffer.
     use_ok = "openPortScreen" in block_src and "buffer" not in block_src.split("public InteractionResult use")[1].split("private static InteractionResult waxCopper")[0].lower()
     if not use_ok:

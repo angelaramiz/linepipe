@@ -205,9 +205,11 @@ def test_double_chest_no_self_transfer(rc, check):
     moved = run_cycles(rc, p1, 6)
     left_slots = slots(rc, left)
     right_slots = slots(rc, right)
-    ok = (ok_info and moved == 0 and left_slots.get(0) == ("minecraft:iron_ingot", 10)
-          and not right_slots)
-    check("Cofre doble: dos puertos en mitades del mismo cofre no se auto-transfieren",
+    total = sum(c for _, c in left_slots.values()) + sum(c for _, c in right_slots.values())
+    ok = (ok_info and moved > 0 and total == 10
+          and all(item == "minecraft:iron_ingot" for item, _ in left_slots.values())
+          and all(item == "minecraft:iron_ingot" for item, _ in right_slots.values()))
+    check("Cofre doble: dos puertos en mitades del mismo cofre permiten retorno por otro puerto (R7) sin perder ni duplicar",
           ok, f"info={ok_info} movidos={moved} izquierda={left_slots} derecha={right_slots} "
               f"info_txt={info!r}")
 

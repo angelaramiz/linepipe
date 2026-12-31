@@ -99,15 +99,19 @@ def turn_of(rc, pipe):
 
 def test_static_contract(check):
     net = read(LINE_NETWORK)
+    transit = read(os.path.join(JAVA_DIR, "PipeTransit.java"))
     entity = read(PIPE_ENTITY)
     problems = []
-    for needle in ("component.ironRoundRobin", "anyIron", "roundRobinDestinations",
-                   "roundRobinTurn()", "advanceRoundRobinTurn()", "validDestinations"):
+    for needle in ("ironRoundRobin", "roundRobinTurn()", "advanceRoundRobinTurn()",
+                   "compareStable", "chooseExit"):
+        if needle not in transit:
+            problems.append(f"PipeTransit sin {needle}")
+    for needle in ("component.ironRoundRobin", "anyIron"):
         if needle not in net:
             problems.append(f"LineNetwork sin {needle}")
-    if "Integer.compare(right.priority, left.priority)" not in net or "Integer.compare(left.order, right.order)" not in net:
+    if "Integer.compare(b.priority, a.priority)" not in transit or "Integer.compare(a.order, b.order)" not in transit:
         problems.append("anillo sin prioridad/orden")
-    if "score(right, stack" not in net or "destinations(ports, source, stack" not in net:
+    if "Long.compare(b.score, a.score)" not in transit or "bestDownstreamSink" not in transit:
         problems.append("otros metales perdieron el enrutamiento por score")
     for needle in ('tag.putInt("RoundRobinTurn", roundRobinTurn)',
                    'roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"))'):

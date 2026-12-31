@@ -346,7 +346,7 @@ public class PipeBlockEntity extends BlockEntity {
         if (!(level instanceof ServerLevel server) || !server.isLoaded(worldPosition)) {
             return FaceLink.NONE;
         }
-        BlockState state = getBlockState();
+        BlockState state = server.getBlockState(worldPosition);
         if (!(state.getBlock() instanceof PipeBlock)) {
             return FaceLink.NONE;
         }
@@ -733,7 +733,26 @@ public class PipeBlockEntity extends BlockEntity {
         super.setChanged();
         if (level instanceof ServerLevel server) {
             LineNetwork.invalidate(server);
+            long now = server.getGameTime();
+            int interval = naturalPulseInterval();
+            long due = now + interval + 2L;
+            for (int i = 0; i < 6; i++) {
+                nextPulseAt[i] = due;
+            }
         }
+    }
+
+    private int naturalPulseInterval() {
+        BlockState state = getBlockState();
+        if (state.getBlock() instanceof PipeBlock pipe) {
+            if (pipe.tier() == PipeTier.GOLD) {
+                return PipeTier.GOLD_IMPULSE_TICKS;
+            }
+            if (pipe.tier() == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
+                return state.getValue(PipeBlock.OXIDATION).cycleTicks();
+            }
+        }
+        return LinePipes.TRANSFER_INTERVAL;
     }
 
     /** Tick del proximo pulso natural de extraccion de esta cara. */
@@ -747,7 +766,7 @@ public class PipeBlockEntity extends BlockEntity {
 
     /** Evita que un pulso natural inmediato duplique un pulso manual (force). */
     public void markNaturalPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval) * 4L;
+        long next = now + Math.max(1, interval);
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }
@@ -1012,6 +1031,28 @@ public class PipeBlockEntity extends BlockEntity {
         }
     }
 
+    private boolean bufferMatchesTransit() {
+        List<ItemStack> legacy = buffer.snapshot();
+        int legacyTotal = 0;
+        for (ItemStack s : legacy) {
+            legacyTotal += s.getCount();
+        }
+        if (legacyTotal != transitCount()) {
+            return false;
+        }
+        // Comparar por tipo/cantidad agregada para tolerar distinta division en stacks.
+        java.util.Map<String, Integer> a = new java.util.HashMap<>();
+        java.util.Map<String, Integer> b = new java.util.HashMap<>();
+        for (ItemStack s : legacy) {
+            a.merge(s.getItem() + "|" + s.getDamageValue() + "|" + s.getTag(), s.getCount(), Integer::sum);
+        }
+        for (TransitCargo c : transit) {
+            ItemStack s = c.stack;
+            b.merge(s.getItem() + "|" + s.getDamageValue() + "|" + s.getTag(), s.getCount(), Integer::sum);
+        }
+        return a.equals(b);
+    }
+
     /** Refleja las cargas reales en el Buffer legado solo para lectura de NBT antiguo. */
     private void syncLegacyBufferMirror() {
         buffer.clear();
@@ -1231,12 +1272,32 @@ public class PipeBlockEntity extends BlockEntity {
         }
         transit.clear();
         buffer.clear();
-        if (tag.contains("TransitVersion", Tag.TAG_INT)) {
+        if (tag.contains("TransitVersion", Tag.TAG_INT) && tag.getInt("TransitVersion") >= 1) {
             ListTag transitList = tag.getList("Transit", Tag.TAG_COMPOUND);
             for (int i = 0; i < transitList.size(); i++) {
                 TransitCargo cargo = TransitCargo.load(transitList.getCompound(i));
                 if (cargo != null) {
                     transit.add(cargo);
+                }
+            }
+            if (tag.contains("Buffer", Tag.TAG_LIST)) {
+                buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), Integer.MAX_VALUE);
+                if (!buffer.isEmpty() && !bufferMatchesTransit()) {
+                    // Edicion externa/NBT clasico (p. ej. data merge Buffer):
+                    // resembrar cargas retenidas a partir del Buffer indicado.
+                    List<ItemStack> stacks = buffer.snapshot();
+                    buffer.clear();
+                    transit.clear();
+                    for (ItemStack legacy : stacks) {
+                        ItemStack rest = legacy.copy();
+                        int limit = Math.max(1, rest.getMaxStackSize());
+                        while (!rest.isEmpty()) {
+                            int take = Math.min(limit, rest.getCount());
+                            transit.add(TransitCargo.held(rest.split(take)));
+                        }
+                    }
+                } else {
+                    buffer.clear();
                 }
             }
         } else {

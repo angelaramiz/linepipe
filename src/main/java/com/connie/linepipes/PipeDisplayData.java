@@ -46,6 +46,9 @@ public final class PipeDisplayData {
     public static final String WAXED = "Waxed";
     public static final String BUFFER_COUNT = "BufferCount";
     public static final String BUFFER_CAPACITY = "BufferCapacity";
+    public static final String TRANSIT_COUNT = "TransitCount";
+    public static final String TRANSIT_HELD = "TransitHeld";
+    public static final String TRANSIT_BLOCKED = "TransitBlocked";
     public static final String PORTS = "Ports";
     // H5-F1: datos de la tuberia inalambrica.
     public static final String WIRELESS = "Wireless";
@@ -183,6 +186,19 @@ public final class PipeDisplayData {
         data.putDouble(PER_SECOND, perSecond);
         data.putInt(BUFFER_COUNT, pipe.bufferCount());
         data.putInt(BUFFER_CAPACITY, pipe.bufferCapacity());
+        int held = pipe.heldCount();
+        int blocked = 0;
+        for (TransitCargo cargo : pipe.transitSnapshot()) {
+            if (cargo.state == TransitCargo.State.HELD
+                && (cargo.hops >= PipeBlockEntity.MAX_TRANSIT_HOPS
+                    || cargo.blockedEpoch != Long.MIN_VALUE
+                    && cargo.blockedEpoch == LineNetwork.topologyEpoch())) {
+                blocked++;
+            }
+        }
+        data.putInt(TRANSIT_COUNT, pipe.transitCount());
+        data.putInt(TRANSIT_HELD, held);
+        data.putInt(TRANSIT_BLOCKED, blocked);
         int portCount = 0;
         for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
             if (pipe.hasPort(direction)) {
@@ -509,6 +525,9 @@ public final class PipeDisplayData {
         }
         out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
             .append(data.getInt(BUFFER_CAPACITY)).append('\n');
+        out.append("Transito: ").append(data.getInt(TRANSIT_COUNT))
+            .append(" items (retenidas: ").append(data.getInt(TRANSIT_HELD))
+            .append(", bloqueadas: ").append(data.getInt(TRANSIT_BLOCKED)).append(")\n");
         out.append("Puertos: ").append(data.getInt(PORTS));
         for (Component line : couplingLines(data)) {
             out.append('\n').append(line.getString());

@@ -48,11 +48,7 @@ final class PipeTransit {
         if (state.getBlock() instanceof WirelessPipeBlock) {
             base = 0.25D;
         } else if (state.getBlock() instanceof PipeBlock pipe) {
-            base = switch (pipe.tier()) {
-                case COPPER -> 0.125D;
-                case IRON -> 0.125D;
-                case GOLD, NETHERITE -> 0.25D;
-            };
+            base = 0.25D;
             if (pipe.tier() == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
                 CopperOxidation ox = state.getValue(PipeBlock.OXIDATION);
                 base /= switch (ox) {
@@ -77,7 +73,7 @@ final class PipeTransit {
                                            TransitCargo cargo, BlockPos pos, long now) {
         cargo.state = TransitCargo.State.TO_CENTER;
         cargo.startTick = now;
-        cargo.speed = speedFor(level, pos, pipe.getBlockState());
+        cargo.speed = speedFor(level, pos, level.getBlockState(pos));
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         cargo.retryTick = 0L;
     }
@@ -99,6 +95,11 @@ final class PipeTransit {
     // --- Tick natural --------------------------------------------------------
 
     static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now) {
+        return tick(level, pos, pipe, now, null);
+    }
+
+    static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now,
+                    @Nullable Set<java.util.UUID> frozen) {
         if (pipe.transitCargoCount() == 0) {
             return 0;
         }
@@ -115,6 +116,9 @@ final class PipeTransit {
                     changed = true;
                     pipe.syncTransit();
                     break;
+                }
+                if (frozen != null && frozen.contains(cargo.id)) {
+                    continue;
                 }
                 if (cargo.state == TransitCargo.State.HELD) {
                     if (now < cargo.retryTick) {
@@ -306,7 +310,7 @@ final class PipeTransit {
         BlockState nextState = level.getBlockState(nextPos);
         if (!(nextState.getBlock() instanceof PipeBlock nextPipe)
             || !(level.getBlockEntity(nextPos) instanceof PipeBlockEntity nextBe)
-            || !canExitToPipe(level, pos, pipe.getBlockState(), face, nextPos, nextState, nextPipe)) {
+            || !canExitToPipe(level, pos, level.getBlockState(pos), face, nextPos, nextState, nextPipe)) {
             failExit(level, pos, pipe, cargo, face, now);
             return 0;
         }
@@ -332,7 +336,7 @@ final class PipeTransit {
     private static int arriveAdapter(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                      TransitCargo cargo, int index, Direction face, long now) {
         BlockPos targetPos = cargo.exitTarget;
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (targetPos == null || !level.isLoaded(targetPos)
             || !(layerBlock(level, targetPos) instanceof PipeBlock targetPipe)
             || !(level.getBlockEntity(targetPos) instanceof PipeBlockEntity targetBe)) {
@@ -485,7 +489,7 @@ final class PipeTransit {
         cargo.exitTarget = null;
         cargo.exitTargetDimension = null;
         cargo.startTick = now;
-        cargo.speed = speedFor(level, pos, pipe.getBlockState());
+        cargo.speed = speedFor(level, pos, level.getBlockState(pos));
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         cargo.retryTick = 0L;
         pipe.syncTransit();
@@ -500,6 +504,117 @@ final class PipeTransit {
                         int order, boolean linkExit) {
     }
 
+    private record Choice(long score, int priority, int order, Direction face) {
+    }
+
+    @Nullable
+    private static Choice bestDownstreamSink(ServerLevel level, BlockPos pos, BlockPos targetPos,
+                                             BlockState targetState, PipeBlock targetPipe,
+                                             ItemStack stack, TransitCargo cargo, int distance,
+                                             Set<String> visited, int depth) {
+        if (depth > 48 || visited.size() > 96) {
+            return null;
+        }
+        String key = level.dimension().location() + "|" + targetPos.asLong();
+        if (!visited.add(key)) {
+            return null;
+        }
+        if (!(level.getBlockEntity(targetPos) instanceof PipeBlockEntity be)) {
+            return null;
+        }
+        Choice best = null;
+        // Puertos sumidero locales de la tuberia alcanzada.
+        for (Direction face : Direction.values()) {
+            IItemHandler handler = sinkHandler(level, targetPos, be, targetState, face);
+            if (handler == null || !isSinkPort(level, targetPos, be, face, stack, cargo)) {
+                continue;
+            }
+            long score = portScore(be, face, handler, stack, distance);
+            Choice c = new Choice(score, be.priority(face), be.order(face), face);
+            if (best == null || c.score > best.score
+                || (c.score == best.score && (c.priority > best.priority
+                || (c.priority == best.priority && c.order < best.order)))) {
+                best = c;
+            }
+        }
+        // Salidas hacia mas tuberias.
+        for (Direction face : Direction.values()) {
+            BlockPos n = targetPos.relative(face);
+            if (!level.isLoaded(n)) {
+                continue;
+            }
+            BlockState ns = level.getBlockState(n);
+            if (ns.getBlock() instanceof PipeBlock np) {
+                if (canExitToPipe(level, targetPos, targetState, face, n, ns, np)) {
+                    Choice c = bestDownstreamSink(level, targetPos, n, ns, np, stack, cargo,
+                        distance + 1, visited, depth + 1);
+                    if (c != null && (best == null || c.score > best.score
+                        || (c.score == best.score && (c.priority > best.priority
+                        || (c.priority == best.priority && c.order < best.order))))) {
+                        best = c;
+                    }
+                }
+            } else if (ns.getBlock() instanceof AdapterBlock
+                && targetState.getValue(PipeBlock.ARROWS.get(face)) == FlowArrow.OUT) {
+                for (BlockPos t : adapterTargets(level, n, targetState)) {
+                    if (t.equals(targetPos) || !level.isLoaded(t)) {
+                        continue;
+                    }
+                    BlockState ts = level.getBlockState(t);
+                    if (ts.getBlock() instanceof PipeBlock tp) {
+                        Choice c = bestDownstreamSink(level, targetPos, t, ts, tp, stack, cargo,
+                            distance + 1, visited, depth + 1);
+                        if (c != null && (best == null || c.score > best.score
+                            || (c.score == best.score && (c.priority > best.priority
+                            || (c.priority == best.priority && c.order < best.order))))) {
+                            best = c;
+                        }
+                    }
+                }
+            }
+        }
+        if (targetState.getBlock() instanceof WirelessPipeBlock
+            && level.getBlockEntity(targetPos) instanceof PipeBlockEntity wbe) {
+            List<net.minecraft.core.GlobalPos> peers = new ArrayList<>();
+            if (wbe.hasWirelessPeer()) {
+                net.minecraft.core.GlobalPos active = WirelessLinks.activePeer(level, targetPos, wbe);
+                if (active != null) {
+                    peers.add(active);
+                }
+            } else {
+                peers.addAll(WirelessLinks.activePeers(level, targetPos, wbe));
+            }
+            for (net.minecraft.core.GlobalPos peer : peers) {
+                ServerLevel pl = level.getServer().getLevel(peer.dimension());
+                if (pl == null || !pl.isLoaded(peer.pos())) {
+                    continue;
+                }
+                BlockState ps = pl.getBlockState(peer.pos());
+                if (ps.getBlock() instanceof PipeBlock pp) {
+                    Choice c = bestDownstreamSink(pl, targetPos, peer.pos(), ps, pp, stack, cargo,
+                        distance + 1, visited, depth + 1);
+                    if (c != null && (best == null || c.score > best.score
+                        || (c.score == best.score && (c.priority > best.priority
+                        || (c.priority == best.priority && c.order < best.order))))) {
+                        best = c;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static List<BlockPos> adapterTargets(ServerLevel level, BlockPos adapterPos,
+                                                 BlockState originState) {
+        List<BlockPos> targets = new ArrayList<>();
+        if (!(originState.getBlock() instanceof PipeBlock own)) {
+            return targets;
+        }
+        PipeTier tier = own instanceof WirelessPipeBlock ? WirelessPipeBlock.ENDER_TIER : own.tier();
+        collectAdapterTargets(level, adapterPos, tier, new HashSet<>(), targets);
+        return targets;
+    }
+
     @Nullable
     private static Exit chooseExit(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                    TransitCargo cargo) {
@@ -507,13 +622,9 @@ final class PipeTransit {
         if (stack.isEmpty()) {
             return null;
         }
-        BlockState state = pipe.getBlockState();
-        boolean iron = false;
-        BlockPos controllerPos = null;
-        if (stack.getCount() > 0) {
-            iron = LineNetwork.ironRoundRobin(level, pos);
-            controllerPos = LineNetwork.controllerPos(level, pos);
-        }
+        BlockState state = level.getBlockState(pos);
+        boolean iron = LineNetwork.ironRoundRobin(level, pos);
+        BlockPos controllerPos = LineNetwork.controllerPos(level, pos);
         PipeBlockEntity controller = controllerPos != null
             && level.getBlockEntity(controllerPos) instanceof PipeBlockEntity be ? be : null;
         List<Exit> candidates = new ArrayList<>();
@@ -529,11 +640,10 @@ final class PipeTransit {
             IItemHandler handler = sinkHandler(level, pos, pipe, state, face);
             if (handler != null && isSinkPort(level, pos, pipe, face, stack, cargo)) {
                 Exit port = new Exit(TransitCargo.ExitKind.PORT, face, null, null, handler,
-                    false, controller, portScore(pipe, face, handler, stack), pipe.priority(face),
-                    pipe.order(face), false);
+                    false, controller, portScore(pipe, face, handler, stack, cargo.hops),
+                    pipe.priority(face), pipe.order(face), false);
                 candidates.add(port);
             }
-            // Tuberias vecinas directas / acopladas.
             BlockPos nextPos = pos.relative(face);
             if (!level.isLoaded(nextPos)) {
                 continue;
@@ -541,26 +651,78 @@ final class PipeTransit {
             BlockState nextState = level.getBlockState(nextPos);
             if (nextState.getBlock() instanceof PipeBlock nextPipe) {
                 if (canExitToPipe(level, pos, state, face, nextPos, nextState, nextPipe)) {
-                    candidates.add(new Exit(TransitCargo.ExitKind.PIPE, face, null, null, null,
-                        false, controller, -1_000_000L - (long) pipe.order(face) * 1000L,
-                        0, pipe.order(face), false));
+                    Choice downstream = bestDownstreamSink(level, pos, nextPos, nextState,
+                        nextPipe, stack, cargo, cargo.hops + 1,
+                        new HashSet<>(), 0);
+                    if (downstream != null) {
+                        candidates.add(new Exit(TransitCargo.ExitKind.PIPE, face, null, null,
+                            null, false, controller, downstream.score, downstream.priority,
+                            downstream.order, false));
+                    }
                 }
             } else if (nextState.getBlock() instanceof AdapterBlock) {
-                addAdapterExits(level, pos, pipe, state, face, nextPos, stack, cargo, iron,
-                    controller, candidates);
+                if (state.getValue(PipeBlock.ARROWS.get(face)) == FlowArrow.OUT) {
+                    for (BlockPos t : adapterTargets(level, nextPos, state)) {
+                        if (t.equals(pos) || !level.isLoaded(t)) {
+                            continue;
+                        }
+                        BlockState ts = level.getBlockState(t);
+                        if (!(ts.getBlock() instanceof PipeBlock tp)) {
+                            continue;
+                        }
+                        Choice downstream = bestDownstreamSink(level, pos, t, ts, tp, stack,
+                            cargo, cargo.hops + 1, new HashSet<>(), 0);
+                        if (downstream != null) {
+                            candidates.add(new Exit(TransitCargo.ExitKind.ADAPTER, face, t,
+                                null, null, false, controller, downstream.score,
+                                downstream.priority, downstream.order, false));
+                        }
+                    }
+                }
             }
         }
-        // Enlace Ender (salida virtual adicional).
-        addEnderExits(level, pos, pipe, state, stack, cargo, iron, controller, candidates);
+        // Enlace Ender como salida virtual.
+        if (state.getBlock() instanceof WirelessPipeBlock) {
+            List<net.minecraft.core.GlobalPos> peers = new ArrayList<>();
+            if (pipe.hasWirelessPeer()) {
+                net.minecraft.core.GlobalPos active = WirelessLinks.activePeer(level, pos, pipe);
+                if (active != null) {
+                    peers.add(active);
+                }
+            } else {
+                peers.addAll(WirelessLinks.activePeers(level, pos, pipe));
+            }
+            for (net.minecraft.core.GlobalPos peer : peers) {
+                if (cargo.arrivedFromLink != null && cargo.arrivedFromDimension != null
+                    && cargo.arrivedFromLink.equals(peer.pos())
+                    && cargo.arrivedFromDimension.equals(peer.dimension().location().toString())) {
+                    continue;
+                }
+                ServerLevel pl = level.getServer().getLevel(peer.dimension());
+                if (pl == null || !pl.isLoaded(peer.pos())) {
+                    continue;
+                }
+                BlockState ps = pl.getBlockState(peer.pos());
+                if (!(ps.getBlock() instanceof WirelessPipeBlock)) {
+                    continue;
+                }
+                Choice downstream = bestDownstreamSink(pl, pos, peer.pos(), ps,
+                    (PipeBlock) ps.getBlock(), stack, cargo, cargo.hops + 1,
+                    new HashSet<>(), 0);
+                if (downstream != null) {
+                    candidates.add(new Exit(TransitCargo.ExitKind.ENDER, Direction.NORTH,
+                        peer.pos(), peer.dimension().location().toString(), null, false,
+                        controller, downstream.score, downstream.priority, downstream.order,
+                        true));
+                }
+            }
+        }
         if (candidates.isEmpty()) {
             return null;
         }
         if (iron) {
             List<Exit> ring = new ArrayList<>(candidates);
             ring.sort((a, b) -> compareStable(a, b, level));
-            if (ring.isEmpty()) {
-                return null;
-            }
             PipeBlockEntity cursorOwner = controller == null ? pipe : controller;
             int start = Math.floorMod(cursorOwner.roundRobinTurn(), ring.size());
             Exit chosen = ring.get(start);
@@ -577,7 +739,7 @@ final class PipeTransit {
         });
         Exit best = candidates.get(0);
         return new Exit(best.kind, best.face, best.targetPipe, best.targetDimension, best.port,
-            candidates.size() > 1, controller, best.score, best.priority, best.order, best.linkExit);
+            false, controller, best.score, best.priority, best.order, best.linkExit);
     }
 
     private static int compareStable(Exit a, Exit b, ServerLevel level) {
@@ -599,7 +761,7 @@ final class PipeTransit {
     }
 
     private static long portScore(PipeBlockEntity pipe, Direction face, IItemHandler handler,
-                                  ItemStack stack) {
+                                  ItemStack stack, int distance) {
         long priority = (long) pipe.priority(face) * 1_000_000L;
         long holds = 0L;
         for (int slot = 0; slot < handler.getSlots(); slot++) {
@@ -626,7 +788,8 @@ final class PipeTransit {
         if (total > 0) {
             fill = Math.round((1.0D - (double) used / (double) total) * 10_000.0D);
         }
-        return priority + holds + whiteBonus + fill - (long) pipe.order(face) * 1_000L;
+        return priority + holds + whiteBonus + fill - (long) pipe.order(face) * 1_000L
+            - (long) distance * 10L;
     }
 
     // --- Puertos y tuberias --------------------------------------------------
@@ -672,7 +835,7 @@ final class PipeTransit {
 
     private static boolean isSinkPort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                       Direction face, ItemStack stack, TransitCargo cargo) {
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (!pipe.hasPort(face) || pipe.isDisconnected(face)
             || !state.getValue(PipeBlock.CONNECTIONS.get(face))) {
             return false;
@@ -719,7 +882,7 @@ final class PipeTransit {
         if (entering == FlowArrow.IN) {
             return true;
         }
-        return entering == FlowArrow.OUT && isBranch(level, pos, state);
+        return entering == FlowArrow.OUT && componentHasBranch(level, pos, state);
     }
 
     private static void addAdapterExits(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
@@ -814,6 +977,57 @@ final class PipeTransit {
         }
     }
 
+    private static volatile long branchEpoch = Long.MIN_VALUE;
+    private static final Map<String, Boolean> BRANCH_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static boolean componentHasBranch(ServerLevel level, BlockPos pos, BlockState state) {
+        long epoch = LineNetwork.topologyEpoch();
+        if (branchEpoch != epoch) {
+            BRANCH_CACHE.clear();
+            branchEpoch = epoch;
+        }
+        String key = level.dimension().location() + "|" + pos.asLong();
+        Boolean cached = BRANCH_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        boolean result = isBranch(level, pos, state) || scanBranch(level, pos, new HashSet<>(), 0);
+        BRANCH_CACHE.put(key, result);
+        return result;
+    }
+
+    private static boolean scanBranch(ServerLevel level, BlockPos pos, Set<BlockPos> seen, int depth) {
+        if (depth > 256 || seen.size() > 512 || !seen.add(pos) || !level.isLoaded(pos)) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock pipeBlock)) {
+            return false;
+        }
+        if (isBranch(level, pos, state)) {
+            return true;
+        }
+        for (Direction d : Direction.values()) {
+            if (!state.getValue(PipeBlock.CONNECTIONS.get(d))) {
+                continue;
+            }
+            BlockPos n = pos.relative(d);
+            if (!level.isLoaded(n)) {
+                continue;
+            }
+            BlockState ns = level.getBlockState(n);
+            if (ns.getBlock() instanceof PipeBlock other
+                && ns.getValue(PipeBlock.CONNECTIONS.get(d.getOpposite()))
+                && (other.thickness() == pipeBlock.thickness()
+                    || PipeCouplings.itemCoupled(level, pos, d))) {
+                if (scanBranch(level, n, seen, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static boolean isBranch(ServerLevel level, BlockPos pos, BlockState state) {
         int count = 0;
         for (Direction d : Direction.values()) {
@@ -858,7 +1072,7 @@ final class PipeTransit {
         if (maxAmount <= 0) {
             return 0;
         }
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (!isSourcePort(level, pos, pipe, state, face)) {
             return 0;
         }
@@ -869,6 +1083,8 @@ final class PipeTransit {
         PortFilter filter = pipe.extractFilter(face);
         int remaining = maxAmount;
         int extracted = 0;
+        int sinkBudget = -1;
+        int thicknessMult = LineNetwork.effectiveThickness(level, pos).multiplier();
         for (int slot = 0; slot < handler.getSlots() && remaining > 0; slot++) {
             ItemStack stack = handler.getStackInSlot(slot);
             if (stack.isEmpty() || !filter.allows(stack)) {
@@ -877,7 +1093,18 @@ final class PipeTransit {
             if (!hasReachableSink(level, pos, pipe, state, face, stack, 1)) {
                 continue;
             }
-            int take = Math.min(remaining, stack.getCount());
+            TransitCargo probe = new TransitCargo(java.util.UUID.randomUUID(), stack.copyWithCount(1),
+                TransitCargo.State.TO_CENTER);
+            probe.originPipe = pos.immutable();
+            probe.originFace = face.ordinal();
+            if (sinkBudget < 0) {
+                sinkBudget = reachableSinkCapacity(level, pos, pipe, state, stack, probe,
+                    thicknessMult, new HashSet<>(), 0);
+            }
+            if (sinkBudget <= 0) {
+                break;
+            }
+            int take = Math.min(Math.min(remaining, stack.getCount()), sinkBudget);
             ItemStack simulated = handler.extractItem(slot, take, true);
             if (simulated.isEmpty()) {
                 continue;
@@ -899,6 +1126,7 @@ final class PipeTransit {
             pipe.transitMutable().add(cargo);
             remaining -= taken.getCount();
             extracted += taken.getCount();
+            sinkBudget -= taken.getCount();
         }
         if (extracted > 0) {
             pipe.syncTransit();
@@ -913,6 +1141,77 @@ final class PipeTransit {
         ItemStack probe = stack.copyWithCount(Math.max(1, Math.min(amount, stack.getMaxStackSize())));
         return hasReachableSinkRec(level, startPos, sourceFace, probe,
             new HashSet<>(), 0);
+    }
+
+    private static int reachableSinkCapacity(ServerLevel level, BlockPos startPos,
+                                             PipeBlockEntity startPipe, BlockState startState,
+                                             ItemStack stack, TransitCargo cargo,
+                                             int thicknessMult, Set<String> seen, int depth) {
+        if (depth > 96 || seen.size() > 256) {
+            return 0;
+        }
+        String key = level.dimension().location() + "|" + startPos.asLong();
+        if (!seen.add(key)) {
+            return 0;
+        }
+        if (!(startState.getBlock() instanceof PipeBlock)) {
+            return 0;
+        }
+        if (!(level.getBlockEntity(startPos) instanceof PipeBlockEntity pipe)) {
+            return 0;
+        }
+        int total = 0;
+        for (Direction face : Direction.values()) {
+            IItemHandler handler = sinkHandler(level, startPos, pipe, startState, face);
+            if (handler != null && isSinkPort(level, startPos, pipe, face, stack, cargo)) {
+                total += pipe.portTier(face).itemsPerCycleAtThickness(thicknessMult);
+            }
+        }
+        for (Direction face : Direction.values()) {
+            BlockPos n = startPos.relative(face);
+            if (!level.isLoaded(n)) {
+                continue;
+            }
+            BlockState ns = level.getBlockState(n);
+            if (ns.getBlock() instanceof PipeBlock np) {
+                if (canExitToPipe(level, startPos, startState, face, n, ns, np)) {
+                    total += reachableSinkCapacity(level, n, pipe, ns, stack, cargo,
+                        thicknessMult, seen, depth + 1);
+                }
+            } else if (ns.getBlock() instanceof AdapterBlock
+                && startState.getValue(PipeBlock.ARROWS.get(face)) == FlowArrow.OUT) {
+                for (BlockPos t : adapterTargets(level, n, startState)) {
+                    if (t.equals(startPos) || !level.isLoaded(t)) {
+                        continue;
+                    }
+                    BlockState ts = level.getBlockState(t);
+                    if (ts.getBlock() instanceof PipeBlock) {
+                        total += reachableSinkCapacity(level, t, pipe, ts, stack, cargo,
+                            thicknessMult, seen, depth + 1);
+                    }
+                }
+            }
+        }
+        if (startState.getBlock() instanceof WirelessPipeBlock) {
+            List<net.minecraft.core.GlobalPos> peers = new ArrayList<>();
+            if (pipe.hasWirelessPeer()) {
+                net.minecraft.core.GlobalPos active = WirelessLinks.activePeer(level, startPos, pipe);
+                if (active != null) {
+                    peers.add(active);
+                }
+            } else {
+                peers.addAll(WirelessLinks.activePeers(level, startPos, pipe));
+            }
+            for (net.minecraft.core.GlobalPos peer : peers) {
+                ServerLevel pl = level.getServer().getLevel(peer.dimension());
+                if (pl != null && pl.isLoaded(peer.pos())
+                    && pl.getBlockState(peer.pos()).getBlock() instanceof PipeBlock) {
+                    total += reachableSinkCapacity(pl, peer.pos(), pipe,
+                        pl.getBlockState(peer.pos()), stack, cargo, thicknessMult, seen, depth + 1);
+                }
+            }
+        }
+        return total;
     }
 
     private static boolean hasReachableSinkRec(ServerLevel level, BlockPos startPos,
@@ -1057,12 +1356,23 @@ final class PipeTransit {
         int interval = LineNetwork.naturalInterval(level, origin);
         int thicknessMult = LineNetwork.effectiveThickness(level, origin).multiplier();
         long epoch = LineNetwork.topologyEpoch();
-        int delivered = retryHeldAll(scope, now, Math.min(budget, 1_000_000));
+        Set<java.util.UUID> frozen = new HashSet<>();
+        for (Ref ref : scope) {
+            if (ref.level().isLoaded(ref.pos())
+                && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
+                for (TransitCargo cargo : be.transitMutable()) {
+                    if (cargo.state != TransitCargo.State.HELD) {
+                        frozen.add(cargo.id);
+                    }
+                }
+            }
+        }
+        int delivered = retryHeldAll(scope, now, Math.min(budget, 1_000_000), frozen);
         int remaining = Math.max(0, budget - delivered);
         if (remaining > 0) {
             pulseSources(scope, level, origin, now, remaining, thicknessMult, interval, epoch);
         }
-        delivered += settle(scope, now);
+        delivered += settle(scope, now, frozen);
         for (Ref ref : scope) {
             if (ref.level().isLoaded(ref.pos())
                 && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
@@ -1183,7 +1493,8 @@ final class PipeTransit {
         }
     }
 
-    private static int retryHeldAll(List<Ref> refs, long now, int budget) {
+    private static int retryHeldAll(List<Ref> refs, long now, int budget,
+                                    Set<java.util.UUID> frozen) {
         int moved = 0;
         for (Ref ref : refs) {
             if (!ref.level().isLoaded(ref.pos())
@@ -1202,7 +1513,7 @@ final class PipeTransit {
             }
             for (int step = 0; step < 600 && moved < budget; step++) {
                 boolean moving = false;
-                int got = tick(ref.level(), ref.pos(), be, now + step);
+                int got = tick(ref.level(), ref.pos(), be, now + step, frozen);
                 moved += got;
                 for (TransitCargo c : be.transitMutable()) {
                     if (c.state != TransitCargo.State.HELD) {
@@ -1273,7 +1584,7 @@ final class PipeTransit {
     }
 
     /** Avanza todas las cargas en movimiento del alcance hasta entregar o retener. */
-    private static int settle(List<Ref> refs, long baseTime) {
+    private static int settle(List<Ref> refs, long baseTime, Set<java.util.UUID> frozen) {
         int delivered = 0;
         for (int step = 0; step < MAX_SETTLE_TICKS; step++) {
             boolean anyMoving = false;
@@ -1285,14 +1596,15 @@ final class PipeTransit {
                 }
                 boolean movingHere = false;
                 for (TransitCargo c : be.transitMutable()) {
-                    if (c.state != TransitCargo.State.HELD) {
+                    if (c.state != TransitCargo.State.HELD
+                        && (frozen == null || !frozen.contains(c.id))) {
                         movingHere = true;
                         anyMoving = true;
                         break;
                     }
                 }
                 if (movingHere) {
-                    delivered += tick(ref.level(), ref.pos(), be, t);
+                    delivered += tick(ref.level(), ref.pos(), be, t, frozen);
                 }
             }
             if (!anyMoving) {
@@ -1303,7 +1615,8 @@ final class PipeTransit {
             if (ref.level().isLoaded(ref.pos())
                 && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
                 for (TransitCargo c : be.transitMutable()) {
-                    if (c.state != TransitCargo.State.HELD) {
+                    if (c.state != TransitCargo.State.HELD
+                        && (frozen == null || !frozen.contains(c.id))) {
                         c.endTick = Math.min(c.endTick, baseTime + 1);
                     }
                 }
@@ -1314,7 +1627,7 @@ final class PipeTransit {
 
     /** Extraccion natural por pulso de los puertos fuente de una tuberia. */
     static int naturalPulse(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now) {
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof PipeBlock)) {
             return 0;
         }
@@ -1330,7 +1643,7 @@ final class PipeTransit {
             if (due <= 0L) {
                 // Primer aviso: esperar un intervalo antes del primer pulso
                 // natural para no competir con el pulso manual inicial.
-                pipe.setNextPulseAt(face, now + interval * 4L);
+                pipe.setNextPulseAt(face, now + interval);
                 continue;
             }
             if (now < due) {

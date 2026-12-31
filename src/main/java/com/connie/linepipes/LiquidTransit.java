@@ -95,7 +95,7 @@ final class LiquidTransit {
                 if (arm.isEmpty() || pipe.sectionReadyAt(ch, sec) > now) {
                     continue;
                 }
-                BlockState state = pipe.getBlockState();
+                BlockState state = level.getBlockState(pos);
                 if (!(state.getBlock() instanceof LiquidPipeBlock own)) {
                     continue;
                 }
@@ -184,7 +184,7 @@ final class LiquidTransit {
             if (center.isEmpty() || pipe.sectionReadyAt(ch, 0) > now) {
                 continue;
             }
-            BlockState state = pipe.getBlockState();
+            BlockState state = level.getBlockState(pos);
             if (!(state.getBlock() instanceof LiquidPipeBlock own)) {
                 continue;
             }
@@ -265,7 +265,7 @@ final class LiquidTransit {
         if (!pipe.hasPort(face) || pipe.isDisconnected(face)) {
             return false;
         }
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof LiquidPipeBlock)) {
             return false;
         }
@@ -307,7 +307,7 @@ final class LiquidTransit {
 
     /** Pulso natural de extraccion en los puertos fuente de una tuberia. */
     static void naturalPulse(ServerLevel level, BlockPos pos, LiquidPipeBlockEntity pipe, long now) {
-        if (!(pipe.getBlockState().getBlock() instanceof LiquidPipeBlock)) {
+        if (!(level.getBlockState(pos).getBlock() instanceof LiquidPipeBlock)) {
             return;
         }
         int interval = Math.max(1, pipe.tier() == PipeTier.GOLD ? 5 : 10);
@@ -318,7 +318,7 @@ final class LiquidTransit {
             }
             long due = pipe.nextPulseAt(face);
             if (due <= 0L) {
-                pipe.setNextPulseAt(face, now + interval * 4L);
+                pipe.setNextPulseAt(face, now + interval);
                 continue;
             }
             if (now < due) {
@@ -381,7 +381,7 @@ final class LiquidTransit {
         if (!pipe.hasPort(face) || pipe.isDisconnected(face)) {
             return false;
         }
-        BlockState state = pipe.getBlockState();
+        BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof LiquidPipeBlock)) {
             return false;
         }

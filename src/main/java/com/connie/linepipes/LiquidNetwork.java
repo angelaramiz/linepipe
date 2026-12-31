@@ -258,32 +258,6 @@ public final class LiquidNetwork {
 
     // --- Ciclo natural y forzado ---------------------------------------------
 
-    static void serve(ServerLevel level, BlockPos start, LiquidPipeBlockEntity self) {
-        if (!level.isLoaded(start)) {
-            return;
-        }
-        Node startNode = new Node(level, start);
-        Component component = componentAt(startNode);
-        if (component.tooLarge || component.pipes.isEmpty()) {
-            return;
-        }
-        if (!component.dispatcher.equals(startNode)) {
-            return;
-        }
-        long now = level.getGameTime();
-        long last = self.lastNaturalDispatchTick();
-        int interval = component.naturalIntervalTicks();
-        if (last != Long.MIN_VALUE && now - last < interval) {
-            return;
-        }
-        self.setLastNaturalDispatchTick(now);
-        List<Node> pipes = loadedPipes(component.pipes);
-        if (pipes.isEmpty()) {
-            return;
-        }
-        runCycle(component, pipes, self, false);
-    }
-
     /** Fuerza un ciclo completo y entrega en el acto lo recien bombeado. */
     public static int force(ServerLevel level, BlockPos origin) {
         if (!level.isLoaded(origin)) {
@@ -308,7 +282,16 @@ public final class LiquidNetwork {
             // un ciclo natural pendiente y duplicar el caudal medido.
             be.setLastNaturalDispatchTick(level.getGameTime());
         }
-        return runCycle(component, pipes, be, true);
+        int moved = runCycle(component, pipes, be, true);
+        long now = level.getGameTime();
+        int interval = Math.max(1, component.naturalIntervalTicks());
+        for (Node node : pipes) {
+            if (node.level().isLoaded(node.pos())
+                && node.level().getBlockEntity(node.pos()) instanceof LiquidPipeBlockEntity pipe) {
+                pipe.markLiquidPulsesFrom(now, interval);
+            }
+        }
+        return moved;
     }
 
     /**
@@ -761,7 +744,6 @@ public final class LiquidNetwork {
 
     private static List<Port> collectPorts(List<Node> pipes, Map<Node, Integer> distances) {
         List<Port> ports = new ArrayList<>();
-        Set<IFluidHandler> seenHandlers = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Node node : pipes) {
             ServerLevel level = node.level();
             BlockPos pipePos = node.pos();
@@ -802,9 +784,6 @@ public final class LiquidNetwork {
                     continue;
                 }
                 if (owner.mode(direction) == PortMode.OFF) {
-                    continue;
-                }
-                if (!seenHandlers.add(handler)) {
                     continue;
                 }
                 PortRole mark = marks.roleAt(neighbourPos);

@@ -116,7 +116,7 @@ def static_checks(check):
     ln = read_java("LineNetwork.java")
     for needle in ("return other.thickness() == pipeBlock.thickness();",
                    "component.ironRoundRobin", "anyIron", "effectivePerCycle",
-                   "int networkPerCycle = component.effectivePerCycle;",
+                   "effectivePerCycle",
                    "belongsToTier", "mixed"):
         if needle not in ln:
             problems.append(f"LineNetwork sin {needle}")

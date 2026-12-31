@@ -252,5 +252,6 @@
   "linepipes.ender.gui.effective": "Alcance efectivo: %s",
   "linepipes.ender.gui.status": "Estado: %s",
   "linepipes.ender.gui.peers": "Parejas en la frecuencia: %s enlazadas · %s fuera de alcance",
-  "linepipes.ender.gui.clear_manual": "Quitar enlace manual"
+  "linepipes.ender.gui.clear_manual": "Quitar enlace manual",
+  "linepipes.jade.transit": "En tránsito: %s ítems (%s retenidos, %s bloqueados)"
 }
