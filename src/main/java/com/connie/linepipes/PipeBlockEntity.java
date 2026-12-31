@@ -753,6 +753,15 @@ public class PipeBlockEntity extends BlockEntity {
         }
     }
 
+    /** Guarda y sincroniza con los clientes el estado de las cargas en transito. */
+    public void syncTransit() {
+        super.setChanged();
+        if (level instanceof ServerLevel server && server.isLoaded(worldPosition)) {
+            BlockState state = getBlockState();
+            server.sendBlockUpdated(worldPosition, state, state, 3);
+        }
+    }
+
     /** Turno persistente del reparto Round-Robin de Hierro (índice de la rotación). */
     public int roundRobinTurn() {
         return roundRobinTurn;

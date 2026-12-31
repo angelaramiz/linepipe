@@ -93,7 +93,7 @@ final class PipeTransit {
             cargo.blockedEpoch = LineNetwork.topologyEpoch();
             cargo.blockedEpoch = LineNetwork.topologyEpoch();
         }
-        pipe.setChanged();
+        pipe.syncTransit();
     }
 
     // --- Tick natural --------------------------------------------------------
@@ -113,7 +113,7 @@ final class PipeTransit {
                 if (cargo.stack.isEmpty()) {
                     list.remove(i);
                     changed = true;
-                    pipe.setChanged();
+                    pipe.syncTransit();
                     break;
                 }
                 if (cargo.state == TransitCargo.State.HELD) {
@@ -199,7 +199,7 @@ final class PipeTransit {
                 one.retryTick = now;
                 list.add(one);
             }
-            pipe.setChanged();
+            pipe.syncTransit();
             return true;
         }
         Exit exit = chooseExit(level, pos, pipe, cargo);
@@ -227,7 +227,7 @@ final class PipeTransit {
             // El cursor se avanza solo cuando se asigna realmente un item.
             advanceRoundRobin(pipe, exit.decider);
         }
-        pipe.setChanged();
+        pipe.syncTransit();
     }
 
     private static void advanceRoundRobin(PipeBlockEntity pipe, @Nullable PipeBlockEntity controller) {
@@ -288,7 +288,7 @@ final class PipeTransit {
         }
         if (remaining.isEmpty()) {
             pipe.transitMutable().remove(index);
-            pipe.setChanged();
+            pipe.syncTransit();
         } else {
             cargo.stack = remaining.copy();
             failExit(level, pos, pipe, cargo, face, now);
@@ -324,8 +324,8 @@ final class PipeTransit {
         cargo.speed = speedFor(level, nextPos, nextState);
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         nextBe.transitMutable().add(cargo);
-        pipe.setChanged();
-        nextBe.setChanged();
+        pipe.syncTransit();
+        nextBe.syncTransit();
         return 0;
     }
 
@@ -401,8 +401,8 @@ final class PipeTransit {
             cargo.retryTick = now + RETRY_TICKS;
         }
         targetBe.transitMutable().add(cargo);
-        pipe.setChanged();
-        targetBe.setChanged();
+        pipe.syncTransit();
+        targetBe.syncTransit();
         return 0;
     }
 
@@ -471,8 +471,8 @@ final class PipeTransit {
             cargo.retryTick = now + RETRY_TICKS;
         }
         peerBe.transitMutable().add(cargo);
-        pipe.setChanged();
-        peerBe.setChanged();
+        pipe.syncTransit();
+        peerBe.syncTransit();
         return 0;
     }
 
@@ -488,7 +488,7 @@ final class PipeTransit {
         cargo.speed = speedFor(level, pos, pipe.getBlockState());
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         cargo.retryTick = 0L;
-        pipe.setChanged();
+        pipe.syncTransit();
     }
 
     // --- Decision local en el centro ----------------------------------------
@@ -901,7 +901,7 @@ final class PipeTransit {
             extracted += taken.getCount();
         }
         if (extracted > 0) {
-            pipe.setChanged();
+            pipe.syncTransit();
         }
         return extracted;
     }

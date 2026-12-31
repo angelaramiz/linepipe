@@ -88,6 +88,7 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
             }
         }
         PipeCouplingRenderer.renderItem(pipe, pose, buffer, light, packedOverlay);
+        TransitItemRenderer.render(pipe, level, partialTick, pose, buffer, light, packedOverlay);
     }
 
     /** Sufijo de oxidacion del cobre (-exposed/...), o "" si no aplica. */
