@@ -471,6 +471,12 @@ final class PipeTransit {
                 break;
             }
         }
+        long whiteBonus = 0L;
+        PortFilter insertFilter = pipe.insertFilter(face);
+        if (insertFilter.isWhitelist() && insertFilter.entryCount() > 0
+            && insertFilter.allows(stack)) {
+            whiteBonus = 50_000L;
+        }
         long fill = 10_000L;
         long used = 0;
         long total = 0;
@@ -482,7 +488,7 @@ final class PipeTransit {
         if (total > 0) {
             fill = Math.round((1.0D - (double) used / (double) total) * 10_000.0D);
         }
-        return priority + holds + fill - (long) pipe.order(face) * 1_000L;
+        return priority + holds + whiteBonus + fill - (long) pipe.order(face) * 1_000L;
     }
 
     // --- Puertos y tuberias --------------------------------------------------
