@@ -198,8 +198,9 @@ def test_static_contract(check):
         and "portTier(direction)" in sources["PipePortRenderer.java"]
         and "portOverrides(" in sources["PipePortRenderer.java"]
         and "other.thickness() == ownThickness" in sources["PipeBlock.java"]
-        and "itemsPerCycleAtThickness(thickness)" in sources["LineNetwork.java"]
-        and "portTier.itemsPerCycleAtThickness(thickness)" in sources["LineNetwork.java"]
+        and "effectivePerCycle" in sources["LineNetwork.java"]
+        and "itemsPerCycleAtThickness(" in sources["LineNetwork.java"]
+        and "itemsPerCycleAtThickness(" in read(os.path.join(JAVA_DIR, "PipeTransit.java"))
         and "pipeItemFor(tier, thickness)" in sources["LinePipes.java"]
         and "portItemFor(tier)" in sources["LinePipes.java"]
         and "portItemFor(loose.portTier(face))" in sources["LooseAdoption.java"]

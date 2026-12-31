@@ -95,11 +95,12 @@ final class PipeTransit {
     // --- Tick natural --------------------------------------------------------
 
     static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now) {
-        return tick(level, pos, pipe, now, null);
+        return tick(level, pos, pipe, now, null, null);
     }
 
     static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now,
-                    @Nullable Set<java.util.UUID> frozen) {
+                    @Nullable Set<java.util.UUID> frozen,
+                    @Nullable Set<java.util.UUID> countable) {
         if (pipe.transitCargoCount() == 0) {
             return 0;
         }
@@ -133,7 +134,7 @@ final class PipeTransit {
                         cargo.hops = 0;
                         cargo.failedMask = 0;
                     }
-                    if (retryCenter(level, pos, pipe, cargo, now)) {
+                    if (retryCenter(level, pos, pipe, cargo, now, countable)) {
                         changed = true;
                         break;
                     }
@@ -144,12 +145,15 @@ final class PipeTransit {
                     continue;
                 }
                 if (cargo.state == TransitCargo.State.TO_CENTER) {
-                    if (arriveCenter(level, pos, pipe, cargo, now)) {
+                    if (arriveCenter(level, pos, pipe, cargo, now, countable)) {
                         changed = true;
                         break;
                     }
                 } else if (cargo.state == TransitCargo.State.TO_EXIT) {
-                    delivered += arriveExit(level, pos, pipe, cargo, i, now);
+                    int got = arriveExit(level, pos, pipe, cargo, i, now);
+                    if (countable == null || countable.contains(cargo.id)) {
+                        delivered += got;
+                    }
                     changed = true;
                     break;
                 }
@@ -162,7 +166,8 @@ final class PipeTransit {
     }
 
     private static boolean retryCenter(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
-                                       TransitCargo cargo, long now) {
+                                       TransitCargo cargo, long now,
+                                       @Nullable Set<java.util.UUID> countable) {
         // Un reintento retenido vuelve a probar todas las salidas (p.ej. un
         // destino que se lleno y ya tiene hueco).
         cargo.failedMask = 0;
@@ -181,7 +186,8 @@ final class PipeTransit {
     }
 
     private static boolean arriveCenter(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
-                                        TransitCargo cargo, long now) {
+                                        TransitCargo cargo, long now,
+                                        @Nullable Set<java.util.UUID> countable) {
         if (cargo.hops >= PipeBlockEntity.MAX_TRANSIT_HOPS) {
             hold(pipe, cargo, now);
             return true;
@@ -195,9 +201,13 @@ final class PipeTransit {
             }
             list.remove(index);
             int count = cargo.stack.getCount();
+            boolean counted = countable != null && countable.contains(cargo.id);
             for (int unit = 0; unit < count; unit++) {
                 TransitCargo one = cargo.copy();
                 one.id = java.util.UUID.randomUUID();
+                if (counted) {
+                    countable.add(one.id);
+                }
                 one.stack = cargo.stack.copyWithCount(1);
                 one.state = TransitCargo.State.HELD;
                 one.retryTick = now;
@@ -1356,23 +1366,36 @@ final class PipeTransit {
         int interval = LineNetwork.naturalInterval(level, origin);
         int thicknessMult = LineNetwork.effectiveThickness(level, origin).multiplier();
         long epoch = LineNetwork.topologyEpoch();
-        Set<java.util.UUID> frozen = new HashSet<>();
+        Set<java.util.UUID> movingBefore = new HashSet<>();
+        Set<java.util.UUID> countable = new HashSet<>();
         for (Ref ref : scope) {
             if (ref.level().isLoaded(ref.pos())
                 && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
                 for (TransitCargo cargo : be.transitMutable()) {
-                    if (cargo.state != TransitCargo.State.HELD) {
-                        frozen.add(cargo.id);
+                    if (cargo.state == TransitCargo.State.HELD) {
+                        countable.add(cargo.id);
+                    } else {
+                        movingBefore.add(cargo.id);
                     }
                 }
             }
         }
-        int delivered = retryHeldAll(scope, now, Math.min(budget, 1_000_000), frozen);
+        int delivered = retryHeldAll(scope, now, Math.min(budget, 1_000_000), null, countable);
         int remaining = Math.max(0, budget - delivered);
         if (remaining > 0) {
             pulseSources(scope, level, origin, now, remaining, thicknessMult, interval, epoch);
         }
-        delivered += settle(scope, now, frozen);
+        for (Ref ref : scope) {
+            if (ref.level().isLoaded(ref.pos())
+                && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
+                for (TransitCargo cargo : be.transitMutable()) {
+                    if (!movingBefore.contains(cargo.id)) {
+                        countable.add(cargo.id);
+                    }
+                }
+            }
+        }
+        delivered += settle(scope, now, null, countable);
         for (Ref ref : scope) {
             if (ref.level().isLoaded(ref.pos())
                 && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
@@ -1494,7 +1517,8 @@ final class PipeTransit {
     }
 
     private static int retryHeldAll(List<Ref> refs, long now, int budget,
-                                    Set<java.util.UUID> frozen) {
+                                    @Nullable Set<java.util.UUID> frozen,
+                                    @Nullable Set<java.util.UUID> countable) {
         int moved = 0;
         for (Ref ref : refs) {
             if (!ref.level().isLoaded(ref.pos())
@@ -1513,7 +1537,7 @@ final class PipeTransit {
             }
             for (int step = 0; step < 600 && moved < budget; step++) {
                 boolean moving = false;
-                int got = tick(ref.level(), ref.pos(), be, now + step, frozen);
+                int got = tick(ref.level(), ref.pos(), be, now + step, frozen, countable);
                 moved += got;
                 for (TransitCargo c : be.transitMutable()) {
                     if (c.state != TransitCargo.State.HELD) {
@@ -1584,7 +1608,9 @@ final class PipeTransit {
     }
 
     /** Avanza todas las cargas en movimiento del alcance hasta entregar o retener. */
-    private static int settle(List<Ref> refs, long baseTime, Set<java.util.UUID> frozen) {
+    private static int settle(List<Ref> refs, long baseTime,
+                              @Nullable Set<java.util.UUID> frozen,
+                              @Nullable Set<java.util.UUID> countable) {
         int delivered = 0;
         for (int step = 0; step < MAX_SETTLE_TICKS; step++) {
             boolean anyMoving = false;
@@ -1604,7 +1630,7 @@ final class PipeTransit {
                     }
                 }
                 if (movingHere) {
-                    delivered += tick(ref.level(), ref.pos(), be, t, frozen);
+                    delivered += tick(ref.level(), ref.pos(), be, t, frozen, countable);
                 }
             }
             if (!anyMoving) {

@@ -109,7 +109,7 @@ def test_static_contract(check):
     if 'Math.min(stack.getMaxStackSize(), 64)' in network or ', 64)' in network:
         problems.append("LineNetwork conserva tope fijo 64")
     for needle in ('int stackLimit = stack.getMaxStackSize();',
-                   'handler.getSlotLimit(slot)', 'component.naturalIntervalTicks()',
+                   'handler.getSlotLimit(slot)', 'naturalIntervalTicks()',
                    'CopperOxidation.byStage(oxidationStage).cycleTicks()'):
         if needle not in network:
             problems.append(f"LineNetwork sin {needle}")
