@@ -157,8 +157,7 @@ def main():
     insert_after = port(rc, P2, "south", "insert list")
     nbt_filters = rc.cmd(f"data get block {pos(P2)} PortFilters")
     ports_after = port_bytes(rc, P2)
-    expected = {"linepipes:port": 1, "minecraft:iron_ingot": 1,
-                "minecraft:gold_ingot": 1, "minecraft:copper_ingot": 1}
+    expected = {"linepipes:port": 1}
     # Sin puerto instalado, los comandos de filtro responden que no hay puerto;
     # el NBT de filtros del tubo queda vacio.
     ok = (got == expected and "Puerto quitado" in removed
@@ -166,7 +165,7 @@ def main():
           and "no tiene un puerto instalado" in insert_after.lower()
           and "iron_ingot" not in nbt_filters and "copper_ingot" not in nbt_filters
           and ports_after == ["0b", "0b", "0b", "0b", "0b", "0b"])
-    results.append(("Comando port ... remove: devuelve linepipes:port y los objetos de sus filtros",
+    results.append(("Comando port ... remove: devuelve linepipes:port y los filtros de referencia no se tiran",
                     ok, f"drops={got} puertos={ports_after}"))
 
     # --- 3: comando port ... clear: deja caer solo los objetos de ese filtro
@@ -180,13 +179,13 @@ def main():
     extract_after = port(rc, P2, "south", "extract list")
     insert_after = port(rc, P2, "south", "insert list")
     ports_after = port_bytes(rc, P2)
-    expected = {"minecraft:iron_ingot": 1, "minecraft:gold_ingot": 1}
+    expected = {}
     # La lista de extraccion queda vacia (0/3); la de insercion y el puerto siguen.
     ok = (got == expected and "borrado" in cleared
           and "0/3" in extract_after and "1/3" in insert_after
           and "minecraft:copper_ingot" in insert_after
           and ports_after == ["0b", "0b", "0b", "1b", "0b", "0b"])
-    results.append(("Comando port ... clear: los objetos del filtro caen al suelo y el puerto sigue",
+    results.append(("Comando port ... clear: solo borra el filtro de referencia, sin tirar objetos, y el puerto sigue",
                     ok, f"drops={got} extraer={extract_after!r} insertar={insert_after!r}"))
 
     # --- 3b: tras el clear el filtro ya no restringe y el flujo funciona.

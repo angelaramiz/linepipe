@@ -201,7 +201,7 @@ def test_double_chest_no_self_transfer(rc, check):
     rc.cmd("linepipes port 2 100 -1 south install")
     rc.cmd("linepipes port 3 100 1 north install")
     time.sleep(0.1)
-    ok_info, info = info_has(rc, p1, "Red de 8 tubos", "Puertos: 1")
+    ok_info, info = info_has(rc, p1, "Red de 8 tubos", "Puertos: 2")
     moved = run_cycles(rc, p1, 6)
     left_slots = slots(rc, left)
     right_slots = slots(rc, right)
@@ -540,8 +540,7 @@ def test_port_remove_drops(rc, check):
     rc.cmd(f"linepipes port {pos(pipe)} west remove")
     time.sleep(0.15)
     got_remove = drops(rc, pipe)
-    expected_remove = {"linepipes:port": 1, "minecraft:iron_ingot": 1,
-                       "minecraft:gold_ingot": 1, "minecraft:copper_ingot": 1}
+    expected_remove = {"linepipes:port": 1}
     south_extract = rc.cmd(f"linepipes port {pos(pipe)} south extract list")
     south_insert = rc.cmd(f"linepipes port {pos(pipe)} south insert list")
     ports_mid = port_bytes(rc, pipe)
@@ -557,7 +556,7 @@ def test_port_remove_drops(rc, check):
           and "emerald" in south_insert and "lapis_lazuli" in south_insert
           and loose_south and "diamond" in south_filters and "lapis_lazuli" in south_filters
           and ports_mid == ["0b", "0b", "0b", "1b", "0b", "0b"])
-    check("Quitar un puerto: caen su puerto y sus filtros; al romper la tuberia el otro puerto queda en el bloque suelto sin duplicar items",
+    check("Quitar un puerto: solo cae su puerto (filtros de referencia sin tirar); al romper la tuberia el otro puerto queda en el bloque suelto sin duplicar items",
           ok, f"quitar={got_remove} romper={got_break} puertos={ports_mid} "
               f"sur_extraer={south_extract!r} sur_insertar={south_insert!r}")
 
@@ -601,19 +600,14 @@ def test_port_clear_drops(rc, check):
     for part in (got_clear_extract, got_clear_insert, got_remove_south, got_break):
         for key, value in part.items():
             total[key] = total.get(key, 0) + value
-    expected_total = {"linepipes:port": 1, "minecraft:iron_ingot": 1,
-                      "minecraft:gold_ingot": 1, "minecraft:copper_ingot": 1,
-                      "minecraft:diamond": 1, "minecraft:emerald": 1,
-                      "minecraft:lapis_lazuli": 1}
-    ok = (got_clear_extract == {"minecraft:iron_ingot": 1, "minecraft:gold_ingot": 1}
-          and got_clear_insert == {"minecraft:copper_ingot": 1}
-          and got_remove_south == {"linepipes:port": 1, "minecraft:diamond": 1,
-                                   "minecraft:emerald": 1, "minecraft:lapis_lazuli": 1}
+    expected_total = {"linepipes:port": 1}
+    ok = (got_clear_extract == {} and got_clear_insert == {}
+          and got_remove_south == {"linepipes:port": 1}
           and got_break == {}
           and total == expected_total
           and "0/3" in west_extract and "1/3" in west_insert
           and ports_after_clear == ["0b", "0b", "0b", "1b", "1b", "0b"])
-    check("Limpiar filtros de puerto: caen solo esos objetos y el puerto sigue; sin duplicar ni perder",
+    check("Limpiar filtros de puerto: solo borra referencias sin tirar objetos y el puerto sigue; sin duplicar ni perder",
           ok, f"limpiar_extraer={got_clear_extract} limpiar_insertar={got_clear_insert} "
               f"quitar_sur={got_remove_south} romper={got_break} total={total} "
               f"puertos={ports_after_clear} oeste_extraer={west_extract!r} "

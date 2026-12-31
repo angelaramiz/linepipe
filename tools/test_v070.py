@@ -665,7 +665,7 @@ def test_drops_all_port_tiers(rc, check):
     removed = rc.cmd(f"linepipes port {pos(P)} west remove")
     time.sleep(0.15)
     got_remove = drops(rc, P, radius=6)
-    remove_ok = (got_remove == {"linepipes:netherite_port": 1, "minecraft:gold_ingot": 1}
+    remove_ok = (got_remove == {"linepipes:netherite_port": 1}
                  and "Puerto quitado" in removed
                  and port_bytes(rc, P)[WEST] == "0b"
                  and tier_bytes(rc, P)[WEST] == 0
@@ -725,7 +725,7 @@ def test_wrench_and_empty_hand_removal_bot(rc, bot, check):
                  and player_wrench.get("linepipes:pipe_wrench") == 1
                  and port_bytes(rc, p)[WEST] == "0b" and tier_bytes(rc, p)[WEST] == 0
                  and filter_items(rc, p, "west", "Extract") == []
-                 and iron_total == 1 and netherite_total == 1)
+                 and iron_total == 0 and netherite_total == 1)
 
     # Mano vacia agachado con puerto de hierro: devuelve el item de SU tier.
     rc.cmd(f"linepipes port {pos(p)} west install iron")
@@ -772,7 +772,7 @@ def test_gui_tiers_and_effective_speed(rc, bot, check):
               and not again.get("changed")
               and len(entries) == slots and entries[-1] == ("minecraft:apple", 1)
               and f"{slots}/{slots}" in listing
-              and player.get("minecraft:apple") == 1)
+              and player.get("minecraft:apple") == 2)
         if not ok:
             problems.append(tid)
         details.append(f"{tid}:slots={opened.get('slotCount')},data=({data.get('8')},{data.get('9')}),"

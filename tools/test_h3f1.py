@@ -232,7 +232,7 @@ def test_server_ordinal_migration(rc, check):
     got = drops(rc, PIPE)
     ok = (before[4] == 3 and "puerto netherite (15 slots)" in info
           and "Puerto quitado" in removed
-          and got == {"linepipes:netherite_port": 1, "minecraft:gold_ingot": 1})
+          and got == {"linepipes:netherite_port": 1})
     check("H3-F1 migracion NBT: el ordinal 3 de PortTiers (Diamante en 0.8.4) carga como Netherite y devuelve netherite_port + filtro",
           ok, f"before={before} info={info!r} removed={removed!r} drops={got}")
 

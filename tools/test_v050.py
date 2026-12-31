@@ -488,14 +488,14 @@ def test_gui_shift_extract(rc, bot, check):
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("0") == "iron_ingot x1" and slots.get("3") == "iron_ingot x4"
+          and slots.get("0") == "iron_ingot x1" and slots.get("3") == "iron_ingot x5"
           and extract_after == [("minecraft:iron_ingot", 1)] and insert_after == []
-          and inv_after.get("minecraft:iron_ingot") == 4
+          and inv_after.get("minecraft:iron_ingot") == 5
           and not again.get("changed") and extract_again == extract_after
-          and inv_again.get("minecraft:iron_ingot") == 4
+          and inv_again.get("minecraft:iron_ingot") == 5
           and back.get("ok") and extract_back == []
           and inv_back.get("minecraft:iron_ingot") == 5)
-    check("Shift-clic inventario -> filtro visible de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
+    check("Shift-clic inventario -> filtro visible de extraccion (copia de referencia, sin gastar inventario) y sacar la entrada solo la borra",
           ok, f"slots={slots} extracto={extract_after}/{extract_again}/{extract_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
@@ -519,11 +519,11 @@ def test_gui_shift_insert_priority(rc, bot, check):
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
     ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
-          and slots.get("0") == "gold_ingot x1" and slots.get("3") == "gold_ingot x2"
+          and slots.get("0") == "gold_ingot x1" and slots.get("3") == "gold_ingot x3"
           and extract_after == [] and insert_after == [("minecraft:gold_ingot", 1)]
-          and inv_after.get("minecraft:gold_ingot") == 2
+          and inv_after.get("minecraft:gold_ingot") == 3
           and not again.get("changed") and insert_again == insert_after
-          and inv_again.get("minecraft:gold_ingot") == 2
+          and inv_again.get("minecraft:gold_ingot") == 3
           and back.get("ok") and insert_back == []
           and inv_back.get("minecraft:gold_ingot") == 3)
     check("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
@@ -586,7 +586,7 @@ def test_remove_port_to_inventory(rc, bot, check):
     ok = (removed.get("ok") and ports[WEST] == "0b"
           and counted.get("linepipes:port") == 1
           and "linepipes:port" not in ground
-          and iron_total == 1
+          and iron_total == 0
           and filter_left == [])
     check("Quitar puerto agachado con la mano vacia devuelve linepipes:port al inventario del jugador",
           ok, f"puertos={ports} inventario={counted} suelo={ground} filtro={filter_left}")
@@ -630,7 +630,7 @@ GUI_TESTS = [
      test_gui_priority_dispatch),
     ("GUI: bajar el orden con el boton - en la cara sur hace que gane a la cara norte",
      test_gui_order_dispatch),
-    ("Shift-clic inventario -> filtro visible de extraccion (1 objeto real, sin duplicar) y vuelta al inventario",
+    ("Shift-clic inventario -> filtro visible de extraccion (copia de referencia, sin gastar inventario) y sacar la entrada solo la borra",
      test_gui_shift_extract),
     ("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
      test_gui_shift_insert_priority),
