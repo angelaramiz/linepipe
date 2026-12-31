@@ -769,11 +769,12 @@ def test_gui_tiers_and_effective_speed(rc, bot, check):
         ok = (opened.get("ok") and opened.get("slotCount") == slots + 36
               and data.get("8") == ordinal and data.get("9") == per_sec
               and slots_dict.get(str(slots)) == "apple x2"
-              and shifted.get("ok") and shifted.get("changed")
-              and slots_after.get(str(slots - 1)) == "apple x1"
+              and shifted.get("ok") and not shifted.get("changed")
+              and slots_after.get(str(slots - 1)) is None
               and not again.get("changed")
-              and len(entries) == slots and entries[-1] == ("minecraft:apple", 1)
-              and f"{slots}/{slots}" in listing
+              and len(entries) == slots - 1
+              and ("minecraft:apple", 1) not in entries
+              and f"{slots - 1}/{slots}" in listing
               and player.get("minecraft:apple") == 2)
         if not ok:
             problems.append(tid)
@@ -788,7 +789,7 @@ def test_gui_tiers_and_effective_speed(rc, bot, check):
     data = opened.get("data", {})
     bot.cmd("CLOSE")
     speed_ok = opened.get("ok") and data.get("8") == 0 and data.get("9") == 2
-    check("GUI unica por tier: cuadricula exacta (3/6/9/15 slots + 36 inventario), quickMove al ultimo slot visible, sin usar ocultos y velocidad efectiva min(tuberia,puerto)",
+    check("GUI unica por tier: cuadricula exacta (3/6/9/15 slots + 36 inventario), shift-clic no llena el ultimo slot visible ni usa ocultos y velocidad efectiva min(tuberia,puerto)",
           not problems and speed_ok,
           f"fallos={problems} {' '.join(details)} velocidad_efectiva={speed_ok} data={data}")
 
@@ -900,7 +901,7 @@ def main():
         else:
             check("Retirar puerto con llave agachado (y mano vacia) devuelve exactamente el item de su PortTier al inventario",
                   None, "OMITIDA: falta node o tools/bot/node_modules/mineflayer")
-            check("GUI unica por tier: cuadricula exacta (3/6/9/15 slots + 36 inventario), quickMove al ultimo slot visible, sin usar ocultos y velocidad efectiva min(tuberia,puerto)",
+            check("GUI unica por tier: cuadricula exacta (3/6/9/15 slots + 36 inventario), shift-clic no llena el ultimo slot visible ni usa ocultos y velocidad efectiva min(tuberia,puerto)",
                   None, "OMITIDA: falta node o tools/bot/node_modules/mineflayer")
     finally:
         clean(rc)

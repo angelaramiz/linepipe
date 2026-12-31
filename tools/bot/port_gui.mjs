@@ -358,6 +358,50 @@ async function handle(line) {
       slots: summarizeSlots(),
     };
   }
+  if (command === "CLICK_MODE") {
+    if (state.windowId === null) {
+      return { event: "click_mode", ok: false, error: "no open window" };
+    }
+    const index = Number(parts[1]);
+    const button = Number(parts[2] || 0);
+    const mode = Number(parts[3] || 0);
+    let cursorItem = { present: false };
+    if (parts[4]) {
+      const wanted = normalizeName(parts[4]);
+      const def = mcData.itemsByName[wanted];
+      if (!def) {
+        return { event: "click_mode", ok: false, error: `unknown item ${parts[4]}` };
+      }
+      cursorItem = {
+        present: true,
+        itemId: def.id,
+        itemCount: Number(parts[5] || 1),
+      };
+    }
+    const previous = state.updatedAt;
+    bot._client.write("window_click", {
+      windowId: state.windowId,
+      stateId: state.stateId,
+      slot: index,
+      mouseButton: button,
+      mode,
+      changedSlots: [],
+      cursorItem,
+    });
+    const changed = await waitForUpdate(previous);
+    await sleep(140);
+    return {
+      event: "click_mode",
+      ok: true,
+      slot: index,
+      button,
+      mode,
+      changed,
+      windowId: state.windowId,
+      data: state.data,
+      slots: summarizeSlots(),
+    };
+  }
   if (command === "REMOVE") {
     const x = Number(parts[1]);
     const y = Number(parts[2]);

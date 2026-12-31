@@ -1,9 +1,12 @@
-"""Prueba v1.2.8 ronda 1 bug C: filtros solo de referencia y migracion.
+"""Prueba v1.2.8 bug C (ronda 1 y ronda 2): filtros fantasma y migracion.
 
-Shift-clic y clic guardan copia sin gastar el inventario; quitar la entrada no
-devuelve nada; romper tuberia, romper el puerto suelto o desinstalar nunca
-tira el item del filtro; los filtros antiguos devuelven sus items reales una
-sola vez.
+- Ronda 1: filtros solo de referencia; quitar la entrada no devuelve nada;
+  romper tuberia, romper el puerto suelto o desinstalar nunca tira el item del
+  filtro; los filtros antiguos devuelven sus items reales una sola vez.
+- Ronda 2: clicked() de PortMenu resuelve todos los ClickType sobre indices de
+  filtro del lado servidor sin tocar cursor/inventario (PICKUP, SWAP, CLONE,
+  THROW, QUICK_MOVE, PICKUP_ALL, QUICK_CRAFT) y quickMoveStack() no mueve
+  items hacia/desde filtros. Prueba de todos los ClickType y de creativo.
 """
 
 import os
@@ -49,6 +52,7 @@ def has_drop(rc, p, item, radius=6):
 
 def test_c_filters(rc, bot, check):
     clean(rc)
+    rc.cmd("setblock 2 99 0 minecraft:stone")
     pipe = (1, 100, 0)
     chest = (0, 100, 0)
     rc.cmd(f"setblock {pos(chest)} minecraft:chest")
@@ -63,16 +67,20 @@ def test_c_filters(rc, bot, check):
     time.sleep(0.25)
     before = player_items(rc)
     opened = bot.cmd(f"OPEN {pos(pipe)} 4")
-    shifted = bot.cmd("SHIFT minecraft:diamond")
-    after_shift = player_items(rc)
-    entries_after_shift = filter_items(rc, pipe, "west", "Extract")
-    # Clic con cursor vacio sobre la casilla 0 borra la entrada y no devuelve nada.
+    # La entrada se crea por comando; el clic con cursor vacio la borra sin
+    # devolver nada al jugador (filtro de referencia).
+    rc.cmd(f"linepipes port {pos(pipe)} west extract add minecraft:diamond")
+    time.sleep(0.2)
+    entries_before_click = filter_items(rc, pipe, "west", "Extract")
     clicked = bot.cmd("CLICK_AT 0")
     entries_after_click = filter_items(rc, pipe, "west", "Extract")
     after_click = player_items(rc)
-    bot.cmd("SHIFT minecraft:diamond")
+    rc.cmd(f"linepipes port {pos(pipe)} west extract add minecraft:diamond")
+    time.sleep(0.2)
     bot.cmd("CLOSE")
     time.sleep(0.2)
+    # Alejarse para que el bot en supervivencia no recoja los drops de la prueba.
+    rc.cmd(f"tp {BOT_NAME} 2.5 110 20.5")
     entries_saved = filter_items(rc, pipe, "west", "Extract")
     nbt = rc.cmd(f"data get block {pos(pipe)} PortFilters.west.Extract")
     # Romper la tuberia: el puerto pasa al bloque suelto y NUNCA cae un diamante.
@@ -81,8 +89,6 @@ def test_c_filters(rc, bot, check):
     time.sleep(0.45)
     loose = rc.cmd(f"execute if block {pos(pipe)} linepipes:loose_attachment")
     loose_filter = filter_items(rc, pipe, "west", "Extract")
-    # Los port items llevan el filtro de referencia en su NBT: se comprueba
-    # Item.id de nivel superior, no cualquier id del texto NBT.
     loose_has_diamond = has_drop(rc, pipe, "minecraft:diamond")
     # Romper tambien el bloque suelto: suelta el puerto, nunca un diamante.
     rc.cmd("kill @e[type=minecraft:item,x=1,y=100,z=0,distance=..10]")
@@ -100,24 +106,154 @@ def test_c_filters(rc, bot, check):
     time.sleep(0.3)
     uninstall_diamond = has_drop(rc, pipe, "minecraft:diamond")
     uninstall_port = has_drop(rc, pipe, "linepipes:iron_port")
-    ok = (opened.get("ok") and shifted.get("ok") and before.get("minecraft:diamond") == 5
-          and after_shift.get("minecraft:diamond") == 5
-          and ("minecraft:diamond", 1) in entries_after_shift
+    ok = (opened.get("ok") and before.get("minecraft:diamond") == 5
+          and entries_before_click == [("minecraft:diamond", 1)]
           and clicked.get("ok") and entries_after_click == []
           and after_click.get("minecraft:diamond") == 5
-          and ("minecraft:diamond", 1) in entries_saved
+          and entries_saved == [("minecraft:diamond", 1)]
           and "Reference: 1b" in nbt
           and "passed" in loose
           and ("minecraft:diamond", 1) in loose_filter
           and not loose_has_diamond
           and not after_loose_diamond and after_loose_port
           and not uninstall_diamond and uninstall_port)
-    check("C: filtro por GUI guarda copia sin tocar el inventario, quitar solo borra, y romper/suelto/desinstalar nunca tira el item",
-          ok, f"before={before} after_shift={after_shift} entries={entries_after_shift} "
-              f"after_click={entries_after_click} click_inv={after_click} saved={entries_saved} "
+    check("C: filtro por GUI es referencia (clic vacio solo borra sin tocar inventario) y romper/suelto/desinstalar nunca tira el item",
+          ok, f"before={before} entries={entries_before_click}/{entries_after_click} "
+              f"click_inv={after_click} saved={entries_saved} "
               f"loose={loose!r} loose_filter={loose_filter} loose_diamond={loose_has_diamond} "
               f"after_loose_diamond={after_loose_diamond} after_loose_port={after_loose_port} "
               f"uninstall_diamond={uninstall_diamond} uninstall_port={uninstall_port} nbt={nbt[:160]!r}")
+
+
+def setup_click_fixture(rc, creative=False):
+    clean(rc)
+    rc.cmd("setblock 2 99 0 minecraft:stone")
+    pipe = (1, 100, 0)
+    chest = (0, 100, 0)
+    rc.cmd(f"setblock {pos(chest)} minecraft:chest")
+    rc.cmd(f"setblock {pos(pipe)} linepipes:line_pipe")
+    rc.cmd(f"linepipes port {pos(pipe)} west install iron")
+    rc.cmd(f"linepipes arrow {pos(pipe)} west in")
+    rc.cmd(f"linepipes port {pos(pipe)} west extract clear")
+    rc.cmd(f"linepipes port {pos(pipe)} west extract add minecraft:iron_ingot")
+    rc.cmd("gamemode creative LpGuiBot" if creative else "gamemode survival LpGuiBot")
+    rc.cmd(f"tp {BOT_NAME} 2.5 100 0.5 90 0")
+    rc.cmd(f"clear {BOT_NAME}")
+    give_bot(rc, "minecraft:diamond", 5, 9)   # menu slot 6 = inventario principal 0
+    rc.cmd(f"item replace entity {BOT_NAME} hotbar.0 with minecraft:gold_ingot 16")
+    time.sleep(0.3)
+    return pipe
+
+
+def reset_filter(rc, pipe, item="minecraft:iron_ingot"):
+    rc.cmd(f"linepipes port {pos(pipe)} west extract clear")
+    rc.cmd(f"linepipes port {pos(pipe)} west extract add {item}")
+    time.sleep(0.14)
+
+
+def test_c_click_types(rc, bot, check):
+    """Recorre cada ClickType de Minecraft sobre un indice de filtro."""
+    pipe = setup_click_fixture(rc, creative=False)
+    baseline = player_items(rc)
+    opened = bot.cmd(f"OPEN {pos(pipe)} 4")
+    results = {}
+    # PICKUP con cursor vacio: limpia el filtro y no toca inventario.
+    reset_filter(rc, pipe)
+    r = bot.cmd("CLICK_MODE 0 0 0")
+    results["pickup_empty"] = (filter_items(rc, pipe, "west", "Extract") == []
+                               and player_items(rc) == baseline)
+    # PICKUP con 1 diamante real en el cursor sobre filtro con hierro:
+    # el filtro guarda copia del diamante; el cursor/inventario no cambian
+    # (antes el diamante desaparecia y aparecia 1 lingote de hierro).
+    reset_filter(rc, pipe)
+    bot.cmd("CLICK_AT 6 0")                # recoge los 5 diamantes al cursor
+    bot.cmd("CLICK_MODE 0 0 0")            # clic izquierdo sobre filtro 0
+    mid_filter = filter_items(rc, pipe, "west", "Extract")
+    mid_drop = player_items(rc)
+    bot.cmd("CLICK_AT 6 0")                # devuelve el cursor a su slot
+    inv_after_pickup = player_items(rc)
+    results["pickup_carried"] = (
+        mid_filter == [("minecraft:diamond", 1)]
+        and mid_drop == {"minecraft:gold_ingot": 16}   # los 5 diamantes siguen en el cursor
+        and inv_after_pickup == baseline
+        and "minecraft:iron_ingot" not in inv_after_pickup)
+    # SWAP (tecla numerica, boton 0 = hotbar 0): copia el oro de la hotbar sin
+    # consumirlo; antes ClickType.SWAP gastaba 1 lingote (16 -> 15).
+    reset_filter(rc, pipe)
+    r = bot.cmd("CLICK_MODE 0 0 2")
+    results["swap"] = (filter_items(rc, pipe, "west", "Extract")
+                       == [("minecraft:gold_ingot", 1)]
+                       and player_items(rc) == baseline
+                       and (r.get("slots") or {}).get("33") == "gold_ingot x16")
+    # QUICK_MOVE (shift-clic) no hace nada desde el inventario ni desde el filtro.
+    reset_filter(rc, pipe)
+    bot.cmd("SHIFT minecraft:diamond")
+    bot.cmd("CLICK_MODE 0 0 1")
+    results["quick_move"] = (filter_items(rc, pipe, "west", "Extract")
+                             == [("minecraft:iron_ingot", 1)]
+                             and player_items(rc) == baseline)
+    # PICKUP_ALL (doble clic) y QUICK_CRAFT (arrastre) se ignoran en filtros.
+    reset_filter(rc, pipe)
+    bot.cmd("CLICK_MODE 0 0 6")
+    results["pickup_all"] = (filter_items(rc, pipe, "west", "Extract")
+                             == [("minecraft:iron_ingot", 1)]
+                             and player_items(rc) == baseline)
+    reset_filter(rc, pipe)
+    bot.cmd("CLICK_MODE 0 0 5")
+    bot.cmd("CLICK_MODE 0 1 5")
+    bot.cmd("CLICK_MODE 0 2 5")
+    results["quick_craft"] = (filter_items(rc, pipe, "west", "Extract")
+                              == [("minecraft:iron_ingot", 1)]
+                              and player_items(rc) == baseline)
+    # THROW limpia el filtro sin tocar el inventario.
+    reset_filter(rc, pipe)
+    bot.cmd("CLICK_MODE 0 0 4")
+    results["throw"] = (filter_items(rc, pipe, "west", "Extract") == []
+                        and player_items(rc) == baseline)
+    bot.cmd("CLOSE")
+    time.sleep(0.2)
+    final_inv = player_items(rc)
+    drops_after = drops(rc, pipe, radius=6)
+    ok = (opened.get("ok") and all(results.values())
+          and final_inv == baseline and drops_after == {})
+    check("C r2 ClickType: PICKUP/SWAP/QUICK_MOVE/THROW/PICKUP_ALL/QUICK_CRAFT sobre un filtro dejan el inventario del jugador idéntico (sin perdida ni duplicado)",
+          ok, f"baseline={baseline} caso={results} final={final_inv} drops={drops_after} slots={opened.get('slotCount')}")
+
+
+def test_c_click_types_creative(rc, bot, check):
+    pipe = setup_click_fixture(rc, creative=True)
+    baseline = player_items(rc)
+    opened = bot.cmd(f"OPEN {pos(pipe)} 4")
+    # CLONE (clic central en creativo) con filtro ocupado y hotbar con oro:
+    # copia el oro al filtro sin crear items para el cursor/inventario.
+    reset_filter(rc, pipe)
+    r = bot.cmd("CLICK_MODE 0 2 3")
+    cloned = filter_items(rc, pipe, "west", "Extract")
+    inv_clone = player_items(rc)
+    clone_ok = (cloned == [("minecraft:gold_ingot", 1)]
+                and inv_clone == baseline
+                and (r.get("slots") or {}).get("33") == "gold_ingot x16")
+    # CLONE con filtro ocupado y hotbar vacia no debe clonar la entrada al
+    # cursor ni duplicar nada al cerrar.
+    for slot in range(9):
+        rc.cmd(f"item replace entity {BOT_NAME} hotbar.{slot} with minecraft:air")
+    time.sleep(0.25)
+    baseline_empty_hotbar = player_items(rc)
+    r2 = bot.cmd("CLICK_MODE 0 2 3")
+    after_clone = filter_items(rc, pipe, "west", "Extract")
+    bot.cmd("CLOSE")
+    time.sleep(0.25)
+    final_inv = player_items(rc)
+    drops_after = drops(rc, pipe, radius=6)
+    creative_ok = (after_clone == [("minecraft:gold_ingot", 1)]
+                   and final_inv == baseline_empty_hotbar
+                   and drops_after == {})
+    # Restaurar supervivencia para no afectar pruebas siguientes.
+    rc.cmd(f"gamemode survival {BOT_NAME}")
+    ok = opened.get("ok") and clone_ok and creative_ok
+    check("C r2 creativo: CLONE sobre un filtro no duplica items al cursor ni al inventario",
+          ok, f"baseline={baseline} clone={cloned} inv_clone={inv_clone} clone_ok={clone_ok} "
+              f"sin_hotbar={baseline_empty_hotbar} after={after_clone} final={final_inv} drops={drops_after} r2={r2.get('changed')}")
 
 
 def test_c_migration(rc, check):
@@ -161,6 +297,16 @@ def static_checks(check):
         problems.append("PortMenu sigue gastando el item del jugador")
     if "ReferenceFilterSlot" not in menu:
         problems.append("PortMenu sin slot de referencia")
+    for needle in ("void clicked(int slotId, int button, ClickType clickType, Player player)",
+                   "case PICKUP", "case QUICK_MOVE", "case SWAP", "case CLONE",
+                   "case THROW", "case PICKUP_ALL", "case QUICK_CRAFT",
+                   "instanceof ServerLevel", "quickMoveStack(Player player, int index) {\n        return ItemStack.EMPTY;",
+                   "public boolean mayPickup(Player player) {\n            return false;",
+                   "public boolean mayPlace(ItemStack stack) {\n            return false;"):
+        if needle not in menu:
+            problems.append(f"PortMenu sin {needle[:40]}")
+    if "moveIntoFilter" in menu:
+        problems.append("PortMenu sigue moviendo items al filtro por quickMoveStack")
     if 'tag.putBoolean("Reference", true)' not in read("PortFilter.java"):
         problems.append("PortFilter no marca Reference")
     if "Containers.dropItemStack" in pipe[pipe.find("public void dropFilters"):pipe.find("public void dropFilters") + 1200]:
@@ -183,10 +329,14 @@ def main():
             bot = PortBot()
             try:
                 test_c_filters(rc, bot, check)
+                test_c_click_types(rc, bot, check)
+                test_c_click_types_creative(rc, bot, check)
             finally:
                 bot.close()
         else:
             check("C: filtro por GUI", None, "OMITIDA: falta mineflayer")
+            check("C r2 ClickType filtros", None, "OMITIDA: falta mineflayer")
+            check("C r2 creativo", None, "OMITIDA: falta mineflayer")
         test_c_migration(rc, check)
     finally:
         clean(rc)

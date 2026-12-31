@@ -5,11 +5,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Container;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
@@ -29,11 +28,14 @@ import net.minecraft.world.level.block.state.BlockState;
  * the priority and line order controls. Both filters stay stored separately
  * in the pipe, so turning the arrow with the wrench never loses either list.
  *
- * <p>Filter slots are reference-only entries: clicking or shift-clicking
- * stores a copy without consuming the player's item, and removing an entry
- * only deletes it. The header shows the face and neighbour inventory, and the
- * subtitle shows the port tier and effective speed (minimum of pipe tier and
- * port tier).
+ * <p>Filter slots are reference-only entries (filtros fantasma): clicked()
+ * handles every ClickType on a filter index server-side without touching the
+ * player's cursor or inventory; PICKUP stores a copy of the carried item (or
+ * clears with an empty cursor), SWAP/CLONE copy a hotbar item, THROW clears,
+ * and QUICK_MOVE/PICKUP_ALL/QUICK_CRAFT are ignored. quickMoveStack() never
+ * moves items into or out of filters. The header shows the face and neighbour
+ * inventory, and the subtitle shows the port tier and effective speed
+ * (minimum of pipe tier and port tier).
  */
 public class PortMenu extends AbstractContainerMenu {
     public static final int PANEL_W = 200;
@@ -134,16 +136,16 @@ public class PortMenu extends AbstractContainerMenu {
         this.data = new SimpleContainerData(DATA_COUNT);
 
         BlockEntity entity = inventory.player.level().getBlockEntity(pipePos);
-        Container extract;
-        Container insert;
+        PortFilter extract;
+        PortFilter insert;
         if (entity instanceof PipeBlockEntity pipe) {
             extract = pipe.extractFilter(face);
             insert = pipe.insertFilter(face);
         } else {
-            extract = new SimpleContainer(PortFilter.MAX_SIZE);
-            insert = new SimpleContainer(PortFilter.MAX_SIZE);
+            extract = new PortFilter(() -> { }, PortFilter.MAX_SIZE);
+            insert = new PortFilter(() -> { }, PortFilter.MAX_SIZE);
         }
-        Container active = extracting ? extract : insert;
+        PortFilter active = extracting ? extract : insert;
 
         int filterSlots = filterSlots();
         int cols = portTier.filterCols();
@@ -329,100 +331,124 @@ public class PortMenu extends AbstractContainerMenu {
         return true;
     }
 
+    /**
+     * Filtros fantasma: todo clic sobre un indice de filtro se resuelve solo
+     * en el servidor sin pasar por {@code AbstractContainerMenu.doClick}.
+     * El inventario/cursor del jugador nunca se modifica; el filtro guarda
+     * como maximo una copia de referencia de 1 item.
+     */
+    @Override
+    public void clicked(int slotId, int button, ClickType clickType, Player player) {
+        if (!isFilterSlot(slotId)) {
+            super.clicked(slotId, button, clickType, player);
+            return;
+        }
+        // Validacion de servidor: el cliente no altera slots por su cuenta y
+        // el puerto/tuberia deben seguir existiendo y al alcance.
+        if (!(player.level() instanceof ServerLevel level)
+            || !stillValid(player)
+            || !(level.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe)
+            || !pipe.hasPort(face)) {
+            return;
+        }
+        switch (clickType) {
+            case PICKUP -> {
+                ItemStack carried = this.getCarried();
+                writeFilterSlot(slotId, carried.isEmpty() ? ItemStack.EMPTY : carried);
+            }
+            case QUICK_MOVE -> {
+                // Shift-clic: no hace nada sobre un filtro.
+            }
+            case PICKUP_ALL -> {
+                // Doble clic: se ignora sobre los filtros.
+            }
+            case QUICK_CRAFT -> {
+                // Arrastre: se ignora sobre los filtros.
+            }
+            case SWAP -> {
+                if (button >= 0 && button < Inventory.getSelectionSize()) {
+                    writeFilterSlot(slotId, player.getInventory().getItem(button));
+                }
+            }
+            case CLONE -> {
+                ItemStack source = this.getCarried();
+                if (source.isEmpty() && button >= 0 && button < Inventory.getSelectionSize()) {
+                    source = player.getInventory().getItem(button);
+                }
+                if (source.isEmpty()) {
+                    for (int hotbar = 0; hotbar < Inventory.getSelectionSize(); hotbar++) {
+                        ItemStack candidate = player.getInventory().getItem(hotbar);
+                        if (!candidate.isEmpty()) {
+                            source = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (!source.isEmpty()) {
+                    writeFilterSlot(slotId, source);
+                }
+            }
+            case THROW -> writeFilterSlot(slotId, ItemStack.EMPTY);
+            default -> {
+                // Cualquier otro clic sobre un filtro se ignora.
+            }
+        }
+    }
+
+    private boolean isFilterSlot(int slotId) {
+        return slotId >= 0 && slotId < filterSlots() && slotId < slots.size()
+            && slots.get(slotId) instanceof ReferenceFilterSlot;
+    }
+
+    /** Escribe una copia de 1 item (o vacia) en el filtro sin tocar al jugador. */
+    private void writeFilterSlot(int slotId, ItemStack source) {
+        if (!isFilterSlot(slotId)) {
+            return;
+        }
+        ReferenceFilterSlot slot = (ReferenceFilterSlot) slots.get(slotId);
+        ItemStack single = ItemStack.EMPTY;
+        if (source != null && !source.isEmpty()) {
+            single = source.copy();
+            single.setCount(1);
+        }
+        slot.filter().setItem(slot.getSlotIndex(), single);
+        slot.setChanged();
+        broadcastChanges();
+    }
+
+    /**
+     * Shift-clic nunca mueve items hacia o desde un filtro de referencia.
+     */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        int filterSlots = filterSlots();
-        if (index < 0 || index >= slots.size()) {
-            return ItemStack.EMPTY;
-        }
-        Slot slot = slots.get(index);
-        if (!slot.hasItem()) {
-            return ItemStack.EMPTY;
-        }
-        ItemStack stack = slot.getItem();
-        if (index < filterSlots) {
-            // Un filtro es solo una referencia: sacarlo del menu lo borra y no
-            // devuelve ningun item al jugador.
-            slot.set(ItemStack.EMPTY);
-            return ItemStack.EMPTY;
-        }
-        return moveIntoFilter(player, slot, stack);
+        return ItemStack.EMPTY;
     }
 
     /**
-     * Shift-click from the player inventory into the visible filter slots of
-     * the active mode (3, 6, 9 or 15 depending on the port tier). One real item
-     * is moved as a filter entry (never the whole stack, never a copy) and an
-     * item already present in the visible list is not duplicated. If the
-     * visible list is full nothing moves.
-     */
-    private ItemStack moveIntoFilter(Player player, Slot source, ItemStack stack) {
-        if (stack.isEmpty()) {
-            return ItemStack.EMPTY;
-        }
-        int filterSlots = filterSlots();
-        PipeBlockEntity pipe = player.level() instanceof ServerLevel level
-            && level.getBlockEntity(pipePos) instanceof PipeBlockEntity be ? be : null;
-        PortFilter filter = pipe == null ? null
-            : (extracting ? pipe.extractFilter(face) : pipe.insertFilter(face));
-        if (filter != null) {
-            for (int slot = 0; slot < filterSlots; slot++) {
-                ItemStack entry = filter.getItem(slot);
-                if (entry.isEmpty()) {
-                    continue;
-                }
-                boolean same = filter.isMatchNbt()
-                    ? ItemStack.isSameItemSameTags(entry, stack)
-                    : ItemStack.isSameItem(entry, stack);
-                if (same) {
-                    return ItemStack.EMPTY;
-                }
-            }
-        } else {
-            for (int slot = 0; slot < filterSlots; slot++) {
-                ItemStack entry = slots.get(slot).getItem();
-                if (!entry.isEmpty() && ItemStack.isSameItemSameTags(entry, stack)) {
-                    return ItemStack.EMPTY;
-                }
-            }
-        }
-        int empty = -1;
-        for (int slot = 0; slot < filterSlots; slot++) {
-            if (!slots.get(slot).hasItem()) {
-                empty = slot;
-                break;
-            }
-        }
-        if (empty < 0) {
-            return ItemStack.EMPTY;
-        }
-        Slot target = slots.get(empty);
-        ItemStack single = stack.copy();
-        single.setCount(1);
-        // Copia de referencia: el inventario del jugador no cambia.
-        target.set(single);
-        target.setChanged();
-        return single.copy();
-    }
-
-    /**
-     * Slot de filtro solo de referencia: clic con un item guarda una copia de
-     * 1 sin gastar el cursor; clic sobre una entrada la borra sin devolverla;
-     * Shift+clic desde el inventario guarda la copia sin mover el original.
+     * Slot de filtro solo de referencia: no se puede recoger con mayPickup y
+     * su getItem solo sirve para dibujar la entrada; los clics reales pasan
+     * por {@link #clicked(int, int, ClickType, Player)}.
      */
     private static final class ReferenceFilterSlot extends Slot {
-        ReferenceFilterSlot(Container container, int slot, int x, int y) {
+        private final PortFilter filter;
+
+        ReferenceFilterSlot(PortFilter container, int slot, int x, int y) {
             super(container, slot, x, y);
+            this.filter = container;
+        }
+
+        PortFilter filter() {
+            return filter;
         }
 
         @Override
         public boolean mayPlace(ItemStack stack) {
-            return true;
+            return false;
         }
 
         @Override
         public boolean mayPickup(Player player) {
-            return true;
+            return false;
         }
 
         @Override
@@ -438,24 +464,6 @@ public class PortMenu extends AbstractContainerMenu {
             // Borra la entrada sin ponerla en el cursor.
             container.removeItem(getSlotIndex(), amount);
             return ItemStack.EMPTY;
-        }
-
-        @Override
-        public ItemStack safeInsert(ItemStack stack) {
-            return safeInsert(stack, stack.getCount());
-        }
-
-        @Override
-        public ItemStack safeInsert(ItemStack stack, int amount) {
-            if (stack.isEmpty() || amount <= 0 || !mayPlace(stack)) {
-                return stack;
-            }
-            if (!hasItem()) {
-                ItemStack single = stack.copy();
-                single.setCount(1);
-                container.setItem(getSlotIndex(), single);
-            }
-            return stack;
         }
 
         @Override

@@ -45,6 +45,10 @@ import model_templates as MT
 import liquid_geometry as LG
 SIDES = LG.SIDES
 
+SERVER_DIR = os.path.abspath(os.environ.get(
+    "LINEPIPES_SERVER_DIR", os.path.join(ROOT, "..", "server")))
+WORLD_DIR = os.path.abspath(os.environ.get(
+    "LINEPIPES_WORLD_DIR", os.path.join(SERVER_DIR, "world")))
 JAVA_DIR = os.path.join(ROOT, "src", "main", "java", "com", "connie", "linepipes")
 RES = os.path.join(ROOT, "src", "main", "resources")
 ASSETS = os.path.join(RES, "assets", "linepipes")
@@ -1446,8 +1450,8 @@ def test_jade_and_commands(rc, check):
                  and "modo off" in mode_off and "modo pull" in mode_pull
                  and "Puerto quitado" in remove and arm_none)
     log_problems = []
-    log_candidates = [os.path.join(ROOT, "..", "server", "server-v120.log"),
-                      os.path.join(ROOT, "..", "server", "logs", "latest.log")]
+    log_candidates = [os.path.join(SERVER_DIR, "server-v120.log"),
+                      os.path.join(SERVER_DIR, "logs", "latest.log")]
     log_text = ""
     for path in log_candidates:
         if os.path.isfile(path):
@@ -1475,6 +1479,10 @@ def installed_ok(reply):
 # --- 8. Interaccion real con llave, cubeta y puerto (bot mineflayer) --------
 
 def test_live_use_wrench_bucket_port(rc, check):
+    if not bot_available():
+        check("H6-F1 interaccion en juego (bot mineflayer): la llave gira la flecha del liquido in<->out y con Shift quita el puerto; el item Puerto de liquido se instala con clic derecho sobre la cara junto al tanque; la cubeta de agua a la derecha anade minecraft:water al filtro de extraccion; el tanque de prueba se vacia a un cubo y se vuelve a llenar con el",
+              None, "OMITIDA: falta mineflayer")
+        return
     reset(rc)
     s = (20, Y, 36)
     pipe = (21, Y, 36)
@@ -1553,7 +1561,7 @@ def test_live_use_wrench_bucket_port(rc, check):
           and "minecraft:water" in filter_list
           and east_port and "Puertos de liquido: 2" in info_both and tank_bucket_ok)
     check("H6-F1 interaccion en juego (bot mineflayer): la llave gira la flecha del liquido in<->out y con Shift quita el puerto; el item Puerto de liquido se instala con clic derecho sobre la cara junto al tanque; la cubeta de agua a la derecha anade minecraft:water al filtro de extraccion; el tanque de prueba se vacia a un cubo y se vuelve a llenar con el",
-          ok if bot_available() else None,
+          ok,
           f"arm_out={arm_out} arm_in={arm_in} removed={removed} reinstall={reinstalled} east_port={east_port} tank_bucket={tank_bucket_ok}(drained={drained},refilled={refilled},held={held_after_drain[:160]!r}) filter={filter_nbt!r}/{filter_list!r} info_removed={info_removed.splitlines()[:2]} info_after={info_after.splitlines()[:2]} info_both={info_both.splitlines()[:2]}")
 
 

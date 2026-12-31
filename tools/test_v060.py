@@ -12,7 +12,7 @@ Cubre:
        y el despacho cambia de sentido;
      - la GUI muestra solo la vista activa (45 casillas: 9 filtro + 36 jugador),
        botones de la vista activa, prioridad/orden solo en insercion, rechazo de
-       controles de la otra vista y shift-clic a las 9 casillas visibles;
+       controles de la otra vista y shift-clic (QUICK_MOVE) no toca filtros;
      - los filtros de extraccion e insercion se conservan por separado al
        alternar el modo, y al quitar el puerto o romper el tubo caen todos los
        objetos de ambos filtros sin perdida ni duplicacion.
@@ -161,7 +161,7 @@ def test_single_view_layout_and_ellipsis(check):
     tier_shapes = {"copper": (1, 3), "iron": (2, 3), "gold": (3, 3), "netherite": (3, 5)}
     slot_fit = []
     grid_ok = ("EXTRACT_X" not in consts and "INSERT_X" not in consts
-               and "Container active = extracting ? extract : insert;" in menu_src
+               and "PortFilter active = extracting ? extract : insert;" in menu_src
                and "portTier.filterSlots()" in menu_src
                and "portTier.filterCols()" in menu_src
                and "filterGridX()" in menu_src)
@@ -474,11 +474,13 @@ def test_gui_insertion_single_view(rc, bot, check):
           and data.get("6") == 5 and data.get("7") == 7
           and slots.get("0") == "gold_ingot x1" and "1" not in slots
           and slots.get("3") == "diamond x3"
-          and shifted.get("ok") and shifted.get("changed")
-          and slots_shift.get("1") == "diamond x1" and slots_shift.get("3") == "diamond x3"
-          and insert_after == [("minecraft:gold_ingot", 1), ("minecraft:diamond", 1)]
+          and shifted.get("ok") and not shifted.get("changed")
+          and slots_shift.get("1") is None and slots_shift.get("0") == "gold_ingot x1"
+          and slots_shift.get("3") == "diamond x3"
+          and insert_after == [("minecraft:gold_ingot", 1)]
           and extract_after == [("minecraft:iron_ingot", 1)]
-          and back.get("ok") and insert_back == [("minecraft:gold_ingot", 1)]
+          and back.get("ok") and not back.get("changed")
+          and insert_back == [("minecraft:gold_ingot", 1)]
           and inv_back.get("minecraft:diamond") == 3
           and insert_white is False and extract_white is True
           and insert_meta is True and extract_meta is False
@@ -486,7 +488,7 @@ def test_gui_insertion_single_view(rc, bot, check):
           and cross_visual == INSERT and cross_extract_white is True and cross_extract_meta is False
           and v_paused == OFF and data_off.get("1") == 0
           and v_active == INSERT and data_on.get("1") == 1)
-    check("GUI insercion: unica columna, botones 1/4/5 y prioridad/orden 8..11, rechazo de extraccion, shift-clic a casilla visible y vuelta",
+    check("GUI insercion: unica columna, botones 1/4/5 y prioridad/orden 8..11, rechazo de extraccion, shift-clic no toca el filtro fantasma",
           ok, f"slotCount={opened.get('slotCount')} data={data} slots={slots} shift={slots_shift} "
               f"insert={insert_after}/{insert_back} extract={extract_after}/{extract_after} inv={inv_back} "
               f"flags={insert_white}/{extract_white}/{insert_meta}/{extract_meta} "
@@ -517,12 +519,12 @@ def test_quickmove_visible_filter_full(rc, bot, check):
     bot.cmd("CLOSE")
     ok = (not shifted.get("changed") and slots.get("3") == "netherite_ingot x2"
           and len(extract_after) == 3 and insert_after == []
-          and opened2.get("ok") and shifted2.get("changed")
-          and shifted2.get("slots", {}).get("0") == "netherite_ingot x1"
-          and insert_after2 == [("minecraft:netherite_ingot", 1)]
+          and opened2.get("ok") and not shifted2.get("changed")
+          and "0" not in (shifted2.get("slots") or {})
+          and insert_after2 == []
           and len(extract_after2) == 3
           and inv_after2.get("minecraft:netherite_ingot") == 2)
-    check("Filtro visible lleno (3/3) no usa el filtro oculto; al girar la flecha a insercion el mismo shift-clic usa la casilla 0 y conserva extraccion",
+    check("Shift-clic con filtro visible lleno (3/3) o tras girar la flecha no usa el filtro oculto ni mueve items a filtros",
           ok, f"extraccion_llena={len(extract_after)} insert1={insert_after} slots={slots} "
               f"insert2={insert_after2} extract2={len(extract_after2)} inv={inv_after2}")
 

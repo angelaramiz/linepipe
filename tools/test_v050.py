@@ -466,11 +466,12 @@ def test_gui_order_dispatch(rc, bot, check):
 
 
 # ---------------------------------------------------------------------------
-# 3. Shift-clic del inventario a filtros y de vuelta
+# 3. Shift-clic no toca filtros fantasma
 # ---------------------------------------------------------------------------
 
 def test_gui_shift_extract(rc, bot, check):
     setup_single_port(rc, mode="pull")
+    rc.cmd(f"linepipes port {pos(PIPE)} west extract add minecraft:iron_ingot")
     bot_reset(rc, bot)
     give_bot(rc, "minecraft:iron_ingot", 5, 9)
     time.sleep(0.25)
@@ -487,21 +488,22 @@ def test_gui_shift_extract(rc, bot, check):
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
+    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
           and slots.get("0") == "iron_ingot x1" and slots.get("3") == "iron_ingot x5"
           and extract_after == [("minecraft:iron_ingot", 1)] and insert_after == []
           and inv_after.get("minecraft:iron_ingot") == 5
           and not again.get("changed") and extract_again == extract_after
           and inv_again.get("minecraft:iron_ingot") == 5
-          and back.get("ok") and extract_back == []
+          and back.get("ok") and not back.get("changed") and extract_back == extract_after
           and inv_back.get("minecraft:iron_ingot") == 5)
-    check("Shift-clic inventario -> filtro visible de extraccion (copia de referencia, sin gastar inventario) y sacar la entrada solo la borra",
+    check("Shift-clic (QUICK_MOVE) en extraccion no mueve items hacia/desde el filtro fantasma ni toca el inventario",
           ok, f"slots={slots} extracto={extract_after}/{extract_again}/{extract_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
 
 def test_gui_shift_insert_priority(rc, bot, check):
     setup_single_port(rc, mode="push")
+    rc.cmd(f"linepipes port {pos(PIPE)} west insert add minecraft:gold_ingot")
     bot_reset(rc, bot)
     give_bot(rc, "minecraft:gold_ingot", 3, 9)
     time.sleep(0.25)
@@ -518,15 +520,15 @@ def test_gui_shift_insert_priority(rc, bot, check):
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
+    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
           and slots.get("0") == "gold_ingot x1" and slots.get("3") == "gold_ingot x3"
           and extract_after == [] and insert_after == [("minecraft:gold_ingot", 1)]
           and inv_after.get("minecraft:gold_ingot") == 3
           and not again.get("changed") and insert_again == insert_after
           and inv_again.get("minecraft:gold_ingot") == 3
-          and back.get("ok") and insert_back == []
+          and back.get("ok") and not back.get("changed") and insert_back == insert_after
           and inv_back.get("minecraft:gold_ingot") == 3)
-    check("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
+    check("Shift-clic (QUICK_MOVE) en modo insercion no toca el filtro ni duplica el item",
           ok, f"slots={slots} extraer={extract_after} insertar={insert_after}/{insert_again}/{insert_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
@@ -563,10 +565,6 @@ def test_gui_shift_full_fallback(rc, bot, check):
           ok, f"slots={slots} extraer={len(extract_after)} insertar={insert_after} "
               f"inventario={inv_after}/{inv_back}")
 
-
-# ---------------------------------------------------------------------------
-# 4. Quitar puerto agachado: al inventario o al suelo si esta lleno
-# ---------------------------------------------------------------------------
 
 def test_remove_port_to_inventory(rc, bot, check):
     setup_single_port(rc)
