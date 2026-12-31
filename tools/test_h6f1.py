@@ -1539,8 +1539,11 @@ def test_live_use_wrench_bucket_port(rc, check):
         bot.cmd(f"USE {d[0]} {d[1]} {d[2]} 1 0")
         time.sleep(0.3)
         refilled = tank_count(rc, d, "minecraft:water")
+        pipe_after = channel_amount(rc, pipe, "minecraft:water")
+        # Con el flujo local activo, el pulso natural puede llevar parte del
+        # agua recien devuelta al canal de la tuberia (mismo total 1000 mB).
         tank_bucket_ok = (drained == 0 and "minecraft:water_bucket" in held_after_drain
-                          and refilled == 1000)
+                          and refilled + pipe_after == 1000)
     finally:
         bot.close()
         rc.cmd("clear LpGuiBot")
@@ -1551,7 +1554,7 @@ def test_live_use_wrench_bucket_port(rc, check):
           and east_port and "Puertos de liquido: 2" in info_both and tank_bucket_ok)
     check("H6-F1 interaccion en juego (bot mineflayer): la llave gira la flecha del liquido in<->out y con Shift quita el puerto; el item Puerto de liquido se instala con clic derecho sobre la cara junto al tanque; la cubeta de agua a la derecha anade minecraft:water al filtro de extraccion; el tanque de prueba se vacia a un cubo y se vuelve a llenar con el",
           ok if bot_available() else None,
-          f"arm_out={arm_out} arm_in={arm_in} removed={removed} reinstall={reinstalled} east_port={east_port} tank_bucket={tank_bucket_ok} filter={filter_nbt!r}/{filter_list!r} info_removed={info_removed.splitlines()[:2]} info_after={info_after.splitlines()[:2]} info_both={info_both.splitlines()[:2]}")
+          f"arm_out={arm_out} arm_in={arm_in} removed={removed} reinstall={reinstalled} east_port={east_port} tank_bucket={tank_bucket_ok}(drained={drained},refilled={refilled},held={held_after_drain[:160]!r}) filter={filter_nbt!r}/{filter_list!r} info_removed={info_removed.splitlines()[:2]} info_after={info_after.splitlines()[:2]} info_both={info_both.splitlines()[:2]}")
 
 
 def main():

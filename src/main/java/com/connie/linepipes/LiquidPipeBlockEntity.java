@@ -211,7 +211,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     }
 
     public void markLiquidPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval) + 2L;
+        long next = now + Math.max(1, interval) * 2L + 2L;
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }
@@ -832,7 +832,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             int interval = tier() == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS
                 : LinePipes.TRANSFER_INTERVAL;
             for (int i = 0; i < 6; i++) {
-                nextPulseAt[i] = now + interval + 2L;
+                nextPulseAt[i] = now + interval * 2L + 2L;
             }
         }
     }

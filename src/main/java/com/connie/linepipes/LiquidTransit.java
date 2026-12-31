@@ -318,7 +318,7 @@ final class LiquidTransit {
             }
             long due = pipe.nextPulseAt(face);
             if (due <= 0L) {
-                pipe.setNextPulseAt(face, now + interval);
+                pipe.setNextPulseAt(face, now + interval * 2L);
                 continue;
             }
             if (now < due) {

@@ -124,8 +124,10 @@ def test_static_contract(check):
                    "instanceof AdapterBlock", "bottleneck"):
         if needle not in network_src:
             problems.append(f"LineNetwork sin {needle}")
-    if "int networkPerCycle = component.effectivePerCycle;" not in network_src:
-        problems.append("LineNetwork no aplica la capacidad efectiva del tramo mas lento")
+    transit_src = read(os.path.join(JAVA_DIR, "PipeTransit.java"))
+    if "effectiveBudget(level, origin)" not in transit_src \
+            or "effectivePerCycle" not in network_src:
+        problems.append("el transito local no aplica la capacidad efectiva del tramo mas lento")
     for needle in ("neighbourBlock instanceof AdapterBlock", "other.thickness() == ownThickness"):
         if needle not in pipe_src:
             problems.append(f"PipeBlock sin {needle}")
