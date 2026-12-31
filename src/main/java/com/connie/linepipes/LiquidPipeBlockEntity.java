@@ -55,8 +55,18 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     private final int[] orders = new int[6];
     private final Map<Direction, FluidFilter> extractFilters = new EnumMap<>(Direction.class);
     private final Map<Direction, FluidFilter> insertFilters = new EnumMap<>(Direction.class);
-    /** Huecos internos: 9 como maximo; solo los primeros channelCount() estan activos. */
+    /** Espejo por canal (total) para API/NBT clasico; los datos reales viven en secciones. */
     private final FluidStack[] channels = new FluidStack[PipeTier.MAX_LIQUID_CHANNELS];
+    public static final int LIQUID_FLOW_VERSION = 1;
+    /** Seccion 0 = centro; 1..6 = brazos por Direction.ordinal (R13). */
+    private final FluidStack[] centerSection = new FluidStack[PipeTier.MAX_LIQUID_CHANNELS];
+    private final FluidStack[][] armSections =
+        new FluidStack[PipeTier.MAX_LIQUID_CHANNELS][6];
+    private final long[] centerReadyAt = new long[PipeTier.MAX_LIQUID_CHANNELS];
+    private final long[][] armReadyAt = new long[PipeTier.MAX_LIQUID_CHANNELS][6];
+    private final byte[][] armLockDir = new byte[PipeTier.MAX_LIQUID_CHANNELS][6];
+    private final long[][] armLockUntil = new long[PipeTier.MAX_LIQUID_CHANNELS][6];
+    private final long[] nextPulseAt = new long[6];
 
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
@@ -78,9 +88,150 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             insertFilters.put(direction,
                 new FluidFilter(this::setChanged, PipeTier.COPPER.filterSlots()));
         }
+        clearAllSections();
+    }
+
+    private void clearAllSections() {
         for (int i = 0; i < channels.length; i++) {
             channels[i] = FluidStack.EMPTY;
+            centerSection[i] = FluidStack.EMPTY;
+            centerReadyAt[i] = 0L;
+            for (int f = 0; f < 6; f++) {
+                armSections[i][f] = FluidStack.EMPTY;
+                armReadyAt[i][f] = 0L;
+                armLockDir[i][f] = 0;
+                armLockUntil[i][f] = 0L;
+            }
         }
+    }
+
+    /** Fluido de una seccion (0 centro, 1..6 brazos). */
+    public FluidStack sectionFluid(int channel, int section) {
+        if (channel < 0 || channel >= channels.length) {
+            return FluidStack.EMPTY;
+        }
+        if (section == 0) {
+            FluidStack s = centerSection[channel];
+            return s == null ? FluidStack.EMPTY : s.copy();
+        }
+        int face = section - 1;
+        if (face < 0 || face >= 6) {
+            return FluidStack.EMPTY;
+        }
+        FluidStack s = armSections[channel][face];
+        return s == null ? FluidStack.EMPTY : s.copy();
+    }
+
+    public void setSectionFluid(int channel, int section, FluidStack stack, long readyAt) {
+        if (channel < 0 || channel >= channels.length) {
+            return;
+        }
+        FluidStack value = stack == null || stack.isEmpty() ? FluidStack.EMPTY : stack.copy();
+        if (section == 0) {
+            centerSection[channel] = value;
+            centerReadyAt[channel] = readyAt;
+            return;
+        }
+        int face = section - 1;
+        if (face >= 0 && face < 6) {
+            armSections[channel][face] = value;
+            armReadyAt[channel][face] = readyAt;
+        }
+    }
+
+    public long sectionReadyAt(int channel, int section) {
+        if (channel < 0 || channel >= channels.length) {
+            return 0L;
+        }
+        if (section == 0) {
+            return centerReadyAt[channel];
+        }
+        int face = section - 1;
+        return face >= 0 && face < 6 ? armReadyAt[channel][face] : 0L;
+    }
+
+    public void setArmFlow(int channel, Direction face, int dir, long untilTick) {
+        if (channel < 0 || channel >= channels.length || face == null) {
+            return;
+        }
+        armLockDir[channel][face.ordinal()] = (byte) dir;
+        armLockUntil[channel][face.ordinal()] = untilTick;
+    }
+
+    public int armFlowDir(int channel, Direction face) {
+        if (channel < 0 || channel >= channels.length || face == null) {
+            return 0;
+        }
+        return armLockDir[channel][face.ordinal()];
+    }
+
+    public long armLockUntil(int channel, Direction face) {
+        if (channel < 0 || channel >= channels.length || face == null) {
+            return 0L;
+        }
+        return armLockUntil[channel][face.ordinal()];
+    }
+
+    /** Reconstruye el espejo por canal (total de centro + brazos) sin mezclar fluidos. */
+    public void rebuildSectionMirror() {
+        for (int i = 0; i < channels.length; i++) {
+            FluidStack fluid = null;
+            int total = 0;
+            FluidStack center = centerSection[i];
+            if (center != null && !center.isEmpty()) {
+                fluid = center;
+                total += center.getAmount();
+            }
+            for (int f = 0; f < 6; f++) {
+                FluidStack arm = armSections[i][f];
+                if (arm == null || arm.isEmpty()) {
+                    continue;
+                }
+                if (fluid == null) {
+                    fluid = arm;
+                } else if (!fluid.isFluidEqual(arm)) {
+                    // No se mezcla: el sobrante incompatible no debe existir;
+                    // se conserva el del centro como tipo del canal.
+                    armSections[i][f] = FluidStack.EMPTY;
+                    continue;
+                }
+                total += arm.getAmount();
+            }
+            channels[i] = fluid == null || total <= 0 ? FluidStack.EMPTY
+                : new FluidStack(fluid, total);
+        }
+    }
+
+    public long nextPulseAt(Direction direction) {
+        return nextPulseAt[direction.ordinal()];
+    }
+
+    public void setNextPulseAt(Direction direction, long tick) {
+        nextPulseAt[direction.ordinal()] = Math.max(0L, tick);
+    }
+
+    public void markLiquidPulsesFrom(long now, int interval) {
+        long next = now + Math.max(1, interval) * 4L;
+        for (int i = 0; i < 6; i++) {
+            nextPulseAt[i] = next;
+        }
+    }
+
+    public void syncSections() {
+        rebuildSectionMirror();
+        super.setChanged();
+    }
+
+    /** True si toda el agua/fluido del canal esta vacio; limpia tipo residual. */
+    public void clearChannel(int channel) {
+        if (channel < 0 || channel >= channels.length) {
+            return;
+        }
+        centerSection[channel] = FluidStack.EMPTY;
+        for (int f = 0; f < 6; f++) {
+            armSections[channel][f] = FluidStack.EMPTY;
+        }
+        rebuildSectionMirror();
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, LiquidPipeBlockEntity pipe) {
@@ -89,12 +240,9 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         }
         pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
-        int quantum = PipeTier.GOLD_IMPULSE_TICKS;
-        int offset = Math.floorMod(pos.hashCode(), quantum);
-        if (time % quantum != offset) {
-            return;
-        }
-        LiquidNetwork.serve(server, pos, pipe);
+        // R1/R13: cada tick local de la tuberia (secciones por canal).
+        LiquidTransit.tick(server, pos, pipe, time);
+        LiquidTransit.naturalPulse(server, pos, pipe, time);
     }
 
     /** Avanza la oxidacion del Cobre de liquidos (visual, H8-F9) si no esta encerado. */
@@ -250,6 +398,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (input == null || input.isEmpty() || input.getAmount() <= 0) {
             return 0;
         }
+        rebuildSectionMirror();
         int capacity = channelCapacity();
         int active = Math.min(channelCount(), Math.max(1, maxChannels));
         int existing = -1;
@@ -269,17 +418,20 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (slot < 0) {
             return 0;
         }
-        int current = existing >= 0 ? channels[slot].getAmount() : 0;
+        int current = channels[slot] == null || channels[slot].isEmpty()
+            ? 0 : channels[slot].getAmount();
         int accepted = Math.min(Math.max(0, capacity - current), input.getAmount());
         if (accepted <= 0) {
             return 0;
         }
         if (!simulate) {
-            if (existing >= 0) {
-                channels[slot].grow(accepted);
+            FluidStack center = centerSection[slot];
+            if (center == null || center.isEmpty()) {
+                centerSection[slot] = new FluidStack(input, accepted);
             } else {
-                channels[slot] = new FluidStack(input, accepted);
+                centerSection[slot].grow(accepted);
             }
+            rebuildSectionMirror();
             super.setChanged();
         }
         return accepted;
@@ -290,20 +442,38 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (index < 0 || index >= channelCount() || maxAmount <= 0) {
             return FluidStack.EMPTY;
         }
-        FluidStack channel = channels[index];
-        if (channel == null || channel.isEmpty()) {
+        rebuildSectionMirror();
+        FluidStack total = channels[index];
+        if (total == null || total.isEmpty()) {
             return FluidStack.EMPTY;
         }
-        int taken = Math.min(maxAmount, channel.getAmount());
-        if (taken <= 0) {
-            return FluidStack.EMPTY;
-        }
-        FluidStack result = new FluidStack(channel, taken);
+        int want = Math.min(maxAmount, total.getAmount());
+        FluidStack result = new FluidStack(total, want);
         if (!simulate) {
-            channel.shrink(taken);
-            if (channel.getAmount() <= 0) {
-                channels[index] = FluidStack.EMPTY;
+            int remaining = want;
+            // Primero centro y luego brazos (compatibilidad con la API clasica).
+            FluidStack center = centerSection[index];
+            if (center != null && !center.isEmpty()) {
+                int take = Math.min(remaining, center.getAmount());
+                center.shrink(take);
+                remaining -= take;
+                if (center.getAmount() <= 0) {
+                    centerSection[index] = FluidStack.EMPTY;
+                }
             }
+            for (int f = 0; f < 6 && remaining > 0; f++) {
+                FluidStack arm = armSections[index][f];
+                if (arm == null || arm.isEmpty()) {
+                    continue;
+                }
+                int take = Math.min(remaining, arm.getAmount());
+                arm.shrink(take);
+                remaining -= take;
+                if (arm.getAmount() <= 0) {
+                    armSections[index][f] = FluidStack.EMPTY;
+                }
+            }
+            rebuildSectionMirror();
             super.setChanged();
         }
         return result;
@@ -700,6 +870,28 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         }
         tag.put("FluidPortFilters", filters);
 
+        rebuildSectionMirror();
+        tag.putInt("LiquidFlowVersion", LIQUID_FLOW_VERSION);
+        ListTag flowList = new ListTag();
+        for (int ch = 0; ch < channels.length; ch++) {
+            for (int sec = 0; sec < 7; sec++) {
+                FluidStack part = sec == 0 ? centerSection[ch] : armSections[ch][sec - 1];
+                if (part == null || part.isEmpty() || part.getAmount() <= 0) {
+                    continue;
+                }
+                String fid = FluidFilter.fluidId(part);
+                if (fid.isEmpty()) {
+                    continue;
+                }
+                CompoundTag fe = new CompoundTag();
+                fe.putInt("Channel", ch);
+                fe.putInt("Section", sec);
+                fe.putString("Fluid", fid);
+                fe.putInt("Amount", part.getAmount());
+                flowList.add(fe);
+            }
+        }
+        tag.put("LiquidFlow", flowList);
         ListTag channelList = new ListTag();
         // Se guardan los 9 huecos: los activos y los dormidos de NBT antiguo.
         for (int i = 0; i < channels.length; i++) {
@@ -799,9 +991,7 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             extractFilters.get(direction).setActiveSlots(slots);
             insertFilters.get(direction).setActiveSlots(slots);
         }
-        for (int i = 0; i < channels.length; i++) {
-            channels[i] = FluidStack.EMPTY;
-        }
+        clearAllSections();
         ListTag channelList = tag.getList("Channels", Tag.TAG_COMPOUND);
         int capacity = channelCapacity();
         int active = channelCount();
@@ -825,6 +1015,63 @@ public class LiquidPipeBlockEntity extends BlockEntity {
             }
             channels[index] = new FluidStack(fluid, amount);
         }
+        FluidStack[] legacySnapshot = new FluidStack[channels.length];
+        for (int i = 0; i < channels.length; i++) {
+            legacySnapshot[i] = channels[i] == null ? FluidStack.EMPTY : channels[i].copy();
+        }
+        boolean hasFlow = tag.contains("LiquidFlowVersion", Tag.TAG_INT);
+        if (hasFlow) {
+            ListTag flowList = tag.getList("LiquidFlow", Tag.TAG_COMPOUND);
+            for (int i = 0; i < flowList.size(); i++) {
+                CompoundTag entry = flowList.getCompound(i);
+                int ch = entry.getInt("Channel");
+                int sec = entry.getInt("Section");
+                if (ch < 0 || ch >= channels.length || sec < 0 || sec > 6) {
+                    continue;
+                }
+                ResourceLocation fluidId = ResourceLocation.tryParse(entry.getString("Fluid"));
+                Fluid fluid = fluidId == null ? null : BuiltInRegistries.FLUID.get(fluidId);
+                int amount = entry.getInt("Amount");
+                if (fluid == null || fluid == Fluids.EMPTY || amount <= 0) {
+                    continue;
+                }
+                FluidStack stack = new FluidStack(fluid, amount);
+                if (sec == 0) {
+                    centerSection[ch] = stack;
+                } else {
+                    armSections[ch][sec - 1] = stack;
+                }
+            }
+            rebuildSectionMirror();
+            boolean changedExternally = false;
+            for (int i = 0; i < channels.length; i++) {
+                FluidStack a = legacySnapshot[i] == null ? FluidStack.EMPTY : legacySnapshot[i];
+                FluidStack b = channels[i] == null ? FluidStack.EMPTY : channels[i];
+                if (a.isEmpty() != b.isEmpty() || (!a.isEmpty()
+                    && (a.getAmount() != b.getAmount() || !a.isFluidEqual(b)))) {
+                    changedExternally = true;
+                    break;
+                }
+            }
+            if (changedExternally) {
+                // Edicion externa/NBT clasico (p. ej. data merge Channels):
+                // resembrar las secciones en el centro sin perder mB.
+                clearAllSections();
+                for (int i = 0; i < channels.length; i++) {
+                    if (legacySnapshot[i] != null && !legacySnapshot[i].isEmpty()) {
+                        centerSection[i] = legacySnapshot[i].copy();
+                    }
+                }
+            }
+        } else {
+            // Migracion unica de LiquidPipeBlockEntity: Channels -> centro de cada seccion.
+            for (int i = 0; i < channels.length; i++) {
+                if (legacySnapshot[i] != null && !legacySnapshot[i].isEmpty()) {
+                    centerSection[i] = legacySnapshot[i].copy();
+                }
+            }
+        }
+        rebuildSectionMirror();
         lastMoved = tag.getInt("LastMoved");
         oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
     }
