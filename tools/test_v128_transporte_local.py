@@ -45,15 +45,20 @@ def static_checks(check):
     if "LineNetwork.serve(" in pbe:
         problems.append("PipeBlockEntity sigue llamando LineNetwork.serve")
     transit = read("PipeTransit.java")
-    for needle in ("TO_CENTER", "TO_EXIT", "HELD", "MAX_TRANSIT_HOPS", "RETRY_TICKS",
+    for needle in ("TO_CENTER", "TO_EXIT", "HELD", "maxTransitHops()", "RETRY_TICKS",
                    "retryHeldAll", "hasReachableSink", "bestDownstreamSink",
                    "arriveAdapter", "arriveEnder", "componentHasBranch",
                    "extractFromPort", "naturalPulse", "ArrayDeque<SinkScanNode>",
-                   "MAX_SINK_SCAN_HOPS = 512", "MAX_SINK_SCAN_NODES = 4096"):
+                   "sinkScanHops()", "sinkScanNodes()"):
         if needle not in transit:
             problems.append(f"PipeTransit sin {needle}")
     if "depth > 96 || seen.size() > 256" in transit:
         problems.append("PipeTransit conserva el corte 96/256 en reachableSinkCapacity")
+    config = read("LinePipesConfig.java")
+    if "DEFAULT_MAX_TRANSIT_HOPS = 1024" not in config or "DEFAULT_MAX_SINK_SCAN_HOPS = 1024" not in config:
+        problems.append("LinePipesConfig sin limites 1024 por defecto")
+    if "registerConfig(ModConfig.Type.SERVER, LinePipesConfig.SPEC)" not in read("LinePipes.java"):
+        problems.append("LinePipes no registra la config del servidor")
     for needle in ("void clicked(int slotId, int button, ClickType clickType, Player player)",
                    "case QUICK_MOVE", "moveIntoFilter"):
         if needle == "moveIntoFilter":

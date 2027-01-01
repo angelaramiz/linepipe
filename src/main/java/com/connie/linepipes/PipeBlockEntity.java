@@ -54,7 +54,13 @@ public class PipeBlockEntity extends BlockEntity {
     /** Cargas reales en transito/retenidas; cada una pertenece solo a esta tuberia. */
     private final List<TransitCargo> transit = new ArrayList<>();
     public static final int TRANSIT_NBT_VERSION = 1;
-    public static final int MAX_TRANSIT_HOPS = 256;
+    /** Valor por defecto historico del tope de saltos (configurable en servidor). */
+    public static final int DEFAULT_MAX_TRANSIT_HOPS = LinePipesConfig.DEFAULT_MAX_TRANSIT_HOPS;
+
+    /** Tope efectivo de saltos de transito segun la configuracion del servidor. */
+    public static int maxTransitHops() {
+        return LinePipesConfig.maxTransitHops();
+    }
     /** Extremo opuesto del enlace inalambrico (solo tuberias inalambricas). */
     @Nullable
     private GlobalPos wirelessPeer;

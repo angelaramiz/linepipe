@@ -1133,7 +1133,7 @@ public final class LineNetwork {
             int blocked = 0;
             for (TransitCargo cargo : infoPipe.transitSnapshot()) {
                 if (cargo.state == TransitCargo.State.HELD
-                    && (cargo.hops >= PipeBlockEntity.MAX_TRANSIT_HOPS
+                    && (cargo.hops >= PipeBlockEntity.maxTransitHops()
                         || cargo.blockedEpoch != Long.MIN_VALUE
                         && cargo.blockedEpoch == LineNetwork.topologyEpoch())) {
                     blocked++;

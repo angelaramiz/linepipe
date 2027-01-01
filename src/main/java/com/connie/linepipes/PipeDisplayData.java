@@ -190,7 +190,7 @@ public final class PipeDisplayData {
         int blocked = 0;
         for (TransitCargo cargo : pipe.transitSnapshot()) {
             if (cargo.state == TransitCargo.State.HELD
-                && (cargo.hops >= PipeBlockEntity.MAX_TRANSIT_HOPS
+                && (cargo.hops >= PipeBlockEntity.maxTransitHops()
                     || cargo.blockedEpoch != Long.MIN_VALUE
                     && cargo.blockedEpoch == LineNetwork.topologyEpoch())) {
                 blocked++;
