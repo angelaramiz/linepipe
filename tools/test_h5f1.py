@@ -7,7 +7,7 @@ Cubre:
      tier mejora el anterior con Perla/Ojo de Ender), loot, tag, nombres y
      textos en en_us/es_es/es_mx, contrato Java (grosor 1x, estado reducido,
      enlace NBT, familia unica, alias de migracion, LineNetwork con nodos por
-     dimension, Jade opcional aislado) y docs/version 1.2.0.
+     dimension, Jade opcional aislado) y docs/version 1.3.0.
   2. Servidor: alcances T1 (mismo chunk), T2 (3x3), T3 (5x5), T4 (toda la
      dimension) y T5 (interdimensional), con sus casos fuera de alcance y el
      alcance efectivo minimo entre extremos.
@@ -348,8 +348,8 @@ def test_static_contract(check):
     props = read(os.path.join(ROOT, "gradle.properties"))
     version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
     version = version_match.group(1) if version_match else None
-    if version != "1.2.0":
-        problems.append(f"mod_version={version} (esperado 1.2.0)")
+    if version != "1.3.0":
+        problems.append(f"mod_version={version} (esperado 1.3.0)")
     changelog = read(os.path.join(ROOT, "CHANGELOG.md"))
     if "## [1.1.0]" not in changelog:
         problems.append("CHANGELOG sin [1.1.0]")
@@ -370,7 +370,7 @@ def test_static_contract(check):
     out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in out:
         problems.append("check_models fallo: " + out[-200:])
-    check("H5-F1/H7-F1 estatico: 5 bloques/items Ender sin metal T1..T5, plantilla compartida, cadena de 5 recetas, loot, tag, textos en 3 idiomas, grosor 1x y estado reducido, alias de migracion, LineNetwork con nodos por dimension, Jade opcional aislado, version/docs 1.2.0 y check_models OK",
+    check("H5-F1/H7-F1 estatico: 5 bloques/items Ender sin metal T1..T5, plantilla compartida, cadena de 5 recetas, loot, tag, textos en 3 idiomas, grosor 1x y estado reducido, alias de migracion, LineNetwork con nodos por dimension, Jade opcional aislado, version/docs 1.3.0 y check_models OK",
           not problems, "; ".join(problems[:8]))
 
 
@@ -718,9 +718,11 @@ def test_jade_and_no_jade(rc, check):
     out_ok = "Estado del enlace: out_of_range" in out_body and "Enlace: " + OW in out_body
     # Carga aislada sin errores de clases Jade en el log del servidor.
     log_problems = []
-    log_path = os.path.join(ROOT, "..", "server", "server-v120.log")
+    log_path = os.path.join(ROOT, "..", "server", "run-current.log")
     if not os.path.isfile(log_path):
         log_path = os.path.join(ROOT, "..", "server", "logs", "latest.log")
+    if not os.path.isfile(log_path):
+        log_path = os.path.join(ROOT, "..", "server", "server-v120.log")
     if os.path.isfile(log_path):
         log = read(log_path)
         for needle in ("NoClassDefFoundError: snownee/jade", "ClassNotFoundException: snownee.jade",
@@ -729,8 +731,8 @@ def test_jade_and_no_jade(rc, check):
                 log_problems.append(f"log con error de clase Jade: {needle}")
         if jade_loaded and "com.connie.linepipes.JadePlugin" not in log and "JadePlugin" not in log:
             log_problems.append("log sin carga de JadePlugin con Jade instalado")
-        if "LinePipes 1.2.0 listo" not in log:
-            log_problems.append("log sin carga de LinePipes 1.2.0")
+        if "LinePipes 1.3.0 listo" not in log:
+            log_problems.append("log sin carga de LinePipes 1.3.0")
     if not jade_loaded and "Jade cargado: no" not in body:
         log_problems.append("sin Jade el comando no informa 'Jade cargado: no'")
     check("H5-F1 Jade opcional: /linepipes jade muestra metal, tier de alcance, enlace y estado linked/no_peer/out_of_range; con Jade real se registra JadePlugin y sin Jade el mod responde 'Jade cargado: no' sin errores de clases Jade en el log",

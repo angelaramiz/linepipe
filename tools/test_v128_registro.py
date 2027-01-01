@@ -4,7 +4,7 @@ Confirma si el aviso de Forge "registered twice" al abrir un guardado viejo
 viene de un item registrado dos veces en el codigo actual (bug) o solo de la
 migracion de ids inalambricos antiguos:
 
-  1. Registro actual: cada id de item (56) y de bloque (44) aparece una sola
+  1. Registro actual: cada id de item (57) y de bloque (45) aparece una sola
      vez en LinePipes.java, contando tanto ITEMS/BLOCKS.register directos como
      los helpers pipeItem/liquidPipeItem/wirelessPipeItem/pipeBlock/
      liquidPipeBlock/wirelessPipeBlock. La familia Ender actual es exactamente
@@ -54,13 +54,13 @@ def main():
     helper_blocks = re.findall(r'\b(?:pipeBlock|wirelessPipeBlock|liquidPipeBlock)\("([^"]+)"', lp)
     block_ids = direct_blocks + helper_blocks
     problems = []
-    if len(item_ids) != 56:
-        problems.append(f"items esperados 56, encontrados {len(item_ids)}")
+    if len(item_ids) != 57:
+        problems.append(f"items esperados 57, encontrados {len(item_ids)}")
     if len(set(item_ids)) != len(item_ids):
         dups = sorted({x for x in item_ids if item_ids.count(x) > 1})
         problems.append(f"items duplicados: {dups}")
-    if len(block_ids) != 44:
-        problems.append(f"bloques esperados 44, encontrados {len(block_ids)}")
+    if len(block_ids) != 45:
+        problems.append(f"bloques esperados 45, encontrados {len(block_ids)}")
     if len(set(block_ids)) != len(block_ids):
         dups = sorted({x for x in block_ids if block_ids.count(x) > 1})
         problems.append(f"bloques duplicados: {dups}")
@@ -70,7 +70,7 @@ def main():
             problems.append(f"{wid} en items x{item_ids.count(wid)}")
         if block_ids.count(wid) != 1:
             problems.append(f"{wid} en bloques x{block_ids.count(wid)}")
-    check("v1.2.8 registro actual sin duplicados: 56 ids de item y 44 de bloque unicos en LinePipes.java (directos + helpers), con wireless_line_pipe_t1..t5 una sola vez en items y bloques",
+    check("v1.2.8 registro actual sin duplicados: 57 ids de item y 45 de bloque unicos en LinePipes.java (directos + helpers), con wireless_line_pipe_t1..t5 una sola vez en items y bloques",
           not problems, "; ".join(problems[:8]))
 
     legacy = read("LegacyRegistryAliases.java")

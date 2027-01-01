@@ -257,13 +257,14 @@ def check_model_budget(check):
           f"presupuesto: {total_elements} elements escritos (limite <3073)")
     check(total_bytes < 4_000_000,
           f"presupuesto: {total_bytes} bytes de JSON de modelos (limite <4,000 KB)")
-    check(len(block_models) <= 98,
-          f"presupuesto: como maximo 98 plantillas JSON en models/block y hay {len(block_models)}")
+    check(len(block_models) <= 100,
+          f"presupuesto: como maximo 100 plantillas JSON en models/block y hay {len(block_models)}")
     check(total_elements <= 1214,
           f"presupuesto: como maximo 1,214 elements en plantillas y hay {total_elements}")
 
     # Todas las plantillas referenciadas existen y no sobran JSON obsoletos.
-    expected_files = {os.path.join("geo", "proxy.json"), os.path.join("geo", "test_tank.json")}
+    expected_files = {os.path.join("geo", "proxy.json"), os.path.join("geo", "test_tank.json"),
+                      "auto_crafting_bench.json", "auto_crafting_bench_active.json"}
     for geo in bindings().get("geometries", {}).values():
         for part_rl in geo["parts"].values():
             expected_files.add(part_rl.split(":", 1)[1].replace("block/", "", 1) + ".json")
@@ -288,14 +289,14 @@ def check_model_budget(check):
                         for value in state.get("variants", {}).values())
     dynamic_blocks = bindings().get("blocks", {})
     check(len(state_files) <= 58, f"presupuesto: como maximo 58 blockstates y hay {len(state_files)}")
-    extra_states = {"test_tank", "loose_attachment"}
+    extra_states = {"test_tank", "loose_attachment", "auto_crafting_bench"}
     check(len(state_files) == len(dynamic_blocks) + len(extra_states),
           f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + {sorted(extra_states)}")
     check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | extra_states,
           f"presupuesto: los blockstates no coinciden con los bloques enlazados + {sorted(extra_states)}")
     check(refs <= 1516, f"presupuesto: {refs} referencias de blockstate (limite <=1516)")
-    check(refs == len(state_files),
-          f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) y hay {refs}")
+    check(refs == len(state_files) + 7,
+          f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) + 7 de las variantes de la banca y hay {refs}")
     check(len(dynamic_blocks) <= 57,
           f"presupuesto: como maximo 57 bloques dinamicos enlazados y hay {len(dynamic_blocks)}")
     for block_id in dynamic_blocks:
@@ -2503,6 +2504,86 @@ def check_pipe_tier_java(check):
               f"%dx%d" % (tier["items"], tier["slots"], tier["rows"], tier["cols"]))
 
 
+def check_auto_crafting_bench(check):
+    """Valida el modelo, blockstate 16x16 y assets de la banca automatica H9."""
+    state_path = os.path.join(ASSETS, "blockstates", "auto_crafting_bench.json")
+    check(os.path.exists(state_path), "banca H9: falta blockstate auto_crafting_bench.json")
+    if os.path.exists(state_path):
+        state = load_json(os.path.join(ASSETS, "blockstates"), "auto_crafting_bench.json")
+        variants = state.get("variants", {})
+        check(len(variants) == 8, f"banca H9: blockstate debe tener 8 variantes (4 caras x activo) y tiene {len(variants)}")
+        expected = {}
+        for facing, yrot in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+            for active in ("false", "true"):
+                entry = {"model": f"{MOD}:block/auto_crafting_bench"
+                                  + ("_active" if active == "true" else "")}
+                if yrot:
+                    entry["y"] = yrot
+                expected[f"facing={facing},active={active}"] = entry
+        check(variants == expected, "banca H9: variantes de facing/active o rotaciones incorrectas")
+    texts = {
+        "top": f"{MOD}:block/auto_crafting_bench_top",
+        "top_active": f"{MOD}:block/auto_crafting_bench_top_active",
+        "front": f"{MOD}:block/auto_crafting_bench_front",
+        "front_active": f"{MOD}:block/auto_crafting_bench_front_active",
+        "side": f"{MOD}:block/auto_crafting_bench_side",
+    }
+    for name in ("top", "top_active", "front", "front_active", "side"):
+        check_png(check, f"textures/block/auto_crafting_bench_{name}.png", f"banca H9 {name}")
+    for model_name, top, front in (("auto_crafting_bench", texts["top"], texts["front"]),
+                                   ("auto_crafting_bench_active", texts["top_active"], texts["front_active"])):
+        path = os.path.join(ASSETS, "models", "block", model_name + ".json")
+        check(os.path.exists(path), f"banca H9: falta modelo {model_name}.json")
+        if os.path.exists(path):
+            model = load_json(os.path.join(ASSETS, "models", "block"), model_name + ".json")
+            tex = model.get("textures", {})
+            check(model.get("parent") == "minecraft:block/cube",
+                  f"banca H9: {model_name} debe ser un cubo 16x16")
+            check(tex.get("up") == top and tex.get("north") == front
+                  and tex.get("down") == texts["side"] and tex.get("south") == texts["side"]
+                  and tex.get("east") == texts["side"] and tex.get("west") == texts["side"],
+                  f"banca H9: texturas por cara inesperadas en {model_name}")
+    item_path = os.path.join(ASSETS, "models", "item", "auto_crafting_bench.json")
+    check(os.path.exists(item_path), "banca H9: falta modelo de item")
+    if os.path.exists(item_path):
+        item = load_json(os.path.join(ASSETS, "models", "item"), "auto_crafting_bench.json")
+        check(item.get("parent") == f"{MOD}:block/auto_crafting_bench",
+              "banca H9: el modelo de item debe heredar del bloque")
+    rec_path = os.path.join(RES, "data", MOD, "recipes", "auto_crafting_bench.json")
+    check(os.path.exists(rec_path), "banca H9: falta receta auto_crafting_bench.json")
+    if os.path.exists(rec_path):
+        rec = load_json(os.path.join(RES, "data", MOD, "recipes"), "auto_crafting_bench.json")
+        check(rec.get("type") == "minecraft:crafting_shaped"
+              and rec.get("pattern") == [" I ", "ICI", " I "]
+              and rec.get("key", {}).get("I", {}).get("item") == "minecraft:iron_ingot"
+              and rec.get("key", {}).get("C", {}).get("item") == "minecraft:crafting_table"
+              and rec.get("result", {}).get("item") == f"{MOD}:auto_crafting_bench"
+              and rec.get("result", {}).get("count") == 1,
+              "banca H9: receta de supervivencia inesperada")
+    loot_path = os.path.join(RES, "data", MOD, "loot_tables", "blocks", "auto_crafting_bench.json")
+    check(os.path.exists(loot_path), "banca H9: falta loot table")
+    if os.path.exists(loot_path):
+        loot = load_json(os.path.join(RES, "data", MOD, "loot_tables", "blocks"), "auto_crafting_bench.json")
+        entries = loot.get("pools", [{}])[0].get("entries", [])
+        check(any(e.get("name") == f"{MOD}:auto_crafting_bench" for e in entries),
+              "banca H9: la loot table no suelta la banca")
+    lang_dir = os.path.join(ASSETS, "lang")
+    langs = {name: load_json(lang_dir, name + ".json") for name in ("en_us", "es_es", "es_mx")}
+    required = ["block.linepipes.auto_crafting_bench", "container.linepipes.auto_crafting_bench",
+                "linepipes.bench.pattern", "linepipes.bench.input", "linepipes.bench.output",
+                "linepipes.bench.status", "linepipes.bench.status.sin_receta",
+                "linepipes.bench.status.receta_invalida", "linepipes.bench.status.fabricando",
+                "linepipes.bench.status.faltan_ingredientes", "linepipes.bench.status.salida_llena",
+                "linepipes.bench.status.objetivo_alcanzado", "linepipes.bench.status.apagada_redstone",
+                "linepipes.bench.redstone.ignore", "linepipes.bench.redstone.on",
+                "linepipes.bench.redstone.off", "linepipes.bench.continuous.on",
+                "linepipes.bench.continuous.off"]
+    for key in required:
+        check(all(key in langs[name] for name in langs), f"banca H9: falta traduccion {key}")
+    check(langs["es_es"].get("block.linepipes.auto_crafting_bench") != langs["en_us"].get("block.linepipes.auto_crafting_bench"),
+          "banca H9: nombre sin traducir en es_es")
+
+
 def main():
     errors = []
     checks = 0
@@ -2542,6 +2623,7 @@ def main():
     check_wireless(check)
     check_liquids(check)
     check_model_budget(check)
+    check_auto_crafting_bench(check)
 
     # --- Renderizador del puerto: cada Direction en su cara geometrica y collar por tier
     check_renderer_directions(check)
@@ -2664,7 +2746,7 @@ def main():
         for message in errors:
             print("  -", message)
         return 1
-    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 5 tuberias Ender unificadas, 20 tuberias de liquidos multi-canal (1x-16x) y tanque de prueba (modelos, flechas, renderizador, recetas, loot e idiomas).")
+    print(f"OK: {checks} comprobaciones de 4 tiers fisicos, 5 tuberias Ender unificadas, 20 tuberias de liquidos multi-canal (1x-16x), tanque de prueba y banca automatica H9 (modelos, flechas, renderizador, recetas, loot e idiomas).")
     return 0
 
 

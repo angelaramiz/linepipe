@@ -80,6 +80,12 @@ public final class LinePipesCommand {
             "Fluido invalido: usa un id de fluido (minecraft:water, minecraft:lava) o un contenedor (minecraft:water_bucket)."));
     private static final SimpleCommandExceptionType NOT_TANK =
         new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene un tanque de prueba (linepipes:test_tank)."));
+    private static final SimpleCommandExceptionType NOT_BENCH =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una banca automatica (linepipes:auto_crafting_bench)."));
+    private static final SimpleCommandExceptionType BAD_BENCH_TARGET =
+        new SimpleCommandExceptionType(Component.literal("Objetivo invalido: usa un entero >= 1."));
+    private static final SimpleCommandExceptionType BAD_BENCH_REDSTONE =
+        new SimpleCommandExceptionType(Component.literal("Modo de redstone invalido: ignore, on u off."));
 
     private LinePipesCommand() {
     }
@@ -92,6 +98,25 @@ public final class LinePipesCommand {
         root.then(Commands.literal("info")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::info)));
+
+        root.then(Commands.literal("bench")
+            .then(Commands.literal("info")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .executes(LinePipesCommand::benchInfo)))
+            .then(Commands.literal("target")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("value", IntegerArgumentType.integer())
+                        .executes(LinePipesCommand::benchTarget))))
+            .then(Commands.literal("redstone")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("mode", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                            new String[]{"ignore", "on", "off"}, builder))
+                        .executes(LinePipesCommand::benchRedstone))))
+            .then(Commands.literal("continuous")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("value", BoolArgumentType.bool())
+                        .executes(LinePipesCommand::benchContinuous)))));
 
         root.then(Commands.literal("run")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1190,4 +1215,65 @@ public final class LinePipesCommand {
             "Tanque: " + total + " mB de " + fluidId + "."), false);
         return total;
     }
+
+    private static AutoCraftingBenchBlockEntity benchAt(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(context.getSource().getLevel().getBlockEntity(pos) instanceof AutoCraftingBenchBlockEntity bench)) {
+            throw NOT_BENCH.create();
+        }
+        return bench;
+    }
+
+    private static int benchInfo(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        AutoCraftingBenchBlockEntity bench = benchAt(context);
+        String line = String.format(java.util.Locale.ROOT,
+            "Banca: estado=%s receta=%s progreso=%d/%d objetivo=%d existencias=%d completo=%s redstone=%s continuo=%s entradas=%d salidas=%d",
+            bench.status().id(), bench.recipeId().isEmpty() ? "-" : bench.recipeId(),
+            bench.progress(), bench.definition().craftTicks(), bench.target(), bench.stock(),
+            bench.stockKnown() ? "si" : "no", bench.redstoneMode().id(),
+            bench.continuous() ? "si" : "no", bench.inputSlotCount(), bench.outputSlotCount());
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+
+    private static int benchTarget(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        AutoCraftingBenchBlockEntity bench = benchAt(context);
+        int value = IntegerArgumentType.getInteger(context, "value");
+        if (!bench.setTarget(value)) {
+            throw BAD_BENCH_TARGET.create();
+        }
+        context.getSource().sendSuccess(() -> Component.literal(
+            Component.translatable("linepipes.message.bench_target_set", value).getString()), false);
+        return 1;
+    }
+
+    private static int benchRedstone(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        AutoCraftingBenchBlockEntity bench = benchAt(context);
+        String raw = StringArgumentType.getString(context, "mode");
+        BenchRedstoneMode mode = BenchRedstoneMode.byName(raw);
+        if (mode == null || raw.toLowerCase(java.util.Locale.ROOT).startsWith("ignore") && mode != BenchRedstoneMode.IGNORE) {
+            throw BAD_BENCH_REDSTONE.create();
+        }
+        if (!(raw.equalsIgnoreCase("ignore") || raw.equalsIgnoreCase("on")
+            || raw.equalsIgnoreCase("off") || raw.equalsIgnoreCase("signal")
+            || raw.equalsIgnoreCase("no_signal") || raw.equalsIgnoreCase("con_senal")
+            || raw.equalsIgnoreCase("sin_senal"))) {
+            throw BAD_BENCH_REDSTONE.create();
+        }
+        bench.setRedstoneMode(mode);
+        context.getSource().sendSuccess(() -> Component.literal(
+            Component.translatable("linepipes.message.bench_redstone_set", mode.id()).getString()), false);
+        return 1;
+    }
+
+    private static int benchContinuous(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        AutoCraftingBenchBlockEntity bench = benchAt(context);
+        boolean value = BoolArgumentType.getBool(context, "value");
+        bench.setContinuous(value);
+        context.getSource().sendSuccess(() -> Component.literal(
+            Component.translatable("linepipes.message.bench_continuous_set", value ? "on" : "off").getString()), false);
+        return 1;
+    }
+
 }

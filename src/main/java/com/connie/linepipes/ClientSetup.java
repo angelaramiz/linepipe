@@ -20,6 +20,7 @@ public final class ClientSetup {
         event.enqueueWork(() -> {
             MenuScreens.register(LinePipes.PORT_MENU.get(), PortScreen::new);
             MenuScreens.register(LinePipes.ENDER_MENU.get(), EnderScreen::new);
+            MenuScreens.register(LinePipes.AUTO_CRAFTING_BENCH_MENU.get(), AutoCraftingBenchScreen::new);
         });
     }
 

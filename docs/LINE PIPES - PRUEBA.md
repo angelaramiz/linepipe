@@ -2,6 +2,10 @@
 
 La prueba inicial (12 de diciembre de 2026) se hizo con `linepipes-0.1.0.jar`; las secciones del 27 de diciembre corresponden a las versiones `0.2.0` y `0.3.0`. El historial de versiones está en `../CHANGELOG.md`.
 
+## Pruebas v1.3.0 – Hito 9: Banca automática
+
+- **H9-F1 – Banca 3x3 (`tools/test_h9f1.py`, 6/6):** una sola banca (`auto_crafting_bench`, sin tiers), `AutoCraftingBenchDefinition.BASE` 10 ticks/9 entrada/64 por ingrediente/18 salida/9 fantasmas; recetas con forma (palos 4 planos → 8 palos), sin forma (tronco → 8 tablones), datapack con `/reload` (2 esmeraldas) y retirada del datapack; estados vacío/inválido/no compatible; GUI real con bot: fantasmas con PICKUP izquierdo/derecho copiando 1, QUICK_MOVE borrando, SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT no-op e inventario intacto, shift-clic a entrada y vuelta, rechazo de ajenos, retiro manual de salida y recuperación de sobrantes al cambiar receta; ruta completa cofre→puerto→tubería→puerto→banca→puerto→tubería→puerto→cofre (4 tablones → 8 palos exactos), sin puerto no conecta, puerto OFF corta y reactiva, extracción no saca ingredientes, producto propio/ajenos rechazados, filtros blanco/negro y meta NBT; faltan ingredientes, salida llena y parcial (62+8=70 palos), pastel no apilable con 3 cubetas restantes; persistencia de patrón/entrada/salida/progreso al descargar/recargar chunk; romper suelta 1 banca + contenido real sin fantasmas; quitar el puerto conserva la banca. `check_models.py` 18.807 comprobaciones OK.
+
 ## Pruebas v1.2.9 (31 de diciembre de 2026)
 
 - **Agregado – Herrumbre del Hierro y raspado (`tools/test_v129_iron_rust.py`):** `IronOxidation` 3 etapas, 24000 ticks (config), ciclo 10/15/20 ticks (1x 8 -> 5.33 -> 4 items/s medido en vivo), panal encierra/congela, hacha raspa Cobre/Hierro bajando una etapa o quitando cera, gasta 1 de durabilidad, no rompe ni abre GUI, etapa nueva no-op; round-robin local 4/4/4 con el cruce corroido; Oro/Netherite sin rust; NBT viejo carga como nueva.

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "linepipes:block/auto_crafting_bench_side",
+    "down": "linepipes:block/auto_crafting_bench_side",
+    "up": "linepipes:block/auto_crafting_bench_top_active",
+    "north": "linepipes:block/auto_crafting_bench_front_active",
+    "south": "linepipes:block/auto_crafting_bench_side",
+    "east": "linepipes:block/auto_crafting_bench_side",
+    "west": "linepipes:block/auto_crafting_bench_side"
+  }
+}

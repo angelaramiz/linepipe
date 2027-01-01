@@ -6,6 +6,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 La versión oficial está en `gradle.properties` (`mod_version`). Este archivo cuenta qué cambió en cada una.
 
+## [1.3.0] - 2026-12-31
+
+### H9-F1 - Banca automática 3x3
+
+- **Bloque e ítem `linepipes:auto_crafting_bench`:** una sola banca sin variantes por tier (los tiers no están aprobados); `AutoCraftingBenchDefinition.BASE` concentra los valores únicos: 10 ticks (0,5 s) por crafteo, 9 ranuras de entrada con 64 ítems por ingrediente distinto, 18 ranuras de salida y 9 casillas fantasma, una receta simultánea. Receta de supervivencia `" I " / "ICI" / " I "` (4 lingotes de hierro + mesa de trabajo), loot table propia, pestaña creativa, `facing` horizontal y `active` para distinguir fabricando de reposo. `mod_version=1.3.0`, jar `linepipes-1.3.0.jar`, manifiesto y `mods.toml` actualizados.
+- **Cuadrícula fantasma y recetas:** `BenchPattern` guarda 1 ítem de referencia por casilla conservando posición; la receta se resuelve contra `RecipeManager` (`RecipeType.CRAFTING`): con forma y sin forma, datapacks y `/reload`; las especiales dinámicas compatibles se muestran como no compatibles sin consumir; patrón vacío = sin receta y patrón no resoluble = receta inválida. Se respeta NBT. La misma regla de fantasmas que `PortMenu` se aplica en `AutoCraftingBenchMenu.clicked` (PICKUP copia 1, QUICK_MOVE borra, resto de ClickType no-op sin tocar al jugador).
+- **Entrada/salida y atomicidad:** un `IItemHandler` de 27 ranuras con 9 de entrada (solo ingredientes de la receta, nunca el producto propio, tope por ingrediente para no bloquear a los demás) y 18 de salida (solo extraíbles). Cualquier puerto de LinePipes existente sirve en cualquier cara: insertar llena entrada, extraer saca salida; sin puerto no conecta. `craftOnce` valida ingredientes, resultado no apilable/multiple y contenedores restantes (`getRemainingItems`) antes de consumir; si falta o no cabe espera sin consumir ni duplicar. La extracción no saca ingredientes. NBT `Pattern`, `Input`, `Output`, `Progress`; al romper cae la banca (loot) y el contenido real una vez, nunca los fantasmas; quitar solo el puerto conserva la banca.
+- **Arte y documentación:** 5 texturas 16×16 (`auto_crafting_bench_{top,top_active,side,front,front_active}.png`) y modelos normal/activo generados por `tools/gen_bench.py`; blockstate de 8 variantes (`facing`×`active`), modelo de ítem, receta, loot y claves en `en_us/es_es/es_mx`. `check_models.py` valida la banca (18.807 comprobaciones OK). Pruebas nuevas `tools/test_h9f1.py` 6/6.
+
 ## [Sin publicar]
 
 _Cambios ya hechos en el proyecto que todavía no tienen número de versión asignado._

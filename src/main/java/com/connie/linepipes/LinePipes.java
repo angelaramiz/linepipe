@@ -306,6 +306,14 @@ public final class LinePipes {
     public static final RegistryObject<Item> TEST_TANK_ITEM = ITEMS.register("test_tank",
         () -> new BlockItem(TEST_TANK.get(), new Item.Properties()));
 
+    /** Banca automática fisica H9-F1: una sola variante, sin tiers. */
+    public static final RegistryObject<Block> AUTO_CRAFTING_BENCH = BLOCKS.register("auto_crafting_bench",
+        () -> new AutoCraftingBenchBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.WOOD).strength(2.5F).sound(SoundType.WOOD)));
+    public static final RegistryObject<Item> AUTO_CRAFTING_BENCH_ITEM =
+        ITEMS.register("auto_crafting_bench", () -> new BlockItem(AUTO_CRAFTING_BENCH.get(),
+            new Item.Properties()));
+
     public static final RegistryObject<BlockEntityType<LiquidPipeBlockEntity>> LIQUID_PIPE_ENTITY =
         BLOCK_ENTITIES.register("liquid_line_pipe", () -> BlockEntityType.Builder
             .of(LiquidPipeBlockEntity::new,
@@ -330,6 +338,10 @@ public final class LinePipes {
         BLOCK_ENTITIES.register("test_tank", () -> BlockEntityType.Builder
             .of(TestTankBlockEntity::new, TEST_TANK.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<AutoCraftingBenchBlockEntity>> AUTO_CRAFTING_BENCH_ENTITY =
+        BLOCK_ENTITIES.register("auto_crafting_bench", () -> BlockEntityType.Builder
+            .of(AutoCraftingBenchBlockEntity::new, AUTO_CRAFTING_BENCH.get()).build(null));
+
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
@@ -350,6 +362,9 @@ public final class LinePipes {
 
     public static final RegistryObject<MenuType<EnderMenu>> ENDER_MENU =
         MENUS.register("ender", () -> IForgeMenuType.create(EnderMenu::new));
+
+    public static final RegistryObject<MenuType<AutoCraftingBenchMenu>> AUTO_CRAFTING_BENCH_MENU =
+        MENUS.register("auto_crafting_bench", () -> IForgeMenuType.create(AutoCraftingBenchMenu::new));
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("linepipes",
         () -> CreativeModeTab.builder()
@@ -383,6 +398,7 @@ public final class LinePipes {
                     }
                 }
                 output.accept(TEST_TANK_ITEM.get());
+                output.accept(AUTO_CRAFTING_BENCH_ITEM.get());
             })
             .build());
 
@@ -464,7 +480,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(PortBreak::onLeftClick);
         LinePipesNetwork.register();
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
-        LOGGER.info("LinePipes 1.2.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, familia unica de tuberias Ender T1-T5 sin metal, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba y Jade opcional cargados.");
+        LOGGER.info("LinePipes 1.3.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, familia unica de tuberias Ender T1-T5 sin metal, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba, banca automatica 3x3 y Jade opcional cargados.");
     }
 
     /** Block item registered for a pipe tier at 1x. */
@@ -721,6 +737,7 @@ public final class LinePipes {
             event.accept(LIQUID_COUPLING_T3.get());
             event.accept(LIQUID_COUPLING_T4.get());
             event.accept(TEST_TANK_ITEM.get());
+            event.accept(AUTO_CRAFTING_BENCH_ITEM.get());
         }
     }
 }

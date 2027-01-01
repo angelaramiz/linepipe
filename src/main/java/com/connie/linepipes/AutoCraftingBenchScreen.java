@@ -1,0 +1,128 @@
+package com.connie.linepipes;
+
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.Slot;
+
+/** Pantalla de la banca automática (H9-F1). */
+public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftingBenchMenu> {
+    private static final int TEXT_COLOR = 0x404040;
+    private static final int TITLE_COLOR = 0x1F4E8C;
+    private static final int LABEL_COLOR = 0x3A3A3A;
+    private static final int STATUS_OK = 0x1B6E20;
+    private static final int STATUS_WARN = 0x8A4B00;
+    private static final int STATUS_BAD = 0x9E1B1B;
+
+    public AutoCraftingBenchScreen(AutoCraftingBenchMenu menu, Inventory inventory, Component title) {
+        super(menu, inventory, title);
+        this.imageWidth = AutoCraftingBenchMenu.PANEL_W;
+        this.imageHeight = AutoCraftingBenchMenu.PANEL_H;
+        this.titleLabelY = 6;
+        this.inventoryLabelY = AutoCraftingBenchMenu.INV_Y - 11;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+    }
+
+    private int statusColor(BenchStatus status) {
+        return switch (status) {
+            case CRAFTING -> STATUS_OK;
+            case NO_RECIPE, INVALID_RECIPE, UNSUPPORTED_RECIPE, REDSTONE_OFF,
+                 MISSING_INGREDIENTS, OUTPUT_FULL -> STATUS_BAD;
+            case TARGET_REACHED, WAITING_CHUNKS -> STATUS_WARN;
+        };
+    }
+
+    @Override
+    protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
+        int x = leftPos;
+        int y = topPos;
+        graphics.fill(x - 1, y - 1, x + imageWidth + 1, y + imageHeight + 1, 0xFF373737);
+        graphics.fill(x, y, x + imageWidth, y + imageHeight, 0xFFC6C6C6);
+        graphics.fill(x, y, x + imageWidth - 1, y + 1, 0xFFFFFFFF);
+        graphics.fill(x, y, x + 1, y + imageHeight - 1, 0xFFFFFFFF);
+        graphics.fill(x + 1, y + imageHeight - 1, x + imageWidth, y + imageHeight, 0xFF555555);
+        graphics.fill(x + imageWidth - 1, y + 1, x + imageWidth, y + imageHeight - 1, 0xFF555555);
+
+        // Fondo de la cuadrícula de patrón y de la vista previa.
+        graphics.fill(x + AutoCraftingBenchMenu.PATTERN_X - 3, y + AutoCraftingBenchMenu.PATTERN_Y - 3,
+            x + AutoCraftingBenchMenu.PATTERN_X + 3 * 18 + 2,
+            y + AutoCraftingBenchMenu.PATTERN_Y + 3 * 18 + 2, 0xFF8B8B8B);
+        graphics.fill(x + AutoCraftingBenchMenu.PREVIEW_X - 3, y + AutoCraftingBenchMenu.PREVIEW_Y - 3,
+            x + AutoCraftingBenchMenu.PREVIEW_X + 18, y + AutoCraftingBenchMenu.PREVIEW_Y + 18, 0xFF6E6E6E);
+
+        graphics.drawString(font, Component.translatable("linepipes.bench.pattern"),
+            x + AutoCraftingBenchMenu.PATTERN_X, y + 7, LABEL_COLOR, false);
+        graphics.drawString(font, Component.translatable("linepipes.bench.input"),
+            x + AutoCraftingBenchMenu.INPUT_X, y + AutoCraftingBenchMenu.INPUT_Y - 11,
+            LABEL_COLOR, false);
+        graphics.drawString(font, Component.translatable("linepipes.bench.output"),
+            x + AutoCraftingBenchMenu.OUTPUT_X, y + AutoCraftingBenchMenu.OUTPUT_Y - 11,
+            LABEL_COLOR, false);
+
+        graphics.drawString(font, Component.literal(">"),
+            x + 82, y + 41, TITLE_COLOR, false);
+
+        // Estado y barra de progreso arriba a la derecha.
+        int sx = x + 126;
+        int sy = y + 18;
+        BenchStatus status = menu.status();
+        String statusText = status.label().getString();
+        int maxWidth = imageWidth - 126 - 6;
+        if (font.width(statusText) > maxWidth) {
+            statusText = font.plainSubstrByWidth(statusText, maxWidth - 3) + "...";
+        }
+        graphics.drawString(font, Component.translatable("linepipes.bench.status"), sx, sy - 10,
+            LABEL_COLOR, false);
+        graphics.drawString(font, Component.literal(statusText), sx, sy, statusColor(status), false);
+
+        int barX = sx;
+        int barY = sy + 16;
+        int barW = imageWidth - 126 - 12;
+        int barH = 7;
+        graphics.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, 0xFF373737);
+        graphics.fill(barX, barY, barX + barW, barY + barH, 0xFF5A5A5A);
+        int ticks = Math.max(1, menu.craftTicks());
+        int filled = Math.max(0, Math.min(barW, barW * menu.progress() / ticks));
+        if (filled > 0) {
+            graphics.fill(barX, barY, barX + filled, barY + barH, 0xFF2E8B57);
+        }
+        if (status == BenchStatus.CRAFTING) {
+            graphics.fill(barX, barY, barX + Math.max(2, barW / 8), barY + barH, 0xFF6FE39A);
+        }
+
+        // Etiqueta de existencias (H9-F2).
+        int infoY = barY + 14;
+        if (!menu.continuous()) {
+            String stockText = Component.translatable("linepipes.bench.stock_line",
+                menu.stock(), menu.target()).getString();
+            graphics.drawString(font, Component.literal(stockText), sx, infoY, TEXT_COLOR, false);
+            graphics.drawString(font, Component.translatable(menu.continuous()
+                ? "linepipes.bench.continuous.on" : "linepipes.bench.continuous.off"),
+                sx, infoY + 11, TEXT_COLOR, false);
+        } else {
+            graphics.drawString(font, Component.translatable("linepipes.bench.stock_continuous",
+                menu.stock()), sx, infoY, TEXT_COLOR, false);
+            graphics.drawString(font, Component.translatable("linepipes.bench.continuous.on"),
+                sx, infoY + 11, TEXT_COLOR, false);
+        }
+
+        for (Slot slot : this.menu.slots) {
+            int slotX = x + slot.x;
+            int slotY = y + slot.y;
+            graphics.fill(slotX - 1, slotY - 1, slotX + 17, slotY + 17, 0xFF373737);
+            graphics.fill(slotX, slotY, slotX + 16, slotY + 16, 0xFF8B8B8B);
+        }
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(graphics);
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
+    }
+}

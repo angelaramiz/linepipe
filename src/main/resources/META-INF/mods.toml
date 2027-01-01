@@ -33,6 +33,10 @@ efectivos al grosor minimo, puertos y filtros de fluido, integracion nativa
 Forge FLUID_HANDLER, tanque de prueba y HUD opcional de Jade con canales,
 fluidos y mB. Sin puerto instalado, una tuberia de liquidos no se conecta a
 tanques ni contenedores de fluidos.
+Banca automatica 3x3 (1.3.0, H9): bloque fisico con receta fija marcada con
+casillas fantasma, entrada real de ingredientes y salida real de resultados,
+receta por RecipeManager con forma/sin forma/datapack, objetivo de existencias,
+redstone vanilla y lineas encadenadas solo con puertos y tuberias LinePipes.
 '''
 
 [[dependencies.linepipes]]
