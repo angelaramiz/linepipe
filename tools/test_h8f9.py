@@ -1,7 +1,7 @@
 """Pruebas nuevas H8-F9: liquidos con placas metalicas industriales cerradas.
 
 Cubre:
-  1. Estatico: presupuesto <=98 JSON / <=1214 elements (34 plantillas de
+  1. Estatico: presupuesto <=100 JSON / <=1214 elements (34 plantillas de
      liquido: core+tip por grosor y 6 brazos en 1x..8x, 16x cubo completo),
      plantillas frame/mouth sin #window/#glass/#channel/#side/#cap, texturas
      16x16 opacas de placa (2-3 tonos, borde oscuro, centro liso, remaches) y
@@ -65,8 +65,8 @@ def static_checks(check):
                 path = os.path.join(folder, name)
                 files.append(path)
                 elements += len(json.loads(open(path, encoding="utf-8").read()).get("elements", []))
-    if not (0 < len(files) <= 98):
-        problems.append(f"models/block={len(files)} (presupuesto <=98)")
+    if not (0 < len(files) <= 100):
+        problems.append(f"models/block={len(files)} (presupuesto <=100)")
     if not (0 < elements <= 1214):
         problems.append(f"elements={elements} (presupuesto <=1214)")
     geo_dir = os.path.join(models_root, "geo")
@@ -191,7 +191,7 @@ def static_checks(check):
     for needle in ("h8-f9", "placas metalicas", "remaches"):
         if needle not in docs:
             problems.append(f"docs sin {needle}")
-    check("H8-F9 estatico: presupuesto <=98 JSON/<=1214 elements, 34 plantillas liquidas cerradas frame/mouth sin vidrio/ventana/slime, texturas 16x16 placas 2-3 tonos y bocas profundas por etapa de Cobre, 16x cubo completo 0..16, binding de oxidacion y acople metalico con reductor; contrato Java y docs",
+    check("H8-F9 estatico: presupuesto <=100 JSON/<=1214 elements, 34 plantillas liquidas cerradas frame/mouth sin vidrio/ventana/slime, texturas 16x16 placas 2-3 tonos y bocas profundas por etapa de Cobre, 16x cubo completo 0..16, binding de oxidacion y acople metalico con reductor; contrato Java y docs",
           not problems, "; ".join(problems[:10]))
 
 

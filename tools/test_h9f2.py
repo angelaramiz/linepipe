@@ -351,27 +351,27 @@ def test_redstone_modes_pause_and_persist(rc, check):
     set_lever(rc, (2, 101, 0), True)
     wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) >= 8, 3.0)
     on_ok = nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) >= 8
-    # Apagado durante fabricacion: conserva progreso e ingredientes; al encender reanuda.
+    # Apagado a mitad: con progreso 3 y palanca apagada conserva progreso e ingredientes; al encender reanuda.
     reset_bench(rc)
     set_lever(rc, (2, 101, 0), False)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     set_target(rc, 64)
     set_input(rc, [(0, "minecraft:oak_planks", 4)])
     rc.cmd(f"data merge block {pos(BENCH)} {{Progress:3}}")
-    set_lever(rc, (2, 101, 0), True)
-    time.sleep(0.1)
-    set_lever(rc, (2, 101, 0), False)
-    time.sleep(0.12)
+    time.sleep(0.25)
     paused = bench_info(rc)
     input_paused = nbt_items(rc, BENCH, "Input")
     out_paused = nbt_items(rc, BENCH, "Output")
     time.sleep(0.75)
     frozen = (nbt_items(rc, BENCH, "Output") == out_paused
               and nbt_items(rc, BENCH, "Input") == input_paused
-              and bench_info(rc).get("estado") == "apagada_redstone")
+              and out_paused == {}
+              and bench_info(rc).get("estado") == "apagada_redstone"
+              and bench_info(rc).get("progreso") == "3/10")
     set_lever(rc, (2, 101, 0), True)
-    wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 4, 3.0)
+    wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 4, 4.0)
     pause_ok = (paused.get("estado") == "apagada_redstone"
+                and paused.get("progreso") == "3/10"
                 and out_paused == {} and input_paused.get("minecraft:oak_planks", 0) == 4
                 and frozen and nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 4)
     # Productos ya fabricados salen por puertos con la banca apagada.
@@ -509,11 +509,14 @@ def test_long_transit_shared_and_unloaded(rc, check):
     time.sleep(0.2)
     for b in (bench_a, bench_b):
         reset_bench(rc, b)
-        set_redstone(rc, "ignore", b)
+        set_redstone(rc, "on", b)  # configurar apagadas; se encienden juntas al final
         set_pattern(rc, {0: "minecraft:oak_planks", 1: "minecraft:oak_planks",
                          3: "minecraft:oak_planks", 4: "minecraft:oak_planks"}, b)
         set_input(rc, [(0, "minecraft:oak_planks", 32)], b)
         set_target(rc, 2, b)
+    time.sleep(0.15)
+    for b in (bench_a, bench_b):
+        set_redstone(rc, "ignore", b)
     wait_for(lambda: count_items(rc, chest).get("minecraft:crafting_table", 0) >= 2, 10.0, step=0.15)
     time.sleep(1.5)
     shared_dest = count_items(rc, chest).get("minecraft:crafting_table", 0)

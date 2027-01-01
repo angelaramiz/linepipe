@@ -124,8 +124,12 @@ def wait_for(check, timeout=3.0, step=0.08):
 
 
 def craft_wait(rc, p=BENCH, count=1):
-    """Espera hasta que la banca complete `count` crafteos (10 ticks = 0.5 s)."""
-    time.sleep(0.55 * count + 0.15)
+    """Espera hasta que la banca complete `count` crafteos (10 ticks = 0.5 s), sin depender de la carga del servidor."""
+    target = 4 * count
+    wait_for(lambda: nbt_items(rc, p, "Output").get("minecraft:stick", 0) >= target
+             or bench_info(rc, p).get("estado") in (
+                 "objetivo_alcanzado", "faltan_ingredientes", "salida_llena"), timeout=8.0, step=0.1)
+    time.sleep(0.15)
 
 
 def static_checks(check):
@@ -544,41 +548,44 @@ def test_gui_ghost_manual(rc, check):
                            and player_items(rc) == baseline)
         # Shift-clic jugador -> entrada real (tablones) y vuelta.
         shift_in = bot.cmd("SHIFT_AT 38")
-        time.sleep(0.2)
+        wait_for(lambda: player_items(rc).get("minecraft:oak_planks", 0) == 0
+                 and nbt_items(rc, BENCH, "Input").get("minecraft:oak_planks", 0) == 8, 2.5)
         inv_after_shift = player_items(rc)
         input_after_shift = nbt_items(rc, BENCH, "Input")
         bot.cmd("SHIFT_AT 10")  # primer slot de entrada (menu 10)
-        time.sleep(0.2)
+        wait_for(lambda: player_items(rc) == baseline and nbt_items(rc, BENCH, "Input") == {}, 2.5)
         inv_back = player_items(rc)
         input_back = nbt_items(rc, BENCH, "Input")
         # Rechazo de ajeno desde GUI: dirt nunca entra a la entrada.
         bot.cmd("CLICK_AT 39 0")
         bot.cmd("CLICK_AT 10 0")
         bot.cmd("CLICK_AT 39 0")
-        time.sleep(0.15)
+        wait_for(lambda: nbt_items(rc, BENCH, "Input") == {} and player_items(rc) == baseline, 2.0)
         foreign_gui = (nbt_items(rc, BENCH, "Input") == {} and player_items(rc) == baseline)
         # Retirar producto a mano de la salida.
         set_output(rc, [(0, "minecraft:stick", 8)])
-        time.sleep(0.25)
+        wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 8, 1.5)
         bot.cmd("CLICK_AT 19 0")
         bot.cmd("CLICK_AT 41 0")
-        time.sleep(0.2)
+        wait_for(lambda: nbt_items(rc, BENCH, "Output") == {}
+                 and player_items(rc).get("minecraft:stick", 0) == 8, 2.5)
         inv_take = player_items(rc)
         take_ok = (nbt_items(rc, BENCH, "Output") == {}
                    and inv_take.get("minecraft:stick", 0) == 8)
         # Cambiar receta con sobrantes y recuperarlos a mano.
         set_pattern(rc, {0: "minecraft:coal", 3: "minecraft:stick"})
         set_input(rc, [(0, "minecraft:oak_planks", 4)])
-        time.sleep(0.2)
+        time.sleep(0.25)
         bot.cmd("CLICK_AT 10 0")
         bot.cmd("CLICK_AT 42 0")
-        time.sleep(0.2)
+        wait_for(lambda: nbt_items(rc, BENCH, "Input") == {}
+                 and player_items(rc).get("minecraft:oak_planks", 0) == 12, 2.5)
         inv_left = player_items(rc)
         change_ok = (nbt_items(rc, BENCH, "Input") == {}
                      and inv_left.get("minecraft:oak_planks", 0) == 12
                      and bench_info(rc).get("estado") == "faltan_ingredientes")
         bot.cmd("CLOSE")
-        time.sleep(0.15)
+        time.sleep(0.35)
         ground = drops(rc, BENCH, radius=6)
         ok = (count_ok and preview_ok and pickup_ok and right_ok and quick_ok
               and all(noops.values()) and inv_after_shift.get("minecraft:oak_planks", 0) == 0
@@ -670,6 +677,7 @@ def main():
 
     static_checks(check)
     rc = Rcon()
+    rc.sock.settimeout(150)
     try:
         test_recipes_status_and_datapack(rc, check)
         test_atomic_limits_and_remainders(rc, check)

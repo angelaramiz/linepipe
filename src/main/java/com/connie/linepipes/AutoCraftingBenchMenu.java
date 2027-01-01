@@ -24,7 +24,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * inventario del jugador, igual que los filtros de puerto.
  */
 public class AutoCraftingBenchMenu extends AbstractContainerMenu {
-    public static final int PANEL_W = 220;
+    public static final int PANEL_W = 250;
     public static final int PANEL_H = 308;
     public static final int PATTERN_X = 14;
     public static final int PATTERN_Y = 18;
@@ -34,7 +34,7 @@ public class AutoCraftingBenchMenu extends AbstractContainerMenu {
     public static final int INPUT_Y = 96;
     public static final int OUTPUT_X = 14;
     public static final int OUTPUT_Y = 128;
-    public static final int INV_X = 29;
+    public static final int INV_X = 44;
     public static final int INV_Y = 226;
     public static final int HOTBAR_Y = 284;
 

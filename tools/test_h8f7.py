@@ -1,7 +1,7 @@
 """Pruebas estaticas H8-F7: uniones continuas sin placa blanca/azul palido.
 
 Cubre:
-  1. Presupuesto de modelos: models/block sigue con 98 JSON y 1,214 elements
+  1. Presupuesto de modelos: models/block sigue con 100 JSON y 1,214 elements
      (no se anaden modelos ni elementos para ocultar caras internas).
   2. DynamicPipeBakedModel: los brazos no dibujan su cara #cap (tapa interna en
      la junta) y recortan 1 texel del borde claro en el extremo exterior de las
@@ -38,8 +38,8 @@ def test_models_budget(check):
                 path = os.path.join(folder, name)
                 models.append(path)
                 elements += len(json.loads(open(path, encoding="utf-8").read()).get("elements", []))
-    check("H8-F7 presupuesto: models/block se mantiene dentro de 98 JSON y 1,214 elements",
-          0 < len(models) <= 98 and 0 < elements <= 1214,
+    check("H8-F7 presupuesto: models/block se mantiene dentro de 100 JSON y 1,214 elements",
+          0 < len(models) <= 100 and 0 < elements <= 1214,
           f"json={len(models)} elements={elements}")
 
 

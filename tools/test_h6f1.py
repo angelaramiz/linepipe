@@ -2,7 +2,7 @@
 
 Cubre:
   1. Estaticas H6-F1/H8-F9: 20 bloques/items (4 metales x 5 grosores, 16x
-     solo liquidos), presupuesto <=98 JSON / <=1214 elements, 34 plantillas
+     solo liquidos), presupuesto <=100 JSON / <=1214 elements, 34 plantillas
      de liquido cerradas frame/mouth (core/tapa por grosor y 6 brazos en
      1x..8x; 16x cubo completo 0..16), sin vidrio/ventana/slime/flow, texturas
      16x16 de placa metalica (2-3 tonos, borde oscuro, remaches claros) y boca
@@ -304,8 +304,8 @@ def test_static_contract(check):
     block_models.sort()
     total_bytes = sum(os.path.getsize(path) for path in block_models)
     total_elements = sum(len(load(path).get("elements", [])) for path in block_models)
-    if not (0 < len(block_models) <= 98):
-        problems.append(f"modelos/block={len(block_models)} (presupuesto <=98)")
+    if not (0 < len(block_models) <= 100):
+        problems.append(f"modelos/block={len(block_models)} (presupuesto <=100)")
     if not (0 < total_elements <= 1214):
         problems.append(f"elements escritos={total_elements} (presupuesto <=1214)")
     if not total_bytes < 4_000_000:
@@ -321,12 +321,17 @@ def test_static_contract(check):
             state_refs += sum(len(v) if isinstance(v, list) else 1
                               for v in state.get("variants", {}).values())
     bindings = load(os.path.join(ASSETS, "model_bindings.json"))
-    expected_blocks = len(bindings.get("blocks", {})) + 2
-    if len(state_files) != expected_blocks or state_refs != expected_blocks or state_refs > 1516:
-        problems.append(f"blockstates={len(state_files)} refs={state_refs} (esperados {expected_blocks}/{expected_blocks}, limite <=1516)")
+    bench_state = load(os.path.join(state_dir, "auto_crafting_bench.json"))
+    bench_refs = sum(len(v) if isinstance(v, list) else 1
+                     for v in bench_state.get("variants", {}).values())
+    expected_blocks = len(bindings.get("blocks", {})) + 3
+    expected_refs = expected_blocks - 1 + bench_refs
+    if len(state_files) != expected_blocks or state_refs != expected_refs or state_refs > 1516:
+        problems.append(f"blockstates={len(state_files)} refs={state_refs} (esperados {expected_blocks}/{expected_refs}, limite <=1516)")
     if len(bindings.get("blocks", {})) != 42:
         problems.append(f"bloques enlazados={len(bindings.get('blocks', {}))} (esperados 42 tras unificar Ender en H7-F1)")
-    if {name for name in os.listdir(models_root) if name.endswith(".json")}:
+    bench_models = {"auto_crafting_bench.json", "auto_crafting_bench_active.json"}
+    if {name for name in os.listdir(models_root) if name.endswith(".json")} - bench_models:
         problems.append("quedan JSON obsoletos en models/block/ raiz")
 
     def geo(name):
@@ -744,7 +749,7 @@ def test_static_contract(check):
     check_models_out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in (result.stdout or ""):
         problems.append(f"check_models fallo: {check_models_out[-300:]!r}")
-    check("H6-F1/H8-F9 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x) con presupuesto <=98 JSON/<=1214 elements, blockstates proxy unicos, placas metalicas cerradas frame/mouth (sin vidrio/ventana/slime), 16x cubo completo 0..16, tapas por canal 1/2/4/6/9, iconos metalicos, oxidacion/encerado del Cobre, recetas/loot/tag/idiomas/tanque y contrato Java/Jade/check_models OK",
+    check("H6-F1/H8-F9 estatico: 20 tuberias de liquidos (4 metales x 5 grosores 1x-16x) con presupuesto <=100 JSON/<=1214 elements, blockstates proxy unicos, placas metalicas cerradas frame/mouth (sin vidrio/ventana/slime), 16x cubo completo 0..16, tapas por canal 1/2/4/6/9, iconos metalicos, oxidacion/encerado del Cobre, recetas/loot/tag/idiomas/tanque y contrato Java/Jade/check_models OK",
           not problems, "; ".join(problems[:12]) + (f" (+{len(problems) - 12})" if len(problems) > 12 else ""))
 
 

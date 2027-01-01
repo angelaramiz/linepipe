@@ -1,7 +1,7 @@
 """Pruebas nuevas H8-F3: modelo 3D escalonado por codigo y presupuesto de modelos.
 
 Cubre:
-  1. Estatico de recursos: models/block sigue en 98 JSON / 1214 elements /
+  1. Estatico de recursos: models/block sigue en 100 JSON / 1214 elements /
      329.9 KB (sin modelos nuevos por combinacion); item models 56 (49+7
      acoples); iconos de ambos families; model_bindings.json conserva bloques 42
      y anade couplings con paleta por tier (items 3, liquidos 4 con placa
@@ -55,8 +55,8 @@ def test_static_assets(check):
     elements = 0
     for path in block_models:
         elements += len(json.loads(open(path, encoding="utf-8").read()).get("elements", []))
-    if len(block_models) > 98 or len(block_models) < 1:
-        problems.append(f"models/block={len(block_models)} (max 98)")
+    if len(block_models) > 100 or len(block_models) < 1:
+        problems.append(f"models/block={len(block_models)} (max 100)")
     if elements > 1214:
         problems.append(f"elements={elements} (max 1214)")
     item_models = [n for n in os.listdir(os.path.join(ASSETS, "models", "item"))
@@ -120,7 +120,7 @@ def test_static_assets(check):
                    "SLEEVE_DEPTH - LIQUID_INSET", "lowU - LIQUID_INSET"):
         if needle not in shapes_src:
             problems.append(f"PipeCouplingShapes sin inset antiz-fighting {needle}")
-    check("H8-F3/H8-F9 estatico recursos: models/block dentro de 98 JSON/1214 elements (sin JSON por combinacion), 7 modelos/iconos de acople en models/item, model_bindings.json con couplings por tier (4 texturas distintas de placa metalica, sin placeholder) y layouts parametrizables de liquid_geometry",
+    check("H8-F3/H8-F9 estatico recursos: models/block dentro de 100 JSON/1214 elements (sin JSON por combinacion), 7 modelos/iconos de acople en models/item, model_bindings.json con couplings por tier (4 texturas distintas de placa metalica, sin placeholder) y layouts parametrizables de liquid_geometry",
           not problems, "; ".join(problems[:8]))
 
 

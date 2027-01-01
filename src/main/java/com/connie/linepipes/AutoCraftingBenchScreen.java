@@ -40,22 +40,22 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         int y = topPos;
         addRenderableWidget(Button.builder(Component.literal("-10"),
                 b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_MINUS_10))
-            .bounds(x + 14, y + 166, 22, 16).build());
+            .bounds(x + 24, y + 166, 24, 16).build());
         addRenderableWidget(Button.builder(Component.literal("-1"),
                 b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_MINUS))
-            .bounds(x + 38, y + 166, 16, 16).build());
+            .bounds(x + 50, y + 166, 16, 16).build());
         addRenderableWidget(Button.builder(Component.literal("+1"),
                 b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_PLUS))
-            .bounds(x + 106, y + 166, 16, 16).build());
+            .bounds(x + 120, y + 166, 16, 16).build());
         addRenderableWidget(Button.builder(Component.literal("+10"),
                 b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_PLUS_10))
-            .bounds(x + 124, y + 166, 24, 16).build());
+            .bounds(x + 138, y + 166, 24, 16).build());
         redstoneButton = addRenderableWidget(Button.builder(Component.empty(),
                 b -> press(AutoCraftingBenchMenu.BUTTON_REDSTONE))
-            .bounds(x + 14, y + 186, 98, 16).build());
+            .bounds(x + 24, y + 186, 104, 16).build());
         continuousButton = addRenderableWidget(Button.builder(Component.empty(),
                 b -> press(AutoCraftingBenchMenu.BUTTON_CONTINUOUS))
-            .bounds(x + 116, y + 186, 90, 16).build());
+            .bounds(x + 132, y + 186, 94, 16).build());
     }
 
     private void updateButtons() {
@@ -96,7 +96,8 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
             x + AutoCraftingBenchMenu.PREVIEW_X + 18, y + AutoCraftingBenchMenu.PREVIEW_Y + 18, 0xFF6E6E6E);
 
         graphics.drawString(font, Component.translatable("linepipes.bench.pattern"),
-            x + AutoCraftingBenchMenu.PATTERN_X, y + 7, LABEL_COLOR, false);
+            x + AutoCraftingBenchMenu.PATTERN_X,
+            y + AutoCraftingBenchMenu.PATTERN_Y + 3 * 18 + 1, LABEL_COLOR, false);
         graphics.drawString(font, Component.translatable("linepipes.bench.input"),
             x + AutoCraftingBenchMenu.INPUT_X, y + AutoCraftingBenchMenu.INPUT_Y - 11,
             LABEL_COLOR, false);
@@ -108,11 +109,11 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
             x + 82, y + 41, TITLE_COLOR, false);
 
         // Estado y barra de progreso arriba a la derecha.
-        int sx = x + 126;
+        int sx = x + 122;
         int sy = y + 18;
         BenchStatus status = menu.status();
         String statusText = status.label().getString();
-        int maxWidth = imageWidth - 126 - 6;
+        int maxWidth = imageWidth - 122 - 8;
         if (font.width(statusText) > maxWidth) {
             statusText = font.plainSubstrByWidth(statusText, maxWidth - 3) + "...";
         }
@@ -122,7 +123,7 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
 
         int barX = sx;
         int barY = sy + 16;
-        int barW = imageWidth - 126 - 12;
+        int barW = imageWidth - 122 - 12;
         int barH = 7;
         graphics.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, 0xFF373737);
         graphics.fill(barX, barY, barX + barW, barY + barH, 0xFF5A5A5A);
@@ -154,7 +155,7 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         graphics.drawString(font, this.menu.redstoneMode().label(), sx, infoY + 22,
             LABEL_COLOR, false);
         // Caja del objetivo entre los botones -/+ del objetivo.
-        int targetX = x + 56;
+        int targetX = x + 68;
         int targetY = y + 166;
         graphics.fill(targetX - 1, targetY - 1, targetX + 49, targetY + 17, 0xFF373737);
         graphics.fill(targetX, targetY, targetX + 48, targetY + 16, 0xFF8B8B8B);

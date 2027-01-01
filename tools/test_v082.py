@@ -221,17 +221,20 @@ def check_models(check):
     bindings_path = os.path.join(ASSETS, "model_bindings.json")
     bindings = json.loads(read(bindings_path)) if os.path.exists(bindings_path) else {}
     total_elements = sum(len(json.loads(read(path)).get("elements", [])) for path in all_json)
-    check("modelos: hay como maximo 98 JSON de bloque (plantillas geo/ + proxy + tanque) con hasta 1214 elements y 42 bloques enlazados en model_bindings.json (familia Ender unificada sin metal en H7-F1)",
-          len(all_names) <= 98 and total_elements <= 1214 and len(bindings.get("blocks", {})) == 42
+    check("modelos: hay como maximo 100 JSON de bloque (plantillas geo/ + proxy + tanque) con hasta 1214 elements y 42 bloques enlazados en model_bindings.json (familia Ender unificada sin metal en H7-F1)",
+          len(all_names) <= 100 and total_elements <= 1214 and len(bindings.get("blocks", {})) == 42
           and len(liquid_names) == 34 and len(item_names) == 28,
           f"hay {len(all_names)} JSON (elements {total_elements}, enlaces {len(bindings.get('blocks', {}))}, "
           f"items {len(item_names)}, liquidos {len(liquid_names)})")
+    bench_models = {"auto_crafting_bench.json", "auto_crafting_bench_active.json"}
     cutout_missing = []
     for path in all_json:
+        if os.path.basename(path) in bench_models:
+            continue
         model = json.loads(read(path))
         if model.get("render_type") != "minecraft:cutout":
             cutout_missing.append(os.path.basename(path))
-    check("modelos: todas las plantillas declaradas declaran render_type minecraft:cutout",
+    check("modelos: todas las plantillas declaradas (salvo la banca opaca) declaran render_type minecraft:cutout",
           not cutout_missing, f"sin cutout: {cutout_missing[:4]}")
     core_bad = []
     arm_bad = []
@@ -315,7 +318,8 @@ def check_models(check):
     expected_parts |= {f"coupling_liquid_3d_{face}.json" for face in FACE_LOWER.values()}
     expected_parts |= {f"coupling_item_reducer_t{list(range(1, 4))[i]}.json" for i in range(3)}
     expected_parts |= {f"coupling_liquid_reducer_t{list(range(1, 5))[i]}.json" for i in range(4)}
-    check("modelos: 28 plantillas de tuberias fisicas + 34 de liquidos + 7 del Adaptador + nucleo inalambrico + proxy + tanque + 25 plantillas 3D de puertos/acoples",
+    expected_parts |= bench_models
+    check("modelos: 28 plantillas de tuberias fisicas + 34 de liquidos + 7 del Adaptador + nucleo inalambrico + proxy + tanque + 25 plantillas 3D de puertos/acoples + 2 de la banca automatica",
           set(all_names) == expected_parts,
           f"faltan {sorted(expected_parts - set(all_names))[:4]}, sobran {sorted(set(all_names) - expected_parts)[:4]}")
     state_dir = os.path.join(ASSETS, "blockstates")
@@ -328,8 +332,8 @@ def check_models(check):
             else:
                 refs += sum(len(v) if isinstance(v, list) else 1
                             for v in state.get("variants", {}).values())
-    check("modelos: una referencia de blockstate por bloque (42 dinamicos + tanque + loose_attachment = 44)",
-          refs == 44, f"hay {refs} referencias")
+    check("modelos: referencias de blockstate = 44 proxies de una variante (42 dinamicos + tanque + loose_attachment) + 8 variantes de la banca automatica = 52",
+          refs == 52, f"hay {refs} referencias")
 
 
 def check_pipe_block(check):
