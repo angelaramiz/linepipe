@@ -6,7 +6,8 @@
 - Ronda 2: clicked() de PortMenu resuelve todos los ClickType sobre indices de
   filtro del lado servidor sin tocar cursor/inventario (PICKUP, SWAP, CLONE,
   THROW, QUICK_MOVE, PICKUP_ALL, QUICK_CRAFT) y quickMoveStack() no mueve
-  items hacia/desde filtros. Prueba de todos los ClickType y de creativo.
+  items hacia/desde filtros (desde v1.2.9 mueve solo inventario <-> hotbar).
+  Prueba de todos los ClickType y de creativo.
 """
 
 import os
@@ -221,7 +222,7 @@ def test_c_click_types(rc, bot, check):
     drops_after = drops(rc, pipe, radius=6)
     ok = (opened.get("ok") and all(results.values())
           and final_inv == baseline and drops_after == {})
-    check("C r2 ClickType: PICKUP guarda/borra copia, QUICK_MOVE borra el filtro, y SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT son no-op; inventario identico sin perdida ni duplicado",
+    check("C r2 ClickType: PICKUP guarda/borra copia, QUICK_MOVE sobre filtro borra, y SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT son no-op; inventario identico sin perdida ni duplicado",
           ok, f"baseline={baseline} caso={results} final={final_inv} drops={drops_after} slots={opened.get('slotCount')}")
 
 
@@ -305,7 +306,12 @@ def static_checks(check):
     for needle in ("void clicked(int slotId, int button, ClickType clickType, Player player)",
                    "case PICKUP", "case QUICK_MOVE", "case SWAP", "case CLONE",
                    "case THROW", "case PICKUP_ALL", "case QUICK_CRAFT",
-                   "instanceof ServerLevel", "quickMoveStack(Player player, int index) {\n        return ItemStack.EMPTY;",
+                   "instanceof ServerLevel",
+                   "quickMoveStack(Player player, int index)",
+                   "slot == null || !slot.hasItem() || slot instanceof ReferenceFilterSlot",
+                   "index < playerStart || index >= playerEnd",
+                   "moveItemStackTo(stack, hotbarStart, playerEnd, false)",
+                   "moveItemStackTo(stack, playerStart, hotbarStart, false)",
                    "public boolean mayPickup(Player player) {\n            return false;",
                    "public boolean mayPlace(ItemStack stack) {\n            return false;"):
         if needle not in menu:

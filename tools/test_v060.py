@@ -474,9 +474,9 @@ def test_gui_insertion_single_view(rc, bot, check):
           and data.get("6") == 5 and data.get("7") == 7
           and slots.get("0") == "gold_ingot x1" and "1" not in slots
           and slots.get("3") == "diamond x3"
-          and shifted.get("ok") and not shifted.get("changed")
+          and shifted.get("ok") and shifted.get("changed")
           and slots_shift.get("1") is None and slots_shift.get("0") == "gold_ingot x1"
-          and slots_shift.get("3") == "diamond x3"
+          and slots_shift.get("3") is None and slots_shift.get("30") == "diamond x3"
           and insert_after == [("minecraft:gold_ingot", 1)]
           and extract_after == [("minecraft:iron_ingot", 1)]
           and back.get("ok") and not back.get("changed")
@@ -488,7 +488,7 @@ def test_gui_insertion_single_view(rc, bot, check):
           and cross_visual == INSERT and cross_extract_white is True and cross_extract_meta is False
           and v_paused == OFF and data_off.get("1") == 0
           and v_active == INSERT and data_on.get("1") == 1)
-    check("GUI insercion: unica columna, botones 1/4/5 y prioridad/orden 8..11, rechazo de extraccion, shift-clic no toca el filtro fantasma",
+    check("GUI insercion: unica columna, botones 1/4/5 y prioridad/orden 8..11, rechazo de extraccion, shift-clic mueve inventario<->hotbar sin tocar el filtro fantasma",
           ok, f"slotCount={opened.get('slotCount')} data={data} slots={slots} shift={slots_shift} "
               f"insert={insert_after}/{insert_back} extract={extract_after}/{extract_after} inv={inv_back} "
               f"flags={insert_white}/{extract_white}/{insert_meta}/{extract_meta} "
@@ -517,14 +517,17 @@ def test_quickmove_visible_filter_full(rc, bot, check):
     extract_after2 = filter_items(rc, PIPE, "west", "Extract")
     inv_after2 = player_items(rc)
     bot.cmd("CLOSE")
-    ok = (not shifted.get("changed") and slots.get("3") == "netherite_ingot x2"
+    slots2 = shifted2.get("slots") or {}
+    ok = (shifted.get("changed") and slots.get("3") is None
+          and slots.get("30") == "netherite_ingot x2"
           and len(extract_after) == 3 and insert_after == []
-          and opened2.get("ok") and not shifted2.get("changed")
-          and "0" not in (shifted2.get("slots") or {})
+          and opened2.get("ok") and shifted2.get("changed")
+          and slots2.get("3") == "netherite_ingot x2" and slots2.get("30") is None
+          and "0" not in slots2
           and insert_after2 == []
           and len(extract_after2) == 3
           and inv_after2.get("minecraft:netherite_ingot") == 2)
-    check("Shift-clic con filtro visible lleno (3/3) o tras girar la flecha no usa el filtro oculto ni mueve items a filtros",
+    check("Shift-clic con filtro visible lleno (3/3) o tras girar la flecha mueve solo inventario<->hotbar, sin usar el filtro oculto ni meter items a filtros",
           ok, f"extraccion_llena={len(extract_after)} insert1={insert_after} slots={slots} "
               f"insert2={insert_after2} extract2={len(extract_after2)} inv={inv_after2}")
 

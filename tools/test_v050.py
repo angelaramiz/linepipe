@@ -488,16 +488,20 @@ def test_gui_shift_extract(rc, bot, check):
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
-          and slots.get("0") == "iron_ingot x1" and slots.get("3") == "iron_ingot x5"
+    slots_again = again.get("slots", {})
+    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
+          and slots.get("0") == "iron_ingot x1" and slots.get("30") == "iron_ingot x5"
+          and slots.get("3") is None
           and extract_after == [("minecraft:iron_ingot", 1)] and insert_after == []
           and inv_after.get("minecraft:iron_ingot") == 5
-          and not again.get("changed") and extract_again == extract_after
+          and again.get("ok") and again.get("changed")
+          and slots_again.get("3") == "iron_ingot x5" and slots_again.get("30") is None
+          and extract_again == extract_after
           and inv_again.get("minecraft:iron_ingot") == 5
           and back.get("ok") and back.get("changed") and extract_back == []
           and inv_back.get("minecraft:iron_ingot") == 5)
-    check("Shift-clic (QUICK_MOVE): desde inventario no mueve al filtro fantasma; sobre el filtro lo borra sin tocar el inventario",
-          ok, f"slots={slots} extracto={extract_after}/{extract_again}/{extract_back} "
+    check("Shift-clic (QUICK_MOVE): inventario principal -> hotbar -> inventario sin tocar el filtro fantasma; sobre el filtro lo borra sin tocar el inventario",
+          ok, f"slots={slots} vuelta={slots_again} extracto={extract_after}/{extract_again}/{extract_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
 
@@ -520,16 +524,20 @@ def test_gui_shift_insert_priority(rc, bot, check):
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
-          and slots.get("0") == "gold_ingot x1" and slots.get("3") == "gold_ingot x3"
+    slots_again = again.get("slots", {})
+    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
+          and slots.get("0") == "gold_ingot x1" and slots.get("30") == "gold_ingot x3"
+          and slots.get("3") is None
           and extract_after == [] and insert_after == [("minecraft:gold_ingot", 1)]
           and inv_after.get("minecraft:gold_ingot") == 3
-          and not again.get("changed") and insert_again == insert_after
+          and again.get("ok") and again.get("changed")
+          and slots_again.get("3") == "gold_ingot x3" and slots_again.get("30") is None
+          and insert_again == insert_after
           and inv_again.get("minecraft:gold_ingot") == 3
           and back.get("ok") and back.get("changed") and insert_back == []
           and inv_back.get("minecraft:gold_ingot") == 3)
-    check("Shift-clic (QUICK_MOVE) en modo insercion: inventario no mueve al filtro; sobre el filtro lo borra sin duplicar",
-          ok, f"slots={slots} extraer={extract_after} insertar={insert_after}/{insert_again}/{insert_back} "
+    check("Shift-clic (QUICK_MOVE) en modo insercion: inventario principal <-> hotbar sin tocar el filtro; sobre el filtro lo borra sin duplicar",
+          ok, f"slots={slots} vuelta={slots_again} extraer={extract_after} insertar={insert_after}/{insert_again}/{insert_back} "
               f"inventario={inv_after}/{inv_again}/{inv_back}")
 
 
@@ -548,21 +556,23 @@ def test_gui_shift_full_fallback(rc, bot, check):
     extract_after = filter_items(rc, PIPE, "west", "Extract")
     insert_after = filter_items(rc, PIPE, "west", "Insert")
     inv_after = player_items(rc)
-    back = bot.cmd("SHIFT_AT 3")
+    back = bot.cmd("SHIFT_AT 30")
     inv_back = player_items(rc)
     bot.cmd("CLOSE")
     slots = shifted.get("slots", {})
-    ok = (opened.get("ok") and shifted.get("ok") and not shifted.get("changed")
-          and slots.get("3") == "netherite_ingot x2"
+    slots_back = back.get("slots", {})
+    ok = (opened.get("ok") and shifted.get("ok") and shifted.get("changed")
+          and slots.get("30") == "netherite_ingot x2" and slots.get("3") is None
           and not any(value.startswith("netherite_ingot") for key, value in slots.items()
-                      if key != "3")
+                      if key != "30")
           and slots.get("0") == "iron_ingot x1"
           and len(extract_after) == 3
           and insert_after == []
           and inv_after.get("minecraft:netherite_ingot") == 2
-          and inv_back.get("minecraft:netherite_ingot") == 2)
-    check("Shift-clic con el filtro visible lleno (3/3) no usa el filtro oculto ni mueve nada",
-          ok, f"slots={slots} extraer={len(extract_after)} insertar={insert_after} "
+          and inv_back.get("minecraft:netherite_ingot") == 2
+          and slots_back.get("3") == "netherite_ingot x2")
+    check("Shift-clic con el filtro visible lleno (3/3) mueve solo entre inventario y hotbar, sin usar el filtro oculto ni tocar filtros",
+          ok, f"slots={slots} vuelta={slots_back} extraer={len(extract_after)} insertar={insert_after} "
               f"inventario={inv_after}/{inv_back}")
 
 
@@ -628,11 +638,11 @@ GUI_TESTS = [
      test_gui_priority_dispatch),
     ("GUI: bajar el orden con el boton - en la cara sur hace que gane a la cara norte",
      test_gui_order_dispatch),
-    ("Shift-clic inventario -> filtro visible de extraccion (copia de referencia, sin gastar inventario) y sacar la entrada solo la borra",
+    ("Shift-clic inventario principal -> hotbar -> inventario no toca el filtro fantasma; sacar la entrada del filtro solo la borra",
      test_gui_shift_extract),
-    ("Shift-clic en modo insercion usa la unica columna visible (casilla 0) y no duplica",
+    ("Shift-clic en modo insercion mueve inventario principal <-> hotbar sin tocar filtros ni duplicar",
      test_gui_shift_insert_priority),
-    ("Shift-clic con el filtro visible lleno (3/3) no usa el filtro oculto ni mueve nada",
+    ("Shift-clic con el filtro visible lleno (3/3) mueve solo entre inventario y hotbar, sin usar el filtro oculto",
      test_gui_shift_full_fallback),
     ("Quitar puerto agachado con la mano vacia devuelve linepipes:port al inventario del jugador",
      test_remove_port_to_inventory),

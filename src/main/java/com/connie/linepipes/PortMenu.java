@@ -32,8 +32,9 @@ import net.minecraft.world.level.block.state.BlockState;
  * handles every ClickType on a filter index server-side without touching the
  * player's cursor or inventory; PICKUP stores a copy of the carried item (or
  * clears with an empty cursor), QUICK_MOVE clears the filter slot, and SWAP,
- * CLONE, THROW, PICKUP_ALL and QUICK_CRAFT are ignored. quickMoveStack() never
- * moves items into or out of filters. The header shows the face and neighbour
+ * CLONE, THROW, PICKUP_ALL and QUICK_CRAFT are ignored. quickMoveStack() only
+ * moves stacks between the player's main inventory and hotbar; it never moves
+ * items into or out of filters. The header shows the face and neighbour
  * inventory, and the subtitle shows the port tier and effective speed
  * (minimum of pipe tier and port tier).
  */
@@ -403,11 +404,51 @@ public class PortMenu extends AbstractContainerMenu {
     }
 
     /**
-     * Shift-clic nunca mueve items hacia o desde un filtro de referencia.
+     * Shift-clic (QUICK_MOVE) solo mueve stacks entre el inventario principal
+     * (27 casillas) y la hotbar (9 casillas) del jugador. Los indices de
+     * filtro se interceptan antes en {@link #clicked(int, int, ClickType, Player)}
+     * y aqui tambien se rechazan: nunca entra ni sale nada de un filtro de
+     * referencia, sin perdida ni duplicado.
      */
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
-        return ItemStack.EMPTY;
+        if (index < 0 || index >= slots.size()) {
+            return ItemStack.EMPTY;
+        }
+        Slot slot = slots.get(index);
+        if (slot == null || !slot.hasItem() || slot instanceof ReferenceFilterSlot) {
+            return ItemStack.EMPTY;
+        }
+        int playerStart = filterSlots();
+        int hotbarStart = playerStart + 27;
+        int playerEnd = hotbarStart + 9;
+        if (index < playerStart || index >= playerEnd) {
+            // Los filtros de referencia nunca participan en QUICK_MOVE.
+            return ItemStack.EMPTY;
+        }
+        ItemStack stack = slot.getItem();
+        ItemStack original = stack.copy();
+        if (index < hotbarStart) {
+            // Inventario principal -> hotbar.
+            if (!moveItemStackTo(stack, hotbarStart, playerEnd, false)) {
+                return ItemStack.EMPTY;
+            }
+        } else {
+            // Hotbar -> inventario principal.
+            if (!moveItemStackTo(stack, playerStart, hotbarStart, false)) {
+                return ItemStack.EMPTY;
+            }
+        }
+        if (stack.isEmpty()) {
+            slot.setByPlayer(ItemStack.EMPTY);
+        } else {
+            slot.setChanged();
+        }
+        if (stack.getCount() == original.getCount()) {
+            return ItemStack.EMPTY;
+        }
+        slot.onTake(player, stack);
+        return original;
     }
 
     /**
