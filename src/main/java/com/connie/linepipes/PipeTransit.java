@@ -99,6 +99,45 @@ final class PipeTransit {
         cargo.retryTick = 0L;
     }
 
+    /** Devuelve al estado retenido una carga que no cabe en el presupuesto del ciclo. */
+    private static void holdForBudget(PipeBlockEntity pipe, TransitCargo cargo, long now) {
+        cargo.state = TransitCargo.State.HELD;
+        cargo.face = null;
+        cargo.exitKind = TransitCargo.ExitKind.NONE;
+        cargo.exitTarget = null;
+        cargo.exitTargetDimension = null;
+        cargo.retryTick = now + 1L;
+        pipe.syncTransit();
+    }
+
+    /** Parte una carga en transito para entregar solo lo que permite el presupuesto. */
+    @Nullable
+    private static TransitCargo splitForBudget(PipeBlockEntity pipe, TransitCargo cargo,
+                                               int allowance, long now,
+                                               @Nullable Set<java.util.UUID> countable) {
+        if (allowance <= 0 || cargo.stack.getCount() <= allowance) {
+            return null;
+        }
+        TransitCargo rest = cargo.copy();
+        rest.id = java.util.UUID.randomUUID();
+        rest.stack = cargo.stack.copyWithCount(cargo.stack.getCount() - allowance);
+        rest.state = TransitCargo.State.HELD;
+        rest.face = null;
+        rest.exitKind = TransitCargo.ExitKind.NONE;
+        rest.exitTarget = null;
+        rest.exitTargetDimension = null;
+        rest.startTick = now;
+        rest.endTick = now;
+        rest.retryTick = now + 1L;
+        rest.failedMask = 0;
+        cargo.stack = cargo.stack.copyWithCount(allowance);
+        if (countable != null && countable.contains(cargo.id)) {
+            countable.add(rest.id);
+        }
+        pipe.transitMutable().add(rest);
+        return rest;
+    }
+
     private static void hold(PipeBlockEntity pipe, TransitCargo cargo, long now) {
         cargo.state = TransitCargo.State.HELD;
         cargo.face = null;
@@ -122,6 +161,19 @@ final class PipeTransit {
     static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now,
                     @Nullable Set<java.util.UUID> frozen,
                     @Nullable Set<java.util.UUID> countable) {
+        return tick(level, pos, pipe, now, frozen, countable, -1);
+    }
+
+    /**
+     * Tick con tope opcional de entregas ({@code maxDeliver} >= 0) para que un
+     * pulso manual no supere el presupuesto de la red al reenviar restos
+     * retenidos por la particion hacia tuberias mas delgadas. Lo que no cabe
+     * en el presupuesto vuelve a quedar HELD para el siguiente ciclo.
+     */
+    static int tick(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now,
+                    @Nullable Set<java.util.UUID> frozen,
+                    @Nullable Set<java.util.UUID> countable,
+                    int maxDeliver) {
         if (pipe.transitCargoCount() == 0) {
             return 0;
         }
@@ -129,6 +181,9 @@ final class PipeTransit {
         boolean changed = true;
         int guard = 0;
         while (changed && guard++ < 64) {
+            if (maxDeliver >= 0 && delivered >= maxDeliver) {
+                break;
+            }
             changed = false;
             List<TransitCargo> list = pipe.transitMutable();
             for (int i = 0; i < list.size(); i++) {
@@ -171,7 +226,22 @@ final class PipeTransit {
                         break;
                     }
                 } else if (cargo.state == TransitCargo.State.TO_EXIT) {
-                    int got = arriveExit(level, pos, pipe, cargo, i, now);
+                    if (maxDeliver >= 0) {
+                        int allowance = maxDeliver - delivered;
+                        if (allowance <= 0) {
+                            holdForBudget(pipe, cargo, now);
+                            changed = true;
+                            break;
+                        }
+                        if (cargo.stack.getCount() > allowance) {
+                            TransitCargo rest = splitForBudget(pipe, cargo, allowance, now,
+                                countable);
+                            if (rest != null) {
+                                changed = true;
+                            }
+                        }
+                    }
+                    int got = arriveExit(level, pos, pipe, cargo, i, now, countable);
                     if (countable == null || countable.contains(cargo.id)) {
                         delivered += got;
                     }
@@ -273,7 +343,8 @@ final class PipeTransit {
     }
 
     private static int arriveExit(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
-                                  TransitCargo cargo, int index, long now) {
+                                  TransitCargo cargo, int index, long now,
+                                  @Nullable Set<java.util.UUID> countable) {
         Direction face = cargo.face;
         if (face == null) {
             failExit(level, pos, pipe, cargo, Direction.NORTH, now);
@@ -284,10 +355,10 @@ final class PipeTransit {
             return arrivePort(level, pos, pipe, cargo, index, face, now);
         }
         if (kind == TransitCargo.ExitKind.PIPE) {
-            return arrivePipe(level, pos, pipe, cargo, index, face, now);
+            return arrivePipe(level, pos, pipe, cargo, index, face, now, countable);
         }
         if (kind == TransitCargo.ExitKind.ADAPTER) {
-            return arriveAdapter(level, pos, pipe, cargo, index, face, now);
+            return arriveAdapter(level, pos, pipe, cargo, index, face, now, countable);
         }
         if (kind == TransitCargo.ExitKind.ENDER) {
             return arriveEnder(level, pos, pipe, cargo, index, face, now);
@@ -295,7 +366,7 @@ final class PipeTransit {
         // Sin tipo (NBT antiguo): inferir por vecino.
         BlockPos np = pos.relative(face);
         if (level.getBlockState(np).getBlock() instanceof PipeBlock) {
-            return arrivePipe(level, pos, pipe, cargo, index, face, now);
+            return arrivePipe(level, pos, pipe, cargo, index, face, now, countable);
         }
         return arrivePort(level, pos, pipe, cargo, index, face, now);
     }
@@ -332,7 +403,8 @@ final class PipeTransit {
     }
 
     private static int arrivePipe(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
-                                  TransitCargo cargo, int index, Direction face, long now) {
+                                  TransitCargo cargo, int index, Direction face, long now,
+                                  @Nullable Set<java.util.UUID> countable) {
         BlockPos nextPos = pos.relative(face);
         if (!level.isLoaded(nextPos)) {
             failExit(level, pos, pipe, cargo, face, now);
@@ -345,6 +417,8 @@ final class PipeTransit {
             failExit(level, pos, pipe, cargo, face, now);
             return 0;
         }
+        TransitCargo remainder = splitForThinnerPipe(cargo, level.getBlockState(pos), nextState,
+            nextBe.bufferCapacity(), now, countable);
         pipe.transitMutable().remove(index);
         cargo.hops = cargo.hops + 1;
         cargo.failedMask = 0;
@@ -359,13 +433,60 @@ final class PipeTransit {
         cargo.speed = speedFor(level, nextPos, nextState);
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         nextBe.transitMutable().add(cargo);
+        if (remainder != null) {
+            pipe.transitMutable().add(remainder);
+        }
         pipe.syncTransit();
         nextBe.syncTransit();
         return 0;
     }
 
+    /**
+     * Paquete grande que cruza un acople/reductor hacia una tuberia mas
+     * delgada: se parte segun la capacidad interna del tubo destino
+     * (1x=4, 2x=8, 4x=16, 8x=32 items). El trozo que cabe continua con el id
+     * original; el resto queda retenido en la tuberia origen y se reintenta en
+     * el tick siguiente. Asi nunca se pierde ni se duplica ningun item.
+     */
+    @Nullable
+    private static TransitCargo splitForThinnerPipe(TransitCargo cargo, BlockState sourceState,
+                                                    BlockState targetState, int targetCapacity,
+                                                    long now,
+                                                    @Nullable Set<java.util.UUID> countable) {
+        if (!(sourceState.getBlock() instanceof PipeBlock sourcePipe)
+            || !(targetState.getBlock() instanceof PipeBlock targetPipe)) {
+            return null;
+        }
+        if (targetPipe.thickness().multiplier() >= sourcePipe.thickness().multiplier()) {
+            return null;
+        }
+        int count = cargo.stack.getCount();
+        int limit = Math.max(1, targetCapacity);
+        if (count <= limit) {
+            return null;
+        }
+        TransitCargo remainder = cargo.copy();
+        remainder.id = java.util.UUID.randomUUID();
+        remainder.stack = cargo.stack.copyWithCount(count - limit);
+        remainder.state = TransitCargo.State.HELD;
+        remainder.face = null;
+        remainder.exitKind = TransitCargo.ExitKind.NONE;
+        remainder.exitTarget = null;
+        remainder.exitTargetDimension = null;
+        remainder.startTick = now;
+        remainder.endTick = now;
+        remainder.retryTick = now + 1L;
+        remainder.failedMask = 0;
+        cargo.stack = cargo.stack.copyWithCount(limit);
+        if (countable != null && countable.contains(cargo.id)) {
+            countable.add(remainder.id);
+        }
+        return remainder;
+    }
+
     private static int arriveAdapter(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
-                                     TransitCargo cargo, int index, Direction face, long now) {
+                                     TransitCargo cargo, int index, Direction face, long now,
+                                     @Nullable Set<java.util.UUID> countable) {
         BlockPos targetPos = cargo.exitTarget;
         BlockState state = level.getBlockState(pos);
         if (targetPos == null || !level.isLoaded(targetPos)
@@ -418,7 +539,12 @@ final class PipeTransit {
             failExit(level, pos, pipe, cargo, face, now);
             return 0;
         }
+        TransitCargo remainder = splitForThinnerPipe(cargo, state, targetState,
+            targetBe.bufferCapacity(), now, countable);
         pipe.transitMutable().remove(index);
+        if (remainder != null) {
+            pipe.transitMutable().add(remainder);
+        }
         cargo.hops = cargo.hops + 1;
         cargo.failedMask = 0;
         cargo.face = entryFace;
@@ -1496,7 +1622,7 @@ final class PipeTransit {
                 }
             }
         }
-        delivered += settle(scope, now, null, countable);
+        delivered += settle(scope, now, null, countable, Math.max(0, budget - delivered));
         for (Ref ref : scope) {
             if (ref.level().isLoaded(ref.pos())
                 && ref.level().getBlockEntity(ref.pos()) instanceof PipeBlockEntity be) {
@@ -1638,8 +1764,12 @@ final class PipeTransit {
             }
             for (int step = 0; step < 600 && moved < budget; step++) {
                 boolean moving = false;
-                int got = tick(ref.level(), ref.pos(), be, now + step, frozen, countable);
+                int got = tick(ref.level(), ref.pos(), be, now + step, frozen, countable,
+                    budget - moved);
                 moved += got;
+                if (moved >= budget) {
+                    break;
+                }
                 for (TransitCargo c : be.transitMutable()) {
                     if (c.state != TransitCargo.State.HELD) {
                         moving = true;
@@ -1711,10 +1841,14 @@ final class PipeTransit {
     /** Avanza todas las cargas en movimiento del alcance hasta entregar o retener. */
     private static int settle(List<Ref> refs, long baseTime,
                               @Nullable Set<java.util.UUID> frozen,
-                              @Nullable Set<java.util.UUID> countable) {
+                              @Nullable Set<java.util.UUID> countable,
+                              int maxDeliver) {
         int delivered = 0;
         int limit = settleLimit();
         for (int step = 0; step < limit; step++) {
+            if (maxDeliver >= 0 && delivered >= maxDeliver) {
+                break;
+            }
             boolean anyMoving = false;
             long t = baseTime + step;
             for (Ref ref : refs) {
@@ -1732,7 +1866,9 @@ final class PipeTransit {
                     }
                 }
                 if (movingHere) {
-                    delivered += tick(ref.level(), ref.pos(), be, t, frozen, countable);
+                    int allowance = maxDeliver < 0 ? -1 : maxDeliver - delivered;
+                    delivered += tick(ref.level(), ref.pos(), be, t, frozen, countable,
+                        allowance);
                 }
             }
             if (!anyMoving) {

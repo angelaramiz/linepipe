@@ -636,8 +636,12 @@ def test_speed_filters_and_adapter_bottleneck(rc, check):
     info = rc.cmd(f"linepipes info {pos(phys)}")
     fill_at(rc, OW, p_src, "minecraft:iron_ingot", 64, 1)
     adapter_moves = []
-    for _ in range(3):
-        if count_at(rc, OW, p_src, "minecraft:iron_ingot") <= 0:
+    # v1.2.9: al cruzar hacia un tubo mas delgado el paquete se parte y deja
+    # resto retenido; se siguen dando ciclos hasta vaciar transito y origen.
+    for _ in range(6):
+        src_now = count_at(rc, OW, p_src, "minecraft:iron_ingot")
+        dst_now = count_at(rc, OW, p_dst, "minecraft:iron_ingot")
+        if src_now <= 0 and dst_now + src_now >= 64:
             break
         adapter_moves.append(moved(rc, phys))
         time.sleep(0.05)
