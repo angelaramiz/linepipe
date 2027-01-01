@@ -1251,14 +1251,14 @@ public final class LinePipesCommand {
     private static int benchRedstone(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         AutoCraftingBenchBlockEntity bench = benchAt(context);
         String raw = StringArgumentType.getString(context, "mode");
-        BenchRedstoneMode mode = BenchRedstoneMode.byName(raw);
-        if (mode == null || raw.toLowerCase(java.util.Locale.ROOT).startsWith("ignore") && mode != BenchRedstoneMode.IGNORE) {
-            throw BAD_BENCH_REDSTONE.create();
-        }
-        if (!(raw.equalsIgnoreCase("ignore") || raw.equalsIgnoreCase("on")
-            || raw.equalsIgnoreCase("off") || raw.equalsIgnoreCase("signal")
-            || raw.equalsIgnoreCase("no_signal") || raw.equalsIgnoreCase("con_senal")
-            || raw.equalsIgnoreCase("sin_senal"))) {
+        BenchRedstoneMode mode;
+        if (raw.equalsIgnoreCase("ignore")) {
+            mode = BenchRedstoneMode.IGNORE;
+        } else if (raw.equalsIgnoreCase("on")) {
+            mode = BenchRedstoneMode.REQUIRE_ON;
+        } else if (raw.equalsIgnoreCase("off")) {
+            mode = BenchRedstoneMode.REQUIRE_OFF;
+        } else {
             throw BAD_BENCH_REDSTONE.create();
         }
         bench.setRedstoneMode(mode);

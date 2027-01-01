@@ -483,31 +483,73 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
 
     private void tick(ServerLevel level, BlockPos pos) {
         ensureRecipe(level);
+        boolean powered = level.getBestNeighborSignal(pos) > 0;
         boolean working = false;
         BenchStatus next;
         if (pattern.isEmpty()) {
             next = BenchStatus.NO_RECIPE;
         } else if (recipe == null) {
             next = unsupportedRecipe ? BenchStatus.UNSUPPORTED_RECIPE : BenchStatus.INVALID_RECIPE;
-        } else if (!hasIngredients()) {
-            next = BenchStatus.MISSING_INGREDIENTS;
-        } else if (!canAcceptOutputs(craftOutputs())) {
-            next = BenchStatus.OUTPUT_FULL;
+        } else if (!redstoneEnabled(powered)) {
+            next = BenchStatus.REDSTONE_OFF;
         } else {
-            next = BenchStatus.CRAFTING;
-            working = true;
+            long now = level.getGameTime();
+            if (stockCacheTick == Long.MIN_VALUE || now - stockCacheTick >= 10L) {
+                refreshStock(level, pos);
+                stockCacheTick = now;
+            }
+            if (!continuous && !cachedStockComplete) {
+                next = BenchStatus.WAITING_CHUNKS;
+            } else if (!continuous && cachedStock >= target) {
+                next = BenchStatus.TARGET_REACHED;
+            } else if (!hasIngredients()) {
+                next = BenchStatus.MISSING_INGREDIENTS;
+            } else if (!canAcceptOutputs(craftOutputs())) {
+                next = BenchStatus.OUTPUT_FULL;
+            } else {
+                next = BenchStatus.CRAFTING;
+                working = true;
+            }
         }
         status = next;
         if (working) {
             progress++;
             if (progress >= definition.craftTicks()) {
+                if (!continuous) {
+                    // Revalidar existencias y rutas justo antes de consumir:
+                    // otra banca pudo alcanzar el objetivo o un chunk pudo descargarse.
+                    refreshStock(level, pos);
+                    stockCacheTick = level.getGameTime();
+                    if (!cachedStockComplete) {
+                        status = BenchStatus.WAITING_CHUNKS;
+                        progress = 0;
+                        markChanged();
+                        setActive(level, pos, false);
+                        return;
+                    }
+                    if (cachedStock >= target) {
+                        status = BenchStatus.TARGET_REACHED;
+                        progress = 0;
+                        markChanged();
+                        setActive(level, pos, false);
+                        return;
+                    }
+                }
                 progress = 0;
-                craftOnce(level, pos);
+                if (craftOnce(level, pos)) {
+                    stockCacheTick = Long.MIN_VALUE;
+                }
             }
             markChanged();
             progressSerial++;
         }
         setActive(level, pos, working);
+    }
+
+    private void refreshStock(ServerLevel level, BlockPos pos) {
+        StockCounter.Result result = StockCounter.count(level, pos, this, preview);
+        cachedStock = result.count();
+        cachedStockComplete = result.complete();
     }
 
     private boolean redstoneEnabled(boolean powered) {
@@ -828,6 +870,33 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
 
     public ItemStack outputSlot(int slot) {
         return slot >= 0 && slot < output.size() ? output.get(slot).copy() : ItemStack.EMPTY;
+    }
+
+    /** Unidades de `target` en la entrada real de esta banca (destino de otra banca). */
+    public int countInputItems(ItemStack target) {
+        if (target == null || target.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (ItemStack stack : input) {
+            if (!stack.isEmpty() && ItemStack.isSameItemSameTags(stack, target)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public int countOutputItems(ItemStack target) {
+        if (target == null || target.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (ItemStack stack : output) {
+            if (!stack.isEmpty() && ItemStack.isSameItemSameTags(stack, target)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
     }
 
     public void clearRealContents() {

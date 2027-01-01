@@ -106,6 +106,13 @@ def reset_bench(rc, p=BENCH, keep_alive=False):
         pass
 
 
+def ignore_redstone(rc, p=BENCH):
+    # H9-F1 probaba la banca sin limite de existencias; H9-F2 anade el modo
+    # continuo opcional, que aqui deja el mismo comportamiento ilimitado.
+    rc.cmd(f"linepipes bench redstone {pos(p)} ignore")
+    rc.cmd(f"linepipes bench continuous {pos(p)} true")
+
+
 def wait_for(check, timeout=3.0, step=0.08):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -182,6 +189,7 @@ def test_recipes_status_and_datapack(rc, check):
     clean(rc)
     rc.cmd("forceload add 0 0 8 8")
     reset_bench(rc)
+    ignore_redstone(rc)
     states = {}
     states["vacio"] = bench_info(rc)["estado"] == "sin_receta"
     set_pattern(rc, {0: "minecraft:dirt"})
@@ -193,6 +201,7 @@ def test_recipes_status_and_datapack(rc, check):
     states["especial"] = special["estado"] == "receta_no_compatible"
     # Receta con forma (palos) y patron conservado.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     set_input(rc, [(0, "minecraft:oak_planks", 4)])
     wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 8, 3.0)
@@ -206,6 +215,7 @@ def test_recipes_status_and_datapack(rc, check):
                  and shaped_info.get("salidas") == "18" and shaped_info.get("entradas") == "9")
     # Receta sin forma (tronco -> tablones) y resultado multiple 4.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {4: "minecraft:oak_log"})
     set_input(rc, [(0, "minecraft:oak_log", 2)])
     wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:oak_planks", 0) == 8, 3.0)
@@ -228,6 +238,7 @@ def test_recipes_status_and_datapack(rc, check):
     rc.cmd("reload")
     time.sleep(0.7)
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:iron_ingot", 1: "minecraft:gold_ingot"})
     set_input(rc, [(0, "minecraft:iron_ingot", 1), (1, "minecraft:gold_ingot", 1)])
     wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:emerald", 0) == 2, 3.0)
@@ -259,6 +270,7 @@ def test_atomic_limits_and_remainders(rc, check):
     # Faltan ingredientes: espera sin consumir; al llegar completa fabrica.
     clean(rc)
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     set_input(rc, [(0, "minecraft:oak_planks", 1)])
     time.sleep(0.8)
@@ -271,6 +283,7 @@ def test_atomic_limits_and_remainders(rc, check):
                  and nbt_items(rc, BENCH, "Input") == {})
     # Salida llena / parcial: 62 palos + 17 ranuras llenas -> no cabe un crafteo de 4.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     out_full = [(0, "minecraft:stick", 62)] + [(i, "minecraft:cobblestone", 64) for i in range(1, 18)]
     set_output(rc, out_full)
@@ -287,6 +300,7 @@ def test_atomic_limits_and_remainders(rc, check):
                   and nbt_items(rc, BENCH, "Input") == {})
     # Pastel: resultado no apilable + 3 cubetas restantes como contenedores.
     reset_bench(rc)
+    ignore_redstone(rc)
     pattern = {0: "minecraft:milk_bucket", 1: "minecraft:milk_bucket", 2: "minecraft:milk_bucket",
                3: "minecraft:sugar", 4: "minecraft:egg", 5: "minecraft:sugar",
                6: "minecraft:wheat", 7: "minecraft:wheat", 8: "minecraft:wheat"}
@@ -310,6 +324,7 @@ def setup_route(rc, pattern=True):
     rc.cmd(f"setblock {pos(SRC)} minecraft:chest")
     rc.cmd(f"setblock {pos(P_IN)} linepipes:iron_line_pipe")
     rc.cmd(f"setblock {pos(BENCH)} linepipes:auto_crafting_bench")
+    ignore_redstone(rc)
     rc.cmd(f"setblock {pos(P_OUT)} linepipes:iron_line_pipe")
     rc.cmd(f"setblock {pos(DST)} minecraft:chest")
     for cmd in (f"linepipes port {pos(P_IN)} west install netherite",
@@ -359,6 +374,7 @@ def test_ports_route_and_gates(rc, check):
     route_ok = (src_left == 0 and dst_sticks == 8 and bench_in == {} and bench_out == {})
     # Puerto OFF corta el flujo; los productos ya fabricados salen al reactivar.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     rc.cmd(f"setblock {pos(DST)} minecraft:chest")
     set_output(rc, [(0, "minecraft:stick", 8)])
@@ -380,6 +396,7 @@ def test_ports_route_and_gates(rc, check):
              and count_items(rc, DST).get("minecraft:stick", 0) == 8)
     # Un puerto de extraccion no saca ingredientes de la entrada.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_input(rc, [(0, "minecraft:oak_planks", 4)])
     rc.cmd(f"data merge block {pos(BENCH)} {{Pattern:{{Items:[]}}}}")
     time.sleep(0.12)
@@ -395,6 +412,7 @@ def test_ports_route_and_gates(rc, check):
     # La banca no reinserta su producto ni acepta ajenos; filtros blanco/negro y meta.
     rc.cmd(f"linepipes mode {pos(P_OUT)} west off")
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     rc.cmd(f"setblock {pos(SRC)} minecraft:air")
     time.sleep(0.08)
@@ -431,6 +449,7 @@ def test_ports_route_and_gates(rc, check):
                 and count_items(rc, SRC).get("minecraft:oak_planks", 0) == 0)
     # Filtro negro: bloquea oak_planks.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     rc.cmd(f"setblock {pos(SRC)} minecraft:air")
     time.sleep(0.08)
@@ -448,6 +467,7 @@ def test_ports_route_and_gates(rc, check):
                 and nbt_items(rc, BENCH, "Input") == {})
     # Meta activado: el filtro blanco sin NBT no deja pasar tablones con NBT distinto.
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     rc.cmd(f"setblock {pos(SRC)} minecraft:air")
     time.sleep(0.08)
@@ -482,6 +502,7 @@ def test_gui_ghost_manual(rc, check):
     clean(rc)
     rc.cmd("forceload add 0 0 8 8")
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
     bot = PortBot()
     try:
@@ -583,6 +604,7 @@ def test_persistence_break_and_change(rc, check):
     rc.cmd(f"setblock {pos(FAR_BENCH)} minecraft:air")
     time.sleep(0.1)
     rc.cmd(f"setblock {pos(FAR_BENCH)} linepipes:auto_crafting_bench")
+    ignore_redstone(rc, FAR_BENCH)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"}, FAR_BENCH)
     set_input(rc, [(0, "minecraft:oak_planks", 2)], FAR_BENCH)
     set_output(rc, [(0, "minecraft:stick", 4)], FAR_BENCH)
@@ -605,6 +627,7 @@ def test_persistence_break_and_change(rc, check):
     # Cambiar receta no destruye sobrantes; romper banca suelta banca+reales sin fantasmas.
     clean(rc)
     reset_bench(rc)
+    ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:diamond"})
     set_input(rc, [(0, "minecraft:oak_planks", 4)])
     set_output(rc, [(0, "minecraft:stick", 8)])
@@ -620,6 +643,7 @@ def test_persistence_break_and_change(rc, check):
     # Quitar solo el puerto conserva banca y contenido.
     clean(rc)
     rc.cmd(f"setblock {pos(BENCH)} linepipes:auto_crafting_bench")
+    ignore_redstone(rc)
     rc.cmd(f"setblock {pos(P_OUT)} linepipes:iron_line_pipe")
     time.sleep(0.12)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})

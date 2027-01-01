@@ -784,8 +784,8 @@ final class PipeTransit {
         return best;
     }
 
-    private static List<BlockPos> adapterTargets(ServerLevel level, BlockPos adapterPos,
-                                                 BlockState originState) {
+    static List<BlockPos> adapterTargets(ServerLevel level, BlockPos adapterPos,
+                                        BlockState originState) {
         List<BlockPos> targets = new ArrayList<>();
         if (!(originState.getBlock() instanceof PipeBlock own)) {
             return targets;
@@ -1038,9 +1038,9 @@ final class PipeTransit {
         return handler != null && freeSpaceFor(handler, stack) > 0;
     }
 
-    private static boolean canExitToPipe(ServerLevel level, BlockPos pos, BlockState state,
-                                         Direction face, BlockPos nextPos, BlockState nextState,
-                                         PipeBlock nextPipe) {
+    static boolean canExitToPipe(ServerLevel level, BlockPos pos, BlockState state,
+                                 Direction face, BlockPos nextPos, BlockState nextState,
+                                 PipeBlock nextPipe) {
         if (!state.getValue(PipeBlock.CONNECTIONS.get(face))) {
             return false;
         }
@@ -1318,6 +1318,12 @@ final class PipeTransit {
             cargo.face = face;
             cargo.originPipe = pos.immutable();
             cargo.originFace = face.ordinal();
+            BlockPos sourcePos = pos.relative(face);
+            if (level.isLoaded(sourcePos)
+                && level.getBlockEntity(sourcePos) instanceof AutoCraftingBenchBlockEntity) {
+                cargo.originBench = sourcePos.immutable();
+                cargo.originBenchDim = level.dimension().location().toString();
+            }
             cargo.startTick = now;
             cargo.speed = speedFor(level, pos, state);
             cargo.endTick = now + durationTicks(0.5D, cargo.speed);

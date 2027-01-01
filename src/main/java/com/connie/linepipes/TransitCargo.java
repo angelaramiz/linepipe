@@ -70,6 +70,11 @@ final class TransitCargo {
     @Nullable
     BlockPos originPipe;
     int originFace = -1;
+    /** Banca automatica que entrego esta carga a la tuberia (H9-F2). */
+    @Nullable
+    BlockPos originBench;
+    @Nullable
+    String originBenchDim;
     /** Extremo Ender del que llego la carga, para no rebotar de inmediato por el mismo enlace. */
     @Nullable
     BlockPos arrivedFromLink;
@@ -103,6 +108,8 @@ final class TransitCargo {
         other.hops = hops;
         other.originPipe = originPipe;
         other.originFace = originFace;
+        other.originBench = originBench;
+        other.originBenchDim = originBenchDim;
         other.arrivedFromLink = arrivedFromLink;
         other.arrivedFromDimension = arrivedFromDimension;
         other.retryTick = retryTick;
@@ -133,6 +140,12 @@ final class TransitCargo {
         if (originPipe != null) {
             tag.putLong("OriginPipe", originPipe.asLong());
             tag.putInt("OriginFace", originFace);
+        }
+        if (originBench != null) {
+            tag.putLong("OriginBench", originBench.asLong());
+            if (originBenchDim != null) {
+                tag.putString("OriginBenchDim", originBenchDim);
+            }
         }
         if (arrivedFromLink != null && arrivedFromDimension != null) {
             tag.putLong("ArrivedFromLink", arrivedFromLink.asLong());
@@ -169,6 +182,10 @@ final class TransitCargo {
         if (tag.contains("OriginPipe", CompoundTag.TAG_LONG)) {
             cargo.originPipe = BlockPos.of(tag.getLong("OriginPipe"));
             cargo.originFace = tag.getInt("OriginFace");
+        }
+        if (tag.contains("OriginBench", CompoundTag.TAG_LONG)) {
+            cargo.originBench = BlockPos.of(tag.getLong("OriginBench"));
+            cargo.originBenchDim = tag.getString("OriginBenchDim");
         }
         if (tag.contains("ArrivedFromLink", CompoundTag.TAG_LONG)) {
             cargo.arrivedFromLink = BlockPos.of(tag.getLong("ArrivedFromLink"));

@@ -1,6 +1,7 @@
 package com.connie.linepipes;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -23,9 +24,48 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         this.inventoryLabelY = AutoCraftingBenchMenu.INV_Y - 11;
     }
 
+    private Button continuousButton;
+    private Button redstoneButton;
+
+    private void press(int id) {
+        if (this.minecraft != null && this.minecraft.gameMode != null) {
+            this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, id);
+        }
+    }
+
     @Override
     protected void init() {
         super.init();
+        int x = leftPos;
+        int y = topPos;
+        addRenderableWidget(Button.builder(Component.literal("-10"),
+                b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_MINUS_10))
+            .bounds(x + 14, y + 166, 22, 16).build());
+        addRenderableWidget(Button.builder(Component.literal("-1"),
+                b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_MINUS))
+            .bounds(x + 38, y + 166, 16, 16).build());
+        addRenderableWidget(Button.builder(Component.literal("+1"),
+                b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_PLUS))
+            .bounds(x + 106, y + 166, 16, 16).build());
+        addRenderableWidget(Button.builder(Component.literal("+10"),
+                b -> press(AutoCraftingBenchMenu.BUTTON_TARGET_PLUS_10))
+            .bounds(x + 124, y + 166, 24, 16).build());
+        redstoneButton = addRenderableWidget(Button.builder(Component.empty(),
+                b -> press(AutoCraftingBenchMenu.BUTTON_REDSTONE))
+            .bounds(x + 14, y + 186, 98, 16).build());
+        continuousButton = addRenderableWidget(Button.builder(Component.empty(),
+                b -> press(AutoCraftingBenchMenu.BUTTON_CONTINUOUS))
+            .bounds(x + 116, y + 186, 90, 16).build());
+    }
+
+    private void updateButtons() {
+        if (continuousButton != null) {
+            continuousButton.setMessage(Component.translatable(this.menu.continuous()
+                ? "linepipes.bench.continuous.on" : "linepipes.bench.continuous.off"));
+        }
+        if (redstoneButton != null) {
+            redstoneButton.setMessage(this.menu.redstoneMode().label());
+        }
     }
 
     private int statusColor(BenchStatus status) {
@@ -111,6 +151,16 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
                 sx, infoY + 11, TEXT_COLOR, false);
         }
 
+        graphics.drawString(font, this.menu.redstoneMode().label(), sx, infoY + 22,
+            LABEL_COLOR, false);
+        // Caja del objetivo entre los botones -/+ del objetivo.
+        int targetX = x + 56;
+        int targetY = y + 166;
+        graphics.fill(targetX - 1, targetY - 1, targetX + 49, targetY + 17, 0xFF373737);
+        graphics.fill(targetX, targetY, targetX + 48, targetY + 16, 0xFF8B8B8B);
+        graphics.drawCenteredString(font, Component.literal(Integer.toString(menu.target())),
+            targetX + 24, targetY + 4, 0xFF1F4E8C);
+
         for (Slot slot : this.menu.slots) {
             int slotX = x + slot.x;
             int slotY = y + slot.y;
@@ -122,6 +172,7 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         this.renderBackground(graphics);
+        updateButtons();
         super.render(graphics, mouseX, mouseY, partialTick);
         this.renderTooltip(graphics, mouseX, mouseY);
     }
