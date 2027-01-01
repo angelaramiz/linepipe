@@ -102,13 +102,14 @@ def test_static_contract(check):
     transit = read(os.path.join(JAVA_DIR, "PipeTransit.java"))
     entity = read(PIPE_ENTITY)
     problems = []
-    for needle in ("ironRoundRobin", "roundRobinTurn()", "advanceRoundRobinTurn()",
+    for needle in ("isLocalIronCrossing", "pipe.roundRobinTurn()", "advanceRoundRobinTurn()",
                    "compareStable", "chooseExit"):
         if needle not in transit:
             problems.append(f"PipeTransit sin {needle}")
-    for needle in ("component.ironRoundRobin", "anyIron"):
-        if needle not in net:
-            problems.append(f"LineNetwork sin {needle}")
+    if "anyIron" in net or "component.ironRoundRobin" in net:
+        problems.append("LineNetwork conserva el anyIron por componente")
+    if "PipeTier.IRON" not in transit:
+        problems.append("PipeTransit no limita el round-robin local a Hierro")
     if "Integer.compare(b.priority, a.priority)" not in transit or "Integer.compare(a.order, b.order)" not in transit:
         problems.append("anillo sin prioridad/orden")
     if "Long.compare(b.score, a.score)" not in transit or "bestDownstreamSink" not in transit:
@@ -129,7 +130,7 @@ def test_static_contract(check):
             problems.append(f"{label} sin convivencia con prioridad/orden")
     if "[0.9.0]" not in changelog or "H3-F2" not in changelog:
         problems.append("CHANGELOG sin H3-F2 en [0.9.0]")
-    check("H3-F2 estatico: Round-Robin solo en redes de Hierro, anillo estable por prioridad/orden, turno RoundRobinTurn persistido en NBT y documentado",
+    check("H3-F2 estatico: Round-Robin local solo en cruces de Hierro con turno propio, anillo estable por prioridad/orden, RoundRobinTurn persistido en NBT y documentado",
           not problems, "; ".join(problems))
 
 

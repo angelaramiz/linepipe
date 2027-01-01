@@ -284,7 +284,7 @@ final class PipeTransit {
             return true;
         }
         // Round-robin de Hierro: dividir en unidades de 1 item antes de decidir.
-        if (LineNetwork.ironRoundRobin(level, pos) && cargo.stack.getCount() > 1) {
+        if (isLocalIronCrossing(level, pos) && cargo.stack.getCount() > 1) {
             List<TransitCargo> list = pipe.transitMutable();
             int index = list.indexOf(cargo);
             if (index < 0) {
@@ -330,16 +330,21 @@ final class PipeTransit {
         }
         if (exit.roundRobin) {
             // El cursor se avanza solo cuando se asigna realmente un item.
-            advanceRoundRobin(pipe, exit.decider);
+            advanceRoundRobin(pipe, null);
         }
         pipe.syncTransit();
     }
 
-    private static void advanceRoundRobin(PipeBlockEntity pipe, @Nullable PipeBlockEntity controller) {
+    /** Cada cruce de Hierro lleva su propio turno; nunca se comparte con el controlador. */
+    private static void advanceRoundRobin(PipeBlockEntity pipe, @Nullable PipeBlockEntity ignored) {
         pipe.advanceRoundRobinTurn();
-        if (controller != null && controller != pipe) {
-            controller.advanceRoundRobinTurn();
-        }
+    }
+
+    /** True solo si la tuberia en {@code pos} es un cruce de Hierro (round-robin local). */
+    private static boolean isLocalIronCrossing(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof PipeBlock pipeBlock
+            && pipeBlock.tier() == PipeTier.IRON;
     }
 
     private static int arriveExit(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
@@ -795,10 +800,9 @@ final class PipeTransit {
             return null;
         }
         BlockState state = level.getBlockState(pos);
-        boolean iron = LineNetwork.ironRoundRobin(level, pos);
-        BlockPos controllerPos = LineNetwork.controllerPos(level, pos);
-        PipeBlockEntity controller = controllerPos != null
-            && level.getBlockEntity(controllerPos) instanceof PipeBlockEntity be ? be : null;
+        // Round-Robin LOCAL: solo el cruce de Hierro reparte; los demas metales
+        // (cobre, oro, netherita y Ender) eligen siempre el mejor puntaje.
+        boolean iron = isLocalIronCrossing(level, pos);
         List<Exit> candidates = new ArrayList<>();
         int excludedMask = cargo.failedMask;
         if (cargo.face != null) {
@@ -812,7 +816,7 @@ final class PipeTransit {
             IItemHandler handler = sinkHandler(level, pos, pipe, state, face);
             if (handler != null && isSinkPort(level, pos, pipe, face, stack, cargo)) {
                 Exit port = new Exit(TransitCargo.ExitKind.PORT, face, null, null, handler,
-                    false, controller, portScore(pipe, face, handler, stack, cargo.hops),
+                    false, null, portScore(pipe, face, handler, stack, cargo.hops),
                     pipe.priority(face), pipe.order(face), false);
                 candidates.add(port);
             }
@@ -828,7 +832,7 @@ final class PipeTransit {
                         new HashSet<>(), 0);
                     if (downstream != null) {
                         candidates.add(new Exit(TransitCargo.ExitKind.PIPE, face, null, null,
-                            null, false, controller, downstream.score, downstream.priority,
+                            null, false, null, downstream.score, downstream.priority,
                             downstream.order, false));
                     }
                 }
@@ -846,7 +850,7 @@ final class PipeTransit {
                             cargo, cargo.hops + 1, new HashSet<>(), 0);
                         if (downstream != null) {
                             candidates.add(new Exit(TransitCargo.ExitKind.ADAPTER, face, t,
-                                null, null, false, controller, downstream.score,
+                                null, null, false, null, downstream.score,
                                 downstream.priority, downstream.order, false));
                         }
                     }
@@ -884,7 +888,7 @@ final class PipeTransit {
                 if (downstream != null) {
                     candidates.add(new Exit(TransitCargo.ExitKind.ENDER, Direction.NORTH,
                         peer.pos(), peer.dimension().location().toString(), null, false,
-                        controller, downstream.score, downstream.priority, downstream.order,
+                        null, downstream.score, downstream.priority, downstream.order,
                         true));
                 }
             }
@@ -895,11 +899,10 @@ final class PipeTransit {
         if (iron) {
             List<Exit> ring = new ArrayList<>(candidates);
             ring.sort((a, b) -> compareStable(a, b, level));
-            PipeBlockEntity cursorOwner = controller == null ? pipe : controller;
-            int start = Math.floorMod(cursorOwner.roundRobinTurn(), ring.size());
+            int start = Math.floorMod(pipe.roundRobinTurn(), ring.size());
             Exit chosen = ring.get(start);
             return new Exit(chosen.kind, chosen.face, chosen.targetPipe, chosen.targetDimension,
-                chosen.port, ring.size() > 1, controller, chosen.score, chosen.priority,
+                chosen.port, ring.size() > 1, null, chosen.score, chosen.priority,
                 chosen.order, chosen.linkExit);
         }
         candidates.sort((a, b) -> {
@@ -911,7 +914,7 @@ final class PipeTransit {
         });
         Exit best = candidates.get(0);
         return new Exit(best.kind, best.face, best.targetPipe, best.targetDimension, best.port,
-            false, controller, best.score, best.priority, best.order, best.linkExit);
+            false, null, best.score, best.priority, best.order, best.linkExit);
     }
 
     private static int compareStable(Exit a, Exit b, ServerLevel level) {

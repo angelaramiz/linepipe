@@ -268,7 +268,9 @@ public final class PipeDisplayData {
                 data.putDouble(EFFECTIVE_PER_SECOND, snap.perSecond());
                 data.putString(EFFECTIVE_TIER, snap.tier().id());
                 data.putString(EFFECTIVE_THICKNESS, snap.thickness().id());
-                data.putBoolean(IRON_ROUND_ROBIN, snap.ironRoundRobin());
+                BlockState pipeState = pipe.getBlockState();
+                data.putBoolean(IRON_ROUND_ROBIN, pipeState.getBlock() instanceof PipeBlock pipeBlock
+                    && pipeBlock.tier() == PipeTier.IRON);
             }
         }
         appendCouplings(data, pipe.getLevel(), pipe.getBlockPos(), block, false);

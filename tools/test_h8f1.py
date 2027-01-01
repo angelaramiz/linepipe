@@ -158,7 +158,7 @@ def static_checks(check):
             problems.append(f"PortItem sin {needle}")
     ln = read("LineNetwork.java")
     for needle in ("COUPLED_CACHE", "edgeAllowed(", "itemCoupled(", "effectivePerCycle",
-                   "ironRoundRobin", "naturalIntervalTicks", "PipeCouplings.itemPipePerSecond",
+                   "naturalIntervalTicks", "PipeCouplings.itemPipePerSecond",
                    "component.effectivePerCycle", "belongsToTier"):
         if needle not in ln:
             problems.append(f"LineNetwork sin {needle}")

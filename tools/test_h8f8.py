@@ -115,9 +115,7 @@ def static_checks(check):
             problems.append(f"LiquidPipeBlock sin {needle}")
     ln = read_java("LineNetwork.java")
     for needle in ("return other.thickness() == pipeBlock.thickness();",
-                   "component.ironRoundRobin", "anyIron", "effectivePerCycle",
-                   "effectivePerCycle",
-                   "belongsToTier", "mixed"):
+                   "effectivePerCycle", "belongsToTier", "mixed"):
         if needle not in ln:
             problems.append(f"LineNetwork sin {needle}")
     lnw = read_java("LiquidNetwork.java")
@@ -138,13 +136,18 @@ def static_checks(check):
         problems.append("Netherite perdio strength(2.5F, 1200.0F) (resistencia a explosiones)")
     if "CopperOxidation" not in ln or "naturalIntervalTicks" not in ln:
         problems.append("Cobre perdio oxidacion/lentitud en LineNetwork")
+    if "anyIron" in ln or "component.ironRoundRobin" in ln:
+        problems.append("LineNetwork conserva el anyIron por componente (H8-F8 v1.2.9: round-robin local)")
+    pt = read_java("PipeTransit.java")
+    if "isLocalIronCrossing" not in pt or "pipe.roundRobinTurn()" not in pt:
+        problems.append("PipeTransit sin round-robin local por cruce de Hierro")
     readme = open(README, encoding="utf-8").read().lower()
     diseno = open(DISENO, encoding="utf-8").read().lower()
     docs = readme + "\n" + diseno
     for needle in ("round-robin", "red mixta", "cuello de botella", "mismo grosor"):
         if needle not in docs:
             problems.append(f"docs sin {needle!r}")
-    check("H8-F8 estatico: conexion directa por grosor en items/liquidos, physicallyCompatible, cuello de botella efectivo, round-robin si hay Hierro, PortFilters desde filter add, oxidacion Cobre y dureza Netherita; docs con regla de bifurcaciones",
+    check("H8-F8 estatico: conexion directa por grosor en items/liquidos, physicallyCompatible, cuello de botella efectivo, round-robin local solo en cruces de Hierro (sin anyIron de componente), PortFilters desde filter add, oxidacion Cobre y dureza Netherita; docs con regla de bifurcaciones",
           not problems, "; ".join(problems[:10]))
 
 
@@ -162,13 +165,17 @@ def test_item_mixed_line(rc, check):
     src = count_items(rc, (0, 100, 0)).get("minecraft:iron_ingot", 0)
     text = info(rc, (1, 100, 0))
     body = jade(rc, (1, 100, 0))
+    text_iron = info(rc, (2, 100, 0))
+    body_iron = jade(rc, (2, 100, 0))
     info_ok = ("Red de 3 tubos" in text and "tier copper" in text
                and "1 items/ciclo" in text and "2 items/s" in text
                and "red mixta (cuello de botella copper 1x)" in text
-               and "Round-Robin Hierro" in text)
+               and "Round-Robin Hierro" not in text
+               and "Round-Robin Hierro" in text_iron)
     jade_ok = ("Red mixta: limite efectivo 1 items/ciclo, 2 items/s "
-               "(cuello de botella copper 1x; round-robin Hierro: si)" in body)
-    check("H8-F8 items linea mixta Cobre->Hierro->Oro 1x: conecta directo, velocidad del tramo mas lento (1 item/ciclo = 2 items/s), 4 ciclos mueven 4, info/Jade muestran red mixta y round-robin Hierro",
+               "(cuello de botella copper 1x; round-robin Hierro: no)" in body
+               and "round-robin Hierro: si" in body_iron)
+    check("H8-F8 items linea mixta Cobre->Hierro->Oro 1x: conecta directo, velocidad 1 item/ciclo = 2 items/s, 4 ciclos mueven 4; info/Jade marcan round-robin local solo en el tubo de Hierro",
           connected and moves == [1, 1, 1, 1] and dst == 4 and src == 4 and info_ok and jade_ok,
           f"conn={connected} moves={moves} dst={dst} src={src} info={info_ok} jade={jade_ok} body={body!r}")
 
@@ -191,16 +198,15 @@ def test_item_mixed_line(rc, check):
           ox_ok, f"conn={connected_ox} moved={moved_ox} info={text_ox.splitlines()[:2]} jade={jade_ox!r}")
 
 
-def test_round_robin_branch(rc, check):
+def setup_branch_tail(rc, tail_block):
     clean(rc)
     rc.cmd(f"setblock {pos((0, 100, 0))} minecraft:barrel")
     rc.cmd(f"setblock {pos((1, 100, 0))} linepipes:line_pipe")
     rc.cmd(f"setblock {pos((2, 100, 0))} linepipes:iron_line_pipe")
-    rc.cmd(f"setblock {pos((3, 100, 0))} linepipes:gold_line_pipe")
+    rc.cmd(f"setblock {pos((3, 100, 0))} {tail_block}")
     rc.cmd(f"setblock {pos((4, 100, 0))} minecraft:barrel")
     rc.cmd(f"setblock {pos((3, 100, 1))} minecraft:barrel")
     time.sleep(0.15)
-    # Ramas de salida despues del tramo Hierro: este y sur de la tuberia de Oro.
     rc.cmd(f"linepipes port {pos((1, 100, 0))} west install netherite")
     rc.cmd(f"linepipes port {pos((3, 100, 0))} east install netherite")
     rc.cmd(f"linepipes port {pos((3, 100, 0))} south install netherite")
@@ -211,24 +217,42 @@ def test_round_robin_branch(rc, check):
     rc.cmd(f"linepipes arrow 3 100 0 west in")
     rc.cmd(f"linepipes arrow 3 100 0 east out")
     rc.cmd(f"linepipes arrow 3 100 0 south out")
+    rc.cmd(f"linepipes order 3 100 0 east 0")
+    rc.cmd(f"linepipes order 3 100 0 south 1")
     time.sleep(0.2)
-    fill(rc, (0, 100, 0), "minecraft:iron_ingot", 6, 6)
+
+
+def run_branch_tail(rc, n_items=6):
+    fill(rc, (0, 100, 0), "minecraft:iron_ingot", n_items, n_items)
     time.sleep(0.05)
     seq = []
-    for _ in range(6):
-        moved = item_run(rc, (1, 100, 0))
-        seq.append(moved)
+    for _ in range(n_items):
+        seq.append(item_run(rc, (1, 100, 0)))
         time.sleep(0.02)
     time.sleep(0.15)
     east = count_items(rc, (4, 100, 0)).get("minecraft:iron_ingot", 0)
     south = count_items(rc, (3, 100, 1)).get("minecraft:iron_ingot", 0)
-    turn_body = rc.cmd(f"data get block {pos((1, 100, 0))} RoundRobinTurn")
+    return seq, east, south
+
+
+def test_round_robin_branch(rc, check):
+    # Hierro seguido de Oro: el cruce de Oro NO reparte; todo va a su mejor puerto (este, orden 0).
+    setup_branch_tail(rc, "linepipes:gold_line_pipe")
+    seq, east, south = run_branch_tail(rc, 6)
+    text = info(rc, (2, 100, 0))
+    ok_gold = all(m in (0, 1) for m in seq) and east == 6 and south == 0 \
+        and "Round-Robin Hierro" in text and "Red de 3 tubos" in text
+    check("H8-F8 v1.2.9 Hierro seguido de Oro con 2 puertos: el cruce de Oro no reparte; los 6 items van a su mejor destino (6/0), no 3/3",
+          ok_gold, f"seq={seq} east={east} south={south} info={text.splitlines()[:2]}")
+
+    # Espejo: Hierro seguido de Hierro: el segundo cruce reparte round-robin 3/3 con su propio turno.
+    setup_branch_tail(rc, "linepipes:iron_line_pipe")
+    seq2, east2, south2 = run_branch_tail(rc, 6)
+    turn_body = rc.cmd(f"data get block {pos((3, 100, 0))} RoundRobinTurn")
     turn_ok = bool(re.search(r"block data:\s*6\s*$", turn_body))
-    text = info(rc, (1, 100, 0))
-    check("H8-F8 Hierro en linea mixta con bifurcacion: round-robin entre las dos salidas posteriores (6 items -> 3 y 3, un item por turno), RoundRobinTurn=6 y info lo declara",
-          all(m in (0, 1) for m in seq) and east == 3 and south == 3 and turn_ok
-          and "Round-Robin Hierro" in text and "Red de 3 tubos" in text,
-          f"seq={seq} east={east} south={south} turn={turn_body!r} info={text.splitlines()[:2]}")
+    check("H8-F8 v1.2.9 espejo Hierro seguido de Hierro con 2 puertos: el segundo cruce de Hierro reparte 3/3 con su propio RoundRobinTurn=6",
+          east2 == 3 and south2 == 3 and turn_ok,
+          f"seq={seq2} east={east2} south={south2} turn={turn_body!r}")
 
 
 def test_thickness_needs_adapter(rc, check):

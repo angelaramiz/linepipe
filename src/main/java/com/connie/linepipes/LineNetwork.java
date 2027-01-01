@@ -244,8 +244,6 @@ public final class LineNetwork {
         final double effectivePerSecond;
         /** Presupuesto de red por ciclo de despacho (items), en unidades enteras. */
         final int effectivePerCycle;
-        /** Round-Robin de Hierro: activo si la red contiene algun tubo de Hierro. */
-        final boolean ironRoundRobin;
         /** True si la red mezcla metales/familias (conexion directa H8-F8 o Ender). */
         final boolean mixed;
 
@@ -259,15 +257,13 @@ public final class LineNetwork {
                 (tier == null ? PipeTier.COPPER : tier).itemsPerSecondAtThickness(
                     thickness == null ? 1 : thickness.multiplier()),
                 (tier == null ? PipeTier.COPPER : tier).itemsPerCycleAtThickness(
-                    thickness == null ? 1 : thickness.multiplier()),
-                tier == PipeTier.IRON, false);
+                    thickness == null ? 1 : thickness.multiplier()), false);
         }
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeTier traversalTier, int oxidationStage,
                   PipeThickness thickness, boolean coupled, int intervalTicks,
-                  double effectivePerSecond, int effectivePerCycle, boolean ironRoundRobin,
-                  boolean mixed) {
+                  double effectivePerSecond, int effectivePerCycle, boolean mixed) {
             this.controller = controller;
             this.dispatcher = dispatcher;
             this.pipes = pipes;
@@ -281,7 +277,6 @@ public final class LineNetwork {
             this.intervalTicks = Math.max(1, intervalTicks);
             this.effectivePerSecond = effectivePerSecond;
             this.effectivePerCycle = Math.max(1, effectivePerCycle);
-            this.ironRoundRobin = ironRoundRobin;
             this.mixed = mixed;
         }
 
@@ -298,10 +293,6 @@ public final class LineNetwork {
 
     static PipeThickness effectiveThickness(ServerLevel level, BlockPos origin) {
         return componentAt(new Node(level, origin)).thickness;
-    }
-
-    static boolean ironRoundRobin(ServerLevel level, BlockPos origin) {
-        return componentAt(new Node(level, origin)).ironRoundRobin;
     }
 
     static int naturalInterval(ServerLevel level, BlockPos origin) {
@@ -776,7 +767,6 @@ public final class LineNetwork {
         double minRate = Double.MAX_VALUE;
         double slowestRate = Double.MAX_VALUE;
         PipeTier slowestTier = null;
-        boolean anyIron = false;
         boolean coupled = false;
         boolean anyNode = false;
         ArrayDeque<Node> queue = new ArrayDeque<>();
@@ -816,9 +806,6 @@ public final class LineNetwork {
                 slowestTier = nodeTier;
             }
             distinctTiers.add(nodeTier);
-            if (nodeTier == PipeTier.IRON) {
-                anyIron = true;
-            }
             if (nodeTier == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
                 maxOxidation = Math.max(maxOxidation, state.getValue(PipeBlock.OXIDATION).stage());
             }
@@ -866,7 +853,7 @@ public final class LineNetwork {
         }
         return new Component(controller, dispatcher, List.copyOf(pipes), tooLarge, now,
             displayTier, contextTier, maxOxidation, bottleneck, coupled, maxInterval,
-            minRate, effectivePerCycle, anyIron, mixed);
+            minRate, effectivePerCycle, mixed);
     }
 
     /** True when the pipe is in a chunk whose block entities tick right now. */
@@ -1061,15 +1048,13 @@ public final class LineNetwork {
 
     /** Resumen ligero de la red para Jade (H8-F8: cuello de botella y red mixta). */
     public record NetworkSnapshot(PipeTier tier, PipeThickness thickness, int perCycle,
-                                  double perSecond, boolean mixed, boolean ironRoundRobin,
-                                  int pipes) {
+                                  double perSecond, boolean mixed, int pipes) {
     }
 
     public static NetworkSnapshot snapshot(ServerLevel level, BlockPos origin) {
         Component component = componentAt(new Node(level, origin));
         return new NetworkSnapshot(component.tier, component.thickness, component.effectivePerCycle,
-            component.effectivePerSecond, component.mixed, component.ironRoundRobin,
-            component.pipes.size());
+            component.effectivePerSecond, component.mixed, component.pipes.size());
     }
 
     /** Human-readable network dump for /linepipes info. */
@@ -1118,10 +1103,12 @@ public final class LineNetwork {
             + perSecondNominal + " items/s) · grosor " + thickness.id()
             + " · buffer " + bufferCount + "/" + bufferCapacity + extra + mixedNote);
         lines.add("Puertos: " + ports.size());
-        if (component.ironRoundRobin
-            && component.dispatcher.level().getBlockEntity(component.dispatcher.pos()) instanceof PipeBlockEntity dispatcher) {
-            lines.add("Round-Robin Hierro: turno " + dispatcher.roundRobinTurn()
-                + " (prioridad/orden fijan el anillo; todas las salidas validas reciben turnos iguales)");
+        BlockState originStateForInfo = level.getBlockState(origin);
+        if (originStateForInfo.getBlock() instanceof PipeBlock originPipeBlock
+            && originPipeBlock.tier() == PipeTier.IRON
+            && level.getBlockEntity(origin) instanceof PipeBlockEntity originIronPipe) {
+            lines.add("Round-Robin Hierro: turno " + originIronPipe.roundRobinTurn()
+                + " (local en cada cruce de Hierro; prioridad/orden fijan el anillo y todas las salidas validas reciben turnos iguales)");
         }
         if (component.tooLarge) {
             lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES
