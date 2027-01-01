@@ -91,23 +91,46 @@ public class PipePortRenderer implements BlockEntityRenderer<PipeBlockEntity> {
         TransitItemRenderer.render(pipe, level, partialTick, pose, buffer, light, packedOverlay);
     }
 
-    /** Sufijo de oxidacion del cobre (-exposed/...), o "" si no aplica. */
+    /** Sufijo de deterioro del metal (cobre oxidado, hierro con herrumbre, oro desgastado). */
     private static String oxidationSuffix(BlockState state, PipeTier portTier) {
-        if (portTier != PipeTier.COPPER || !(state.getBlock() instanceof PipeBlock pipe)
-            || pipe.tier() != PipeTier.COPPER || !state.hasProperty(PipeBlock.OXIDATION)) {
+        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != portTier) {
             return "";
         }
-        CopperOxidation oxidation = state.getValue(PipeBlock.OXIDATION);
-        return oxidation == CopperOxidation.NONE ? "" : "_" + oxidation.getSerializedName();
+        if (portTier == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
+            CopperOxidation oxidation = state.getValue(PipeBlock.OXIDATION);
+            return oxidation == CopperOxidation.NONE ? "" : "_" + oxidation.getSerializedName();
+        }
+        if (portTier == PipeTier.IRON && state.hasProperty(PipeBlock.RUST)) {
+            IronOxidation rust = state.getValue(PipeBlock.RUST);
+            return rust == IronOxidation.NEW ? "" : "_" + rust.getSerializedName();
+        }
+        if (portTier == PipeTier.GOLD && state.hasProperty(PipeBlock.GOLD_WEAR)) {
+            GoldWear wear = state.getValue(PipeBlock.GOLD_WEAR);
+            return wear == GoldWear.POLISHED ? "" : "_" + wear.getSerializedName();
+        }
+        return "";
     }
 
     /** Reemplazos de textura de la boca 3D para tier, modo y oxidacion. */
     static Map<String, String> portOverrides(PipeTier tier, PortVisual visual, String oxidation) {
         Map<String, String> out = new LinkedHashMap<>();
-        String collar = tier == PipeTier.COPPER && !oxidation.isEmpty()
-            ? "block/port_collar" + oxidation : tier.collarTexture();
-        String inner = tier == PipeTier.COPPER
-            ? "block/port_inner_copper" + oxidation : "block/port_inner_" + tier.id();
+        String collar;
+        String inner;
+        if (tier == PipeTier.COPPER) {
+            collar = "block/port_collar" + oxidation;
+            inner = "block/port_inner_copper" + oxidation;
+        } else if (tier == PipeTier.IRON) {
+            collar = oxidation.isEmpty() ? tier.collarTexture()
+                : "block/iron_port_collar" + oxidation;
+            inner = "block/port_inner_iron" + oxidation;
+        } else if (tier == PipeTier.GOLD) {
+            collar = oxidation.isEmpty() ? tier.collarTexture()
+                : "block/gold_port_collar" + oxidation;
+            inner = "block/port_inner_gold" + oxidation;
+        } else {
+            collar = tier.collarTexture();
+            inner = "block/port_inner_" + tier.id();
+        }
         String mode = visual.getSerializedName();
         out.put("collar", LinePipes.MOD_ID + ":" + collar);
         out.put("floor", LinePipes.MOD_ID + ":" + collar);

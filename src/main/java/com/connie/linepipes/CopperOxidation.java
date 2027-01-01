@@ -54,6 +54,16 @@ public enum CopperOxidation implements StringRepresentable {
         };
     }
 
+    /** Etapa anterior (para raspar con hacha); NONE se queda en NONE. */
+    public CopperOxidation previous() {
+        return switch (this) {
+            case NONE -> NONE;
+            case EXPOSED -> NONE;
+            case WEATHERED -> EXPOSED;
+            case OXIDIZED -> WEATHERED;
+        };
+    }
+
     public static CopperOxidation byStage(int stage) {
         for (CopperOxidation value : values()) {
             if (value.stage == stage) {

@@ -170,6 +170,12 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 data.getInt(PipeDisplayData.FLUID_PER_CYCLE),
                 PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.FLUID_PER_SECOND)),
                 data.getInt(PipeDisplayData.CHANNEL_CAPACITY)).withStyle(ChatFormatting.GRAY));
+            if (tier == PipeTier.GOLD && data.contains(PipeDisplayData.GOLD_WEAR)) {
+                tooltip.add(Component.translatable("linepipes.jade.state_gold_wear",
+                    Component.translatable("linepipes.gold_wear." + data.getString(PipeDisplayData.GOLD_WEAR)),
+                    PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.GOLD_WEAR_PROGRESS)))
+                    .withStyle(ChatFormatting.GRAY));
+            }
             if (data.getBoolean(PipeDisplayData.MIXED_NETWORK)) {
                 tooltip.add(mixedNetworkLine(data, true));
             }
@@ -313,6 +319,21 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             tooltip.add(Component.translatable(
                 waxed ? "linepipes.jade.state_copper_waxed" : "linepipes.jade.state_copper",
                 Component.translatable("linepipes.oxidation." + oxidation.id()))
+                .withStyle(ChatFormatting.GRAY));
+        } else if (tier == PipeTier.IRON) {
+            IronOxidation rust = IronOxidation.byName(data.getString(PipeDisplayData.OXIDATION));
+            if (rust == null) {
+                rust = IronOxidation.NEW;
+            }
+            boolean waxed = data.getBoolean(PipeDisplayData.WAXED);
+            tooltip.add(Component.translatable(
+                waxed ? "linepipes.jade.state_iron_waxed" : "linepipes.jade.state_iron",
+                Component.translatable("linepipes.iron_oxidation." + rust.id()))
+                .withStyle(ChatFormatting.GRAY));
+        } else if (tier == PipeTier.GOLD && data.contains(PipeDisplayData.GOLD_WEAR)) {
+            tooltip.add(Component.translatable("linepipes.jade.state_gold_wear",
+                Component.translatable("linepipes.gold_wear." + data.getString(PipeDisplayData.GOLD_WEAR)),
+                PipeDisplayData.formatSpeed(data.getDouble(PipeDisplayData.GOLD_WEAR_PROGRESS)))
                 .withStyle(ChatFormatting.GRAY));
         } else {
             tooltip.add(Component.translatable("linepipes.jade.state_active",

@@ -253,5 +253,20 @@
   "linepipes.ender.gui.status": "Estado: %s",
   "linepipes.ender.gui.peers": "Parejas en la frecuencia: %s enlazadas · %s fuera de alcance",
   "linepipes.ender.gui.clear_manual": "Quitar enlace manual",
-  "linepipes.jade.transit": "En tránsito: %s ítems (%s retenidos, %s bloqueados)"
+  "linepipes.jade.transit": "En tránsito: %s ítems (%s retenidos, %s bloqueados)",
+  "linepipes.message.waxed_iron": "Tubería de hierro encerada: la herrumbre se detiene en esta etapa.",
+  "linepipes.message.already_waxed_iron": "Esa tubería de hierro ya está encerada.",
+  "linepipes.message.scraped": "Tubería raspada a %s.",
+  "linepipes.message.scraped_waxed": "Cera retirada de la tubería.",
+  "linepipes.message.gold_repaired": "Tubería de oro reparada a %s.",
+  "linepipes.message.gold_already_polished": "Esa tubería de oro ya está pulida.",
+  "linepipes.iron_oxidation.new": "nueva",
+  "linepipes.iron_oxidation.oxidized": "oxidada",
+  "linepipes.iron_oxidation.corroded": "corroída",
+  "linepipes.gold_wear.polished": "pulida",
+  "linepipes.gold_wear.scratched": "rayada",
+  "linepipes.gold_wear.worn": "gastada",
+  "linepipes.jade.state_iron": "Estado: herrumbre %s",
+  "linepipes.jade.state_iron_waxed": "Estado: herrumbre %s · encerada con panal",
+  "linepipes.jade.state_gold_wear": "Estado: desgaste %s · progreso %s%%"
 }

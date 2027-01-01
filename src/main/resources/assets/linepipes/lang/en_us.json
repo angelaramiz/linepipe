@@ -253,5 +253,20 @@
   "linepipes.ender.gui.status": "Status: %s",
   "linepipes.ender.gui.peers": "Pairs on frequency: %s linked · %s out of range",
   "linepipes.ender.gui.clear_manual": "Remove manual link",
-  "linepipes.jade.transit": "In transit: %s items (%s held, %s blocked)"
+  "linepipes.jade.transit": "In transit: %s items (%s held, %s blocked)",
+  "linepipes.message.waxed_iron": "Iron pipe waxed: rust is stopped at this stage.",
+  "linepipes.message.already_waxed_iron": "That iron pipe is already waxed.",
+  "linepipes.message.scraped": "Pipe scraped to %s.",
+  "linepipes.message.scraped_waxed": "Wax removed from the pipe.",
+  "linepipes.message.gold_repaired": "Gold pipe repaired to %s.",
+  "linepipes.message.gold_already_polished": "That gold pipe is already polished.",
+  "linepipes.iron_oxidation.new": "new",
+  "linepipes.iron_oxidation.oxidized": "rusted",
+  "linepipes.iron_oxidation.corroded": "corroded",
+  "linepipes.gold_wear.polished": "polished",
+  "linepipes.gold_wear.scratched": "scratched",
+  "linepipes.gold_wear.worn": "worn",
+  "linepipes.jade.state_iron": "State: rust %s",
+  "linepipes.jade.state_iron_waxed": "State: rust %s · waxed with honeycomb",
+  "linepipes.jade.state_gold_wear": "State: wear %s · progress %s%%"
 }

@@ -93,13 +93,23 @@ FACE_AXIS = {
 BLOCKSTATE_PROPS = {
     "north", "south", "east", "west", "up", "down",
     "north_arrow", "south_arrow", "east_arrow", "west_arrow", "up_arrow", "down_arrow",
-    "oxidation",
+    "oxidation", "rust", "wear",
 }
 COPPER_STAGES = (
     ("none", ""),
     ("exposed", "copper_exposed_"),
     ("weathered", "copper_weathered_"),
     ("oxidized", "copper_oxidized_"),
+)
+IRON_STAGES = (
+    ("new", "iron_"),
+    ("oxidized", "iron_oxidized_"),
+    ("corroded", "iron_corroded_"),
+)
+GOLD_STAGES = (
+    ("polished", "gold_"),
+    ("scratched", "gold_scratched_"),
+    ("worn", "gold_worn_"),
 )
 
 THICKNESSES = (
@@ -114,6 +124,10 @@ def oxidation_stages(tier):
     """Pares (etapa, prefijo de texturas) que debe tener un tier."""
     if tier["id"] == "copper":
         return list(COPPER_STAGES)
+    if tier["id"] == "iron":
+        return list(IRON_STAGES)
+    if tier["id"] == "gold":
+        return list(GOLD_STAGES)
     return [("none", tier["prefix"])]
 
 
@@ -785,10 +799,13 @@ def check_attachment_textures(check):
                 + ["textures/block/coupling_liquid_t%d_band.png" % t for t in range(1, 5)]
                 + ["textures/block/coupling_liquid_t%d_rim.png" % t for t in range(1, 5)]
                 + ["textures/block/port_inner_%s.png" % m for m in
-                   ("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron", "gold", "netherite")]
+                   ("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron",
+                    "iron_oxidized", "iron_corroded", "gold", "gold_scratched", "gold_worn", "netherite")]
                 + ["textures/block/coupling_liquid_inner_%s.png" % m for m in
                    ("copper", "copper_exposed", "copper_weathered", "copper_oxidized", "iron", "gold", "netherite")]
-                + ["textures/block/port_collar_%s.png" % s for s in ("exposed", "weathered", "oxidized")]):
+                + ["textures/block/port_collar_%s.png" % s for s in ("exposed", "weathered", "oxidized")]
+                + ["textures/block/iron_port_collar_%s.png" % s for s in ("oxidized", "corroded")]
+                + ["textures/block/gold_port_collar_%s.png" % s for s in ("scratched", "worn")]):
         path = os.path.join(ASSETS, rel)
         if not os.path.isfile(path):
             check(False, f"parte3: falta textura {rel}")
@@ -1018,6 +1035,12 @@ def check_pipe_tier(check, tier):
         if tier["id"] == "copper":
             expected_palettes = MT.oxidation_item_palettes()
             prop = "oxidation"
+        elif tier["id"] == "iron":
+            expected_palettes = MT.iron_oxidation_palettes()
+            prop = "rust"
+        elif tier["id"] == "gold":
+            expected_palettes = MT.gold_wear_palettes()
+            prop = "wear"
         else:
             expected_palettes = {"default": MT.item_palette(tier["prefix"])}
             prop = None
@@ -2000,9 +2023,14 @@ def validate_casing_blockstate(check, label, state, block_id, metal, tag_name):
             problems.append(f"{label}: kind inesperado {data.get('kind')}")
         if data.get("geom") != f"liq_{tag_name}":
             problems.append(f"{label}: geometria inesperada {data.get('geom')}")
-        if data.get("palette_property") is not None:
-            problems.append(f"{label}: los liquidos no usan oxidation/waxed")
-        expected = {"default": dict(sorted(MT.liquid_bundle_palette(metal["id"]).items()))}
+        if metal["id"] == "gold":
+            expected_prop = "wear"
+            expected = {k: dict(sorted(v.items())) for k, v in MT.liquid_gold_wear_palettes().items()}
+        else:
+            expected_prop = None
+            expected = {"default": dict(sorted(MT.liquid_bundle_palette(metal["id"]).items()))}
+        if data.get("palette_property") != expected_prop:
+            problems.append(f"{label}: propiedad de paleta inesperada {data.get('palette_property')}")
         actual = {key: dict(sorted(value.items()))
                   for key, value in data.get("palettes", {}).items()}
         if actual != expected:
@@ -2140,9 +2168,14 @@ def check_liquids(check):
     # Texturas H8-F9: placas y bocas opacas, sin cristal, ventana ni slime.
     expected_tex = []
     for metal in LIQUID_METALS:
-        stages = ("none", "exposed", "weathered", "oxidized") if metal["id"] == "copper" else ("none",)
+        if metal["id"] == "copper":
+            stages = ("none", "exposed", "weathered", "oxidized")
+        elif metal["id"] == "gold":
+            stages = ("polished", "scratched", "worn")
+        else:
+            stages = ("none",)
         for stage in stages:
-            suffix = "" if stage == "none" else f"_{stage}"
+            suffix = "" if stage in ("none", "polished") else f"_{stage}"
             prefix = f"liquid_{metal['id']}{suffix}_pipe_"
             for kind in ("frame", "mouth"):
                 expected_tex.append((prefix, kind, stage, metal["id"]))
@@ -2210,6 +2243,9 @@ def check_liquids(check):
             if metal["id"] == "copper":
                 palettes = MT.liquid_oxidation_palettes("copper")
                 palette_property = "oxidation"
+            elif metal["id"] == "gold":
+                palettes = MT.liquid_gold_wear_palettes()
+                palette_property = "wear"
             else:
                 palettes = {"default": MT.liquid_palette(metal["id"])}
                 palette_property = None

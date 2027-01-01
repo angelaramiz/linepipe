@@ -211,6 +211,30 @@ def liquid_bundle_palette(metal_id, stage=None):
     return liquid_palette(metal_id, stage)
 
 
+
+def iron_oxidation_palettes():
+    return {
+        "new": item_palette("iron_"),
+        "oxidized": item_palette("iron_oxidized_"),
+        "corroded": item_palette("iron_corroded_"),
+    }
+
+
+def gold_wear_palettes():
+    return {
+        "polished": item_palette("gold_"),
+        "scratched": item_palette("gold_scratched_"),
+        "worn": item_palette("gold_worn_"),
+    }
+
+
+def liquid_gold_wear_palettes():
+    return {
+        "polished": liquid_palette("gold"),
+        "scratched": liquid_palette("gold", "scratched"),
+        "worn": liquid_palette("gold", "worn"),
+    }
+
 def liquid_oxidation_palettes(metal_id):
     return {stage: liquid_palette(metal_id, stage)
             for stage in ("none", "exposed", "weathered", "oxidized")}

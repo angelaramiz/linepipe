@@ -470,6 +470,9 @@ def test_static_contract(check):
                 check_binding(block_id, "liquid1" if tag_name == "1x" else "liquid_bundle",
                               f"liq_{tag_name}", MT.liquid_oxidation_palettes("copper"),
                               prop="oxidation")
+            elif metal == "gold":
+                check_binding(block_id, "liquid1" if tag_name == "1x" else "liquid_bundle",
+                              f"liq_{tag_name}", MT.liquid_gold_wear_palettes(), prop="wear")
             else:
                 check_binding(block_id, "liquid1" if tag_name == "1x" else "liquid_bundle",
                               f"liq_{tag_name}", {"default": MT.liquid_palette(metal)})

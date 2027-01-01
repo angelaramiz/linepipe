@@ -141,11 +141,16 @@ def static_checks(check):
         if b.get("geom") != "liq_" + metal_block.rsplit("_", 1)[-1] and not (
                 metal_block.endswith("_pipe") and b.get("geom") == "liq_1x"):
             problems.append(f"{metal_block} geometria inesperada {b.get('geom')}")
-    for metal_block in ("iron_liquid_line_pipe", "gold_liquid_line_pipe_4x",
-                        "netherite_liquid_line_pipe_16x"):
+    for metal_block in ("gold_liquid_line_pipe", "gold_liquid_line_pipe_4x",
+                        "gold_liquid_line_pipe_16x"):
+        b = bindings["blocks"][metal_block]
+        if b.get("palette_property") != "wear" or set(b.get("palettes", {})) != {
+                "polished", "scratched", "worn"}:
+            problems.append(f"{metal_block} sin paletas de desgaste del Oro")
+    for metal_block in ("iron_liquid_line_pipe", "netherite_liquid_line_pipe_16x"):
         b = bindings["blocks"][metal_block]
         if b.get("palette_property") is not None or set(b.get("palettes", {})) != {"default"}:
-            problems.append(f"{metal_block} no debe tener oxidacion")
+            problems.append(f"{metal_block} no debe tener degradacion")
     couplings = bindings.get("couplings", {}).get("liquid", {})
     if couplings.get("placeholder_metal"):
         problems.append("couplings.liquid conserva placeholder_metal")

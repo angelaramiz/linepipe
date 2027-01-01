@@ -81,6 +81,8 @@ public class PipeBlockEntity extends BlockEntity {
     private int roundRobinTurn;
     /** Ticks acumulados de oxidación del Cobre (se guarda en NBT). */
     private int oxidationTicks;
+    /** Unidades ponderadas de desgaste del Oro (items; solo tier Oro). */
+    private long goldWearCount;
     /** Último tick de juego en que esta red despachó de forma natural (no se guarda). */
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
@@ -105,7 +107,7 @@ public class PipeBlockEntity extends BlockEntity {
     private final FaceLink[] faceLinks = new FaceLink[6];
     private long faceLinksEpoch = Long.MIN_VALUE;
     /** Siguiente tick natural de pulso de extraccion por puerto (transitorio). */
-    private final long[] nextPulseAt = new long[6];
+    private final double[] nextPulseAt = new double[6];
 
     static {
         // Valores por defecto antes de la primera lectura.
@@ -162,29 +164,114 @@ public class PipeBlockEntity extends BlockEntity {
      */
     private void tickOxidation(ServerLevel server, BlockPos pos) {
         BlockState state = getBlockState();
-        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER) {
+        if (!(state.getBlock() instanceof PipeBlock pipe)) {
             return;
         }
-        if (!state.hasProperty(PipeBlock.WAXED) || !state.hasProperty(PipeBlock.OXIDATION)) {
+        if (!state.hasProperty(PipeBlock.WAXED)) {
             return;
         }
         if (state.getValue(PipeBlock.WAXED)) {
             return;
         }
-        CopperOxidation stage = state.getValue(PipeBlock.OXIDATION);
-        if (stage == CopperOxidation.OXIDIZED) {
+        if (pipe.tier() == PipeTier.COPPER) {
+            if (!state.hasProperty(PipeBlock.OXIDATION)) {
+                return;
+            }
+            CopperOxidation stage = state.getValue(PipeBlock.OXIDATION);
+            if (stage == CopperOxidation.OXIDIZED) {
+                return;
+            }
+            oxidationTicks++;
+            if (oxidationTicks % 200 == 0) {
+                super.setChanged();
+            }
+            if (oxidationTicks >= CopperOxidation.TICKS_PER_STAGE) {
+                oxidationTicks = 0;
+                server.setBlock(pos, state.setValue(PipeBlock.OXIDATION, stage.next()), Block.UPDATE_ALL);
+                LineNetwork.invalidate(server);
+                super.setChanged();
+            }
+        } else if (pipe.tier() == PipeTier.IRON) {
+            if (!state.hasProperty(PipeBlock.RUST)) {
+                return;
+            }
+            IronOxidation stage = state.getValue(PipeBlock.RUST);
+            if (stage == IronOxidation.CORRODED) {
+                return;
+            }
+            oxidationTicks++;
+            if (oxidationTicks % 200 == 0) {
+                super.setChanged();
+            }
+            if (oxidationTicks >= LinePipesConfig.ironOxidationTicksPerStage()) {
+                oxidationTicks = 0;
+                server.setBlock(pos, state.setValue(PipeBlock.RUST, stage.next()), Block.UPDATE_ALL);
+                LineNetwork.invalidate(server);
+                super.setChanged();
+            }
+        }
+    }
+
+    /** Fija los ticks de oxidacion (comando de prueba /linepipes oxidation). */
+    public void setOxidationTicks(int ticks) {
+        oxidationTicks = Math.max(0, ticks);
+        super.setChanged();
+    }
+
+    /** Acumula desgaste del Oro por items que realmente pasan por esta tuberia. */
+    public void recordGoldItemWear(int items) {
+        if (items <= 0) {
             return;
         }
-        oxidationTicks++;
-        if (oxidationTicks % 200 == 0) {
-            super.setChanged();
+        BlockState state = getBlockState();
+        if (!(state.getBlock() instanceof PipeBlock block) || block.tier() != PipeTier.GOLD
+            || !state.hasProperty(PipeBlock.GOLD_WEAR)) {
+            return;
         }
-        if (oxidationTicks >= CopperOxidation.TICKS_PER_STAGE) {
-            oxidationTicks = 0;
-            server.setBlock(pos, state.setValue(PipeBlock.OXIDATION, stage.next()), Block.UPDATE_ALL);
+        GoldWear wear = state.getValue(PipeBlock.GOLD_WEAR);
+        if (wear == GoldWear.WORN) {
+            return;
+        }
+        long threshold = Math.max(1L, LinePipesConfig.goldItemsPerStage())
+            * block.thickness().multiplier();
+        goldWearCount += items;
+        boolean changed = false;
+        while (goldWearCount >= threshold && wear != GoldWear.WORN) {
+            goldWearCount -= threshold;
+            wear = wear.next();
+            changed = true;
+        }
+        if (wear == GoldWear.WORN) {
+            goldWearCount = threshold;
+        }
+        if (changed && level instanceof ServerLevel server) {
+            server.setBlock(worldPosition, state.setValue(PipeBlock.GOLD_WEAR, wear), Block.UPDATE_ALL);
             LineNetwork.invalidate(server);
-            super.setChanged();
         }
+        super.setChanged();
+    }
+
+    public long goldWearCount() {
+        return goldWearCount;
+    }
+
+    public long goldWearThreshold() {
+        BlockState state = getBlockState();
+        if (state.getBlock() instanceof PipeBlock block && block.tier() == PipeTier.GOLD) {
+            return Math.max(1L, LinePipesConfig.goldItemsPerStage())
+                * block.thickness().multiplier();
+        }
+        return Math.max(1L, LinePipesConfig.goldItemsPerStage());
+    }
+
+    public double goldWearProgress() {
+        GoldWear wear = getBlockState().hasProperty(PipeBlock.GOLD_WEAR)
+            ? getBlockState().getValue(PipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+        if (wear == GoldWear.WORN) {
+            return 100.0D;
+        }
+        long threshold = Math.max(1L, goldWearThreshold());
+        return Math.max(0.0D, Math.min(100.0D, 100.0D * goldWearCount / threshold));
     }
 
     public int oxidationTicks() {
@@ -740,39 +827,44 @@ public class PipeBlockEntity extends BlockEntity {
         if (level instanceof ServerLevel server) {
             LineNetwork.invalidate(server);
             long now = server.getGameTime();
-            int interval = naturalPulseInterval();
-            long due = now + interval + 2L;
+            double interval = naturalPulseInterval();
+            double due = now + interval + 2.0D;
             for (int i = 0; i < 6; i++) {
                 nextPulseAt[i] = due;
             }
         }
     }
 
-    private int naturalPulseInterval() {
+    private double naturalPulseInterval() {
         BlockState state = getBlockState();
         if (state.getBlock() instanceof PipeBlock pipe) {
             if (pipe.tier() == PipeTier.GOLD) {
-                return PipeTier.GOLD_IMPULSE_TICKS;
+                GoldWear wear = state.hasProperty(PipeBlock.GOLD_WEAR)
+                    ? state.getValue(PipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+                return wear.cycleTicks();
             }
             if (pipe.tier() == PipeTier.COPPER && state.hasProperty(PipeBlock.OXIDATION)) {
                 return state.getValue(PipeBlock.OXIDATION).cycleTicks();
+            }
+            if (pipe.tier() == PipeTier.IRON && state.hasProperty(PipeBlock.RUST)) {
+                return state.getValue(PipeBlock.RUST).cycleTicks();
             }
         }
         return LinePipes.TRANSFER_INTERVAL;
     }
 
     /** Tick del proximo pulso natural de extraccion de esta cara. */
-    public long nextPulseAt(Direction direction) {
+    public double nextPulseAt(Direction direction) {
         return nextPulseAt[direction.ordinal()];
     }
 
-    public void setNextPulseAt(Direction direction, long tick) {
-        nextPulseAt[direction.ordinal()] = Math.max(0L, tick);
+    public void setNextPulseAt(Direction direction, double tick) {
+        nextPulseAt[direction.ordinal()] = Math.max(0.0D, tick);
     }
 
     /** Evita que un pulso natural inmediato duplique un pulso manual (force). */
-    public void markNaturalPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval);
+    public void markNaturalPulsesFrom(long now, double interval) {
+        double next = now + Math.max(1.0D, interval);
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }
@@ -1126,6 +1218,10 @@ public class PipeBlockEntity extends BlockEntity {
         tag.putInt("Cursor", cursor);
         tag.putInt("RoundRobinTurn", roundRobinTurn);
         tag.putInt("OxidationTicks", oxidationTicks);
+        if (getBlockState().getBlock() instanceof PipeBlock goldBlock
+            && goldBlock.tier() == PipeTier.GOLD) {
+            tag.putLong("GoldWear", goldWearCount);
+        }
 
         byte[] portBytes = new byte[6];
         for (int i = 0; i < 6; i++) {
@@ -1340,5 +1436,6 @@ public class PipeBlockEntity extends BlockEntity {
         cursor = tag.getInt("Cursor");
         roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));
         oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
+        goldWearCount = Math.max(0L, tag.getLong("GoldWear"));
     }
 }

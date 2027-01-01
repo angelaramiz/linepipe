@@ -85,6 +85,8 @@ public final class PipeDisplayData {
     public static final String EFFECTIVE_TIER = "EffectiveTier";
     public static final String EFFECTIVE_THICKNESS = "EffectiveThickness";
     public static final String IRON_ROUND_ROBIN = "IronRoundRobin";
+    public static final String GOLD_WEAR = "GoldWear";
+    public static final String GOLD_WEAR_PROGRESS = "GoldWearProgress";
 
     private PipeDisplayData() {
     }
@@ -130,7 +132,7 @@ public final class PipeDisplayData {
         data.putInt(CHANNEL_COUNT, pipe.channelCount());
         data.putInt(CHANNEL_CAPACITY, pipe.channelCapacity());
         data.putInt(FLUID_PER_CYCLE, tier.fluidPerCycleAtThickness(multiplier));
-        data.putDouble(FLUID_PER_SECOND, (double) tier.fluidPerSecondAtThickness(multiplier));
+        data.putDouble(FLUID_PER_SECOND, PipeCouplings.liquidPipePerSecond(state, tier, thickness));
         int portCount = 0;
         for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
             if (pipe.hasPort(direction)) {
@@ -156,6 +158,10 @@ public final class PipeDisplayData {
         }
         data.putInt(USED_CHANNELS, used);
         data.put("Channels", channelList);
+        if (tier == PipeTier.GOLD && state.hasProperty(LiquidPipeBlock.GOLD_WEAR)) {
+            data.putString(GOLD_WEAR, state.getValue(LiquidPipeBlock.GOLD_WEAR).id());
+            data.putDouble(GOLD_WEAR_PROGRESS, pipe.goldWearProgress());
+        }
         if (pipe.getLevel() instanceof ServerLevel server && server.isLoaded(pipe.getBlockPos())) {
             LiquidNetwork.NetworkSnapshot snap = LiquidNetwork.snapshot(server, pipe.getBlockPos());
             if (snap != null && snap.mixed()) {
@@ -212,9 +218,21 @@ public final class PipeDisplayData {
             data.putString(OXIDATION, oxidation.id());
             data.putBoolean(WAXED, state.hasProperty(PipeBlock.WAXED)
                 && state.getValue(PipeBlock.WAXED));
+        } else if (tier == PipeTier.IRON) {
+            IronOxidation rust = state.hasProperty(PipeBlock.RUST)
+                ? state.getValue(PipeBlock.RUST) : IronOxidation.NEW;
+            data.putString(OXIDATION, rust.id());
+            data.putBoolean(WAXED, state.hasProperty(PipeBlock.WAXED)
+                && state.getValue(PipeBlock.WAXED));
         } else {
             data.putString(OXIDATION, CopperOxidation.NONE.id());
             data.putBoolean(WAXED, false);
+        }
+        if (tier == PipeTier.GOLD) {
+            GoldWear wear = state.hasProperty(PipeBlock.GOLD_WEAR)
+                ? state.getValue(PipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+            data.putString(GOLD_WEAR, wear.id());
+            data.putDouble(GOLD_WEAR_PROGRESS, pipe.goldWearProgress());
         }
         if (state.getBlock() instanceof WirelessPipeBlock wireless) {
             data.putBoolean(WIRELESS, true);
@@ -446,16 +464,7 @@ public final class PipeDisplayData {
 
     /** Rendimiento efectivo en régimen natural según metal y oxidación. */
     public static double effectivePerSecond(PipeTier tier, int perCycle, BlockState state) {
-        int interval;
-        if (tier == PipeTier.COPPER) {
-            CopperOxidation oxidation = state.hasProperty(PipeBlock.OXIDATION)
-                ? state.getValue(PipeBlock.OXIDATION) : CopperOxidation.NONE;
-            interval = oxidation.cycleTicks();
-        } else if (tier == PipeTier.GOLD) {
-            interval = PipeTier.GOLD_IMPULSE_TICKS;
-        } else {
-            interval = LinePipes.TRANSFER_INTERVAL;
-        }
+        double interval = PipeCouplings.naturalIntervalExact(state, tier);
         return (double) perCycle * 20.0 / interval;
     }
 
@@ -492,6 +501,13 @@ public final class PipeDisplayData {
         if (PipeTier.COPPER.id().equals(data.getString(TIER))) {
             out.append("Estado: oxidacion ").append(data.getString(OXIDATION))
                 .append(data.getBoolean(WAXED) ? ", encerada" : ", sin encerar").append('\n');
+        } else if (PipeTier.IRON.id().equals(data.getString(TIER))) {
+            out.append("Estado: herrumbre ").append(data.getString(OXIDATION))
+                .append(data.getBoolean(WAXED) ? ", encerada" : ", sin encerar").append('\n');
+        } else if (PipeTier.GOLD.id().equals(data.getString(TIER))) {
+            out.append("Estado: desgaste ").append(data.getString(GOLD_WEAR))
+                .append(", progreso ").append(formatSpeed(data.getDouble(GOLD_WEAR_PROGRESS)))
+                .append("%\n");
         } else {
             out.append("Estado: activa\n");
         }
@@ -575,6 +591,11 @@ public final class PipeDisplayData {
                 .append(formatSpeed(data.getDouble(EFFECTIVE_PER_SECOND)))
                 .append(" mB/s (cuello de botella ").append(data.getString(EFFECTIVE_TIER))
                 .append(' ').append(data.getString(EFFECTIVE_THICKNESS)).append(")\n");
+        }
+        if (data.contains(GOLD_WEAR)) {
+            out.append("Estado: desgaste ").append(data.getString(GOLD_WEAR))
+                .append(", progreso ").append(formatSpeed(data.getDouble(GOLD_WEAR_PROGRESS)))
+                .append("%\n");
         }
         ListTag channels = data.getList(CHANNELS, Tag.TAG_COMPOUND);
         for (int i = 0; i < channels.size(); i++) {

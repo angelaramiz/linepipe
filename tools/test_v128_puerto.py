@@ -1,7 +1,7 @@
 """Pruebas del parche v1.2.8, punto 1: puerto 3D en los 4 tiers y 2 modos.
 
 Cubre:
-  1. Estatico: 25 plantillas 3D (159 elements) y 41 texturas 16x16 del diseno
+  1. Estatico: 25 plantillas 3D (159 elements) y 45 texturas 16x16 del diseno
      aprobado (bandas con flecha clara/contorno oscuro, rim por modo e inner
      por metal); PipeGeoModels en renderizadores de puerto (tuberia/suelto) y
      acoples; sin COLLARS/BANDS ni port_indicator planos.
@@ -85,8 +85,8 @@ def static_checks(check):
                or n.startswith("port_inner_") or n.startswith("port_collar_")
                or n.startswith("coupling_item_t") or n.startswith("coupling_liquid_t")
                or n.startswith("coupling_liquid_inner_")]
-    if len(new_tex) != 41:
-        problems.append(f"se esperaban 41 texturas nuevas y hay {len(new_tex)}")
+    if len(new_tex) != 45:
+        problems.append(f"se esperaban 45 texturas nuevas y hay {len(new_tex)}")
     for name in new_tex:
         w, h, pix = decode_png(os.path.join(textures, name))
         if (w, h) != (16, 16) or any(pix[i] != 255 for i in range(3, len(pix), 4)):
@@ -141,7 +141,7 @@ def static_checks(check):
                 rel = f"{prefix}{number}_{suffix}.png"
                 if not os.path.isfile(os.path.join(textures, rel)):
                     problems.append(f"falta {rel}")
-    check("v1.2.8 puerto estatico: 25 plantillas 3D (159 elements), 41 texturas nuevas 16x16, "
+    check("v1.2.8 puerto estatico: 25 plantillas 3D (159 elements), 45 texturas nuevas 16x16, "
           "bandas laterales con flecha clara/contorno oscuro y 4 modos distintos, rim por modo, "
           "port_inner y acoples T1-T4; renderizadores de puerto (tuberia/suelto) y acoples usan PipeGeoModels",
           not problems, "; ".join(problems[:8]))

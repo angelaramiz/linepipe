@@ -24,6 +24,11 @@ public final class LinePipesConfig {
     public static final int DEFAULT_MAX_TRANSIT_HOPS = 1024;
     public static final int DEFAULT_MAX_SINK_SCAN_HOPS = 1024;
     public static final int DEFAULT_MAX_SINK_SCAN_NODES = 16384;
+    public static final int DEFAULT_IRON_OXIDATION_TICKS = IronOxidation.TICKS_PER_STAGE;
+    public static final int DEFAULT_GOLD_ITEMS_PER_STAGE = 100_000;
+    public static final int DEFAULT_GOLD_FLUID_PER_STAGE = 1_000_000;
+    public static final int HOT_FLUID_TEMPERATURE_K = 1_000;
+    public static final int HOT_FLUID_WEAR_MULTIPLIER = 4;
     public static final int MAX_HOPS = 16384;
     public static final int MAX_NODES = 131072;
 
@@ -31,6 +36,9 @@ public final class LinePipesConfig {
     public static final ForgeConfigSpec.IntValue MAX_TRANSIT_HOPS;
     public static final ForgeConfigSpec.IntValue MAX_SINK_SCAN_HOPS;
     public static final ForgeConfigSpec.IntValue MAX_SINK_SCAN_NODES;
+    public static final ForgeConfigSpec.IntValue IRON_OXIDATION_TICKS;
+    public static final ForgeConfigSpec.IntValue GOLD_ITEMS_PER_STAGE;
+    public static final ForgeConfigSpec.IntValue GOLD_FLUID_PER_STAGE;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -48,6 +56,24 @@ public final class LinePipesConfig {
             .comment("Tope de nodos visitados por cada rastreo de sumideros/ruta (evita lag en redes densas).",
                 "Por defecto 16384.")
             .defineInRange("maxSinkScanNodes", DEFAULT_MAX_SINK_SCAN_NODES, 256, MAX_NODES);
+        builder.pop();
+        builder.comment("Oxidacion del hierro (herrumbre) y raspado. Solo afecta al tier Hierro.")
+            .push("oxidation");
+        IRON_OXIDATION_TICKS = builder
+            .comment("Ticks de juego cargados por etapa de herrumbre del Hierro (por defecto 24000 = 20 min).",
+                "Util para acelerar pruebas en el mundo de prueba; en juego normal se deja en 24000.")
+            .defineInRange("ironOxidationTicksPerStage", DEFAULT_IRON_OXIDATION_TICKS, 20, 1_000_000);
+        builder.pop();
+        builder.comment("Desgaste abrasivo del Oro (solo tier Oro; la Netherite nunca se degrada).")
+            .push("goldWear");
+        GOLD_ITEMS_PER_STAGE = builder
+            .comment("Items transportados por etapa base (se multiplica por 1/2/4/8 segun grosor).",
+                "Por defecto 100000. La lava/fluidos >= 1000 K cuentan x4 en liquidos.")
+            .defineInRange("itemsPerStage", DEFAULT_GOLD_ITEMS_PER_STAGE, 1, Integer.MAX_VALUE);
+        GOLD_FLUID_PER_STAGE = builder
+            .comment("mB transportados por etapa base (se multiplica por 1/2/4/8/16 segun grosor).",
+                "Por defecto 1000000. Los fluidos calientes (>= 1000 K) cuentan x4.")
+            .defineInRange("fluidMbPerStage", DEFAULT_GOLD_FLUID_PER_STAGE, 1, Integer.MAX_VALUE);
         builder.pop();
         SPEC = builder.build();
     }
@@ -87,4 +113,32 @@ public final class LinePipesConfig {
             return DEFAULT_MAX_SINK_SCAN_NODES;
         }
     }
+
+    /** Ticks por etapa de herrumbre del Hierro (20 min por defecto). */
+    public static int ironOxidationTicksPerStage() {
+        try {
+            return Math.max(1, IRON_OXIDATION_TICKS.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_IRON_OXIDATION_TICKS;
+        }
+    }
+
+    /** Items base por etapa de desgaste del Oro (antes del factor de grosor). */
+    public static long goldItemsPerStage() {
+        try {
+            return Math.max(1L, GOLD_ITEMS_PER_STAGE.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_GOLD_ITEMS_PER_STAGE;
+        }
+    }
+
+    /** mB base por etapa de desgaste de liquidos de Oro (antes del factor de grosor). */
+    public static long goldFluidMbPerStage() {
+        try {
+            return Math.max(1L, GOLD_FLUID_PER_STAGE.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_GOLD_FLUID_PER_STAGE;
+        }
+    }
+
 }

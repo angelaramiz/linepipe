@@ -97,6 +97,11 @@ public final class LinePipesCommand {
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::run)));
 
+        root.then(Commands.literal("oxidation")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.argument("ticks", IntegerArgumentType.integer(0, 1_000_000))
+                    .executes(LinePipesCommand::setOxidationTicks))));
+
         root.then(Commands.literal("jade")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .executes(LinePipesCommand::jadeInfo)
@@ -407,6 +412,23 @@ public final class LinePipesCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(out.toString()), false);
         return 1;
+    }
+
+    /** Comando de prueba: fija OxidationTicks de una tuberia para acelerar etapas. */
+    private static int setOxidationTicks(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        int ticks = IntegerArgumentType.getInteger(context, "ticks");
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof PipeBlock)
+            || !(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)) {
+            throw NOT_A_PIPE.create();
+        }
+        pipe.setOxidationTicks(ticks);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Oxidacion de " + pos.toShortString() + ": " + ticks + " ticks."), false);
+        return ticks;
     }
 
     private static int run(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

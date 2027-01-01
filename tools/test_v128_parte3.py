@@ -1,7 +1,7 @@
 """v1.2.8 parte 3: boca 3D aprobada en puertos/acoples y uniones sin hueco.
 
 Cubre:
-  1. Estatico: 25 plantillas 3D (159 elements) y 41 texturas 16x16 del
+  1. Estatico: 25 plantillas 3D (159 elements) y 45 texturas 16x16 del
      diseno aprobado, con piso #floor UV 0..16, paredes #inner y flechas #band
      en el marco; model_bindings con band/rim/inner por tier; renderizadores
      de puerto, suelto y acoples usan PipeGeoModels (sin COLLARS/BANDS planos).
@@ -102,8 +102,8 @@ def static_checks(check):
     new_tex = [n for n in os.listdir(textures)
                if n.startswith(("port_band_", "port_rim_", "port_inner_", "port_collar_",
                                 "coupling_item_t", "coupling_liquid_t", "coupling_liquid_inner_"))]
-    if len(new_tex) != 41:
-        problems.append(f"texturas nuevas {len(new_tex)} (esperadas 41)")
+    if len(new_tex) != 45:
+        problems.append(f"texturas nuevas {len(new_tex)} (esperadas 45)")
     couplings = binds.get("couplings", {})
     if sorted(couplings["item"]["tiers"]) != ["1", "2", "3"]:
         problems.append(f"tiers item {sorted(couplings['item']['tiers'])}")
@@ -131,7 +131,7 @@ def static_checks(check):
                    "PipeGeoModels.render(", "orientFromDown(", "couplingSlotTexture("):
         if needle not in coupling:
             problems.append(f"PipeCouplingRenderer sin {needle}")
-    check("v1.2.8-3 estatico modelos/texturas: 25 JSON 3D (159 elements) y 41 PNG 16x16 con piso UV 0..16, paredes #inner y flechas #band; model_bindings con inner/band/rim por tier y renderizadores conectados a PipeGeoModels",
+    check("v1.2.8-3 estatico modelos/texturas: 25 JSON 3D (159 elements) y 45 PNG 16x16 con piso UV 0..16, paredes #inner y flechas #band; model_bindings con inner/band/rim por tier y renderizadores conectados a PipeGeoModels",
           not problems, "; ".join(problems[:8]))
 
     # Uniones sin hueco en todos los grosores/metal/Ender.

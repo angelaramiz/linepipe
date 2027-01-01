@@ -58,6 +58,8 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     public static final EnumProperty<CopperOxidation> OXIDATION = PipeBlock.OXIDATION;
     /** Encerado con panal: detiene la oxidacion en la etapa actual. */
     public static final BooleanProperty WAXED = PipeBlock.WAXED;
+    /** Desgaste abrasivo del Oro (solo GoldLiquidPipeBlock). */
+    public static final EnumProperty<GoldWear> GOLD_WEAR = PipeBlock.GOLD_WEAR;
 
     /** Estado de cada brazo: sin brazo, conectado OUT (insertar) o conectado IN (extraer). */
     public static final Map<Direction, EnumProperty<ArmState>> ARMS = Map.of(
@@ -126,8 +128,15 @@ public class LiquidPipeBlock extends BaseEntityBlock {
         for (EnumProperty<ArmState> property : ARMS.values()) {
             state = state.setValue(property, ArmState.NONE);
         }
-        state = state.setValue(OXIDATION, CopperOxidation.NONE);
-        state = state.setValue(WAXED, Boolean.FALSE);
+        if (state.hasProperty(OXIDATION)) {
+            state = state.setValue(OXIDATION, CopperOxidation.NONE);
+        }
+        if (state.hasProperty(WAXED)) {
+            state = state.setValue(WAXED, Boolean.FALSE);
+        }
+        if (state.hasProperty(GOLD_WEAR)) {
+            state = state.setValue(GOLD_WEAR, GoldWear.POLISHED);
+        }
         this.registerDefaultState(state);
     }
 
@@ -142,8 +151,6 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         ARMS.values().forEach(builder::add);
-        builder.add(OXIDATION);
-        builder.add(WAXED);
     }
 
     @Override
@@ -454,6 +461,9 @@ public class LiquidPipeBlock extends BaseEntityBlock {
             if (tier == PipeTier.COPPER && held.is(Items.HONEYCOMB)) {
                 return waxCopper(state, level, pos, player, hand, held);
             }
+            if (tier == PipeTier.GOLD && held.is(Items.GOLD_NUGGET)) {
+                return repairGoldWear(state, level, pos, player, hand, held);
+            }
             Fluid fluid = FluidFilter.fluidFromContainer(held);
             if (fluid == null) {
                 return InteractionResult.PASS;
@@ -614,6 +624,38 @@ public class LiquidPipeBlock extends BaseEntityBlock {
     private static Vec3 faceCenter(BlockPos pos, Direction direction) {
         return Vec3.atCenterOf(pos).add(
             direction.getStepX() * 0.5, direction.getStepY() * 0.5, direction.getStepZ() * 0.5);
+    }
+
+    /** Reparacion del desgaste abrasivo del Oro liquido con una pepita. */
+    private static InteractionResult repairGoldWear(BlockState state, Level level, BlockPos pos,
+                                                    Player player, InteractionHand hand,
+                                                    ItemStack held) {
+        if (!(state.getBlock() instanceof LiquidPipeBlock pipe) || pipe.tier() != PipeTier.GOLD
+            || !state.hasProperty(GOLD_WEAR)) {
+            return InteractionResult.PASS;
+        }
+        GoldWear wear = state.getValue(GOLD_WEAR);
+        if (wear == GoldWear.POLISHED) {
+            if (!level.isClientSide && player != null) {
+                player.displayClientMessage(
+                    Component.translatable("linepipes.message.gold_already_polished"), true);
+            }
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide) {
+            GoldWear previous = wear.previous();
+            level.setBlock(pos, state.setValue(GOLD_WEAR, previous), Block.UPDATE_ALL);
+            LiquidNetwork.invalidate(level);
+            level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GOLD, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (player != null) {
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+                player.displayClientMessage(Component.translatable("linepipes.message.gold_repaired",
+                    Component.translatable("linepipes.gold_wear." + previous.id())), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
     /** Encera una tuberia de liquidos de Cobre: detiene la oxidacion en su etapa. */

@@ -189,147 +189,296 @@
       "kind": "pipe",
       "geom": "item_1x",
       "palettes": {
-        "default": {
+        "polished": {
           "cap": "linepipes:block/gold_pipe_cap",
           "frame": "linepipes:block/gold_pipe_frame",
           "glass": "linepipes:block/gold_pipe_core",
           "side": "linepipes:block/gold_pipe_arm"
+        },
+        "scratched": {
+          "cap": "linepipes:block/gold_scratched_pipe_cap",
+          "frame": "linepipes:block/gold_scratched_pipe_frame",
+          "glass": "linepipes:block/gold_scratched_pipe_core",
+          "side": "linepipes:block/gold_scratched_pipe_arm"
+        },
+        "worn": {
+          "cap": "linepipes:block/gold_worn_pipe_cap",
+          "frame": "linepipes:block/gold_worn_pipe_frame",
+          "glass": "linepipes:block/gold_worn_pipe_core",
+          "side": "linepipes:block/gold_worn_pipe_arm"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_line_pipe_2x": {
       "kind": "pipe",
       "geom": "item_2x",
       "palettes": {
-        "default": {
+        "polished": {
           "cap": "linepipes:block/gold_pipe_cap",
           "frame": "linepipes:block/gold_pipe_frame",
           "glass": "linepipes:block/gold_pipe_core",
           "side": "linepipes:block/gold_pipe_arm"
+        },
+        "scratched": {
+          "cap": "linepipes:block/gold_scratched_pipe_cap",
+          "frame": "linepipes:block/gold_scratched_pipe_frame",
+          "glass": "linepipes:block/gold_scratched_pipe_core",
+          "side": "linepipes:block/gold_scratched_pipe_arm"
+        },
+        "worn": {
+          "cap": "linepipes:block/gold_worn_pipe_cap",
+          "frame": "linepipes:block/gold_worn_pipe_frame",
+          "glass": "linepipes:block/gold_worn_pipe_core",
+          "side": "linepipes:block/gold_worn_pipe_arm"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_line_pipe_4x": {
       "kind": "pipe",
       "geom": "item_4x",
       "palettes": {
-        "default": {
+        "polished": {
           "cap": "linepipes:block/gold_pipe_cap",
           "frame": "linepipes:block/gold_pipe_frame",
           "glass": "linepipes:block/gold_pipe_core",
           "side": "linepipes:block/gold_pipe_arm"
+        },
+        "scratched": {
+          "cap": "linepipes:block/gold_scratched_pipe_cap",
+          "frame": "linepipes:block/gold_scratched_pipe_frame",
+          "glass": "linepipes:block/gold_scratched_pipe_core",
+          "side": "linepipes:block/gold_scratched_pipe_arm"
+        },
+        "worn": {
+          "cap": "linepipes:block/gold_worn_pipe_cap",
+          "frame": "linepipes:block/gold_worn_pipe_frame",
+          "glass": "linepipes:block/gold_worn_pipe_core",
+          "side": "linepipes:block/gold_worn_pipe_arm"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_line_pipe_8x": {
       "kind": "pipe",
       "geom": "item_8x",
       "palettes": {
-        "default": {
+        "polished": {
           "cap": "linepipes:block/gold_pipe_cap",
           "frame": "linepipes:block/gold_pipe_frame",
           "glass": "linepipes:block/gold_pipe_core",
           "side": "linepipes:block/gold_pipe_arm"
+        },
+        "scratched": {
+          "cap": "linepipes:block/gold_scratched_pipe_cap",
+          "frame": "linepipes:block/gold_scratched_pipe_frame",
+          "glass": "linepipes:block/gold_scratched_pipe_core",
+          "side": "linepipes:block/gold_scratched_pipe_arm"
+        },
+        "worn": {
+          "cap": "linepipes:block/gold_worn_pipe_cap",
+          "frame": "linepipes:block/gold_worn_pipe_frame",
+          "glass": "linepipes:block/gold_worn_pipe_core",
+          "side": "linepipes:block/gold_worn_pipe_arm"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_liquid_line_pipe": {
       "kind": "liquid1",
       "geom": "liq_1x",
       "palettes": {
-        "default": {
+        "polished": {
           "frame": "linepipes:block/liquid_gold_pipe_frame",
           "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+        },
+        "scratched": {
+          "frame": "linepipes:block/liquid_gold_scratched_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_scratched_pipe_mouth"
+        },
+        "worn": {
+          "frame": "linepipes:block/liquid_gold_worn_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_worn_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_liquid_line_pipe_16x": {
       "kind": "liquid_bundle",
       "geom": "liq_16x",
       "palettes": {
-        "default": {
+        "polished": {
           "frame": "linepipes:block/liquid_gold_pipe_frame",
           "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+        },
+        "scratched": {
+          "frame": "linepipes:block/liquid_gold_scratched_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_scratched_pipe_mouth"
+        },
+        "worn": {
+          "frame": "linepipes:block/liquid_gold_worn_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_worn_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_liquid_line_pipe_2x": {
       "kind": "liquid_bundle",
       "geom": "liq_2x",
       "palettes": {
-        "default": {
+        "polished": {
           "frame": "linepipes:block/liquid_gold_pipe_frame",
           "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+        },
+        "scratched": {
+          "frame": "linepipes:block/liquid_gold_scratched_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_scratched_pipe_mouth"
+        },
+        "worn": {
+          "frame": "linepipes:block/liquid_gold_worn_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_worn_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_liquid_line_pipe_4x": {
       "kind": "liquid_bundle",
       "geom": "liq_4x",
       "palettes": {
-        "default": {
+        "polished": {
           "frame": "linepipes:block/liquid_gold_pipe_frame",
           "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+        },
+        "scratched": {
+          "frame": "linepipes:block/liquid_gold_scratched_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_scratched_pipe_mouth"
+        },
+        "worn": {
+          "frame": "linepipes:block/liquid_gold_worn_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_worn_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "gold_liquid_line_pipe_8x": {
       "kind": "liquid_bundle",
       "geom": "liq_8x",
       "palettes": {
-        "default": {
+        "polished": {
           "frame": "linepipes:block/liquid_gold_pipe_frame",
           "mouth": "linepipes:block/liquid_gold_pipe_mouth"
+        },
+        "scratched": {
+          "frame": "linepipes:block/liquid_gold_scratched_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_scratched_pipe_mouth"
+        },
+        "worn": {
+          "frame": "linepipes:block/liquid_gold_worn_pipe_frame",
+          "mouth": "linepipes:block/liquid_gold_worn_pipe_mouth"
         }
-      }
+      },
+      "palette_property": "wear"
     },
     "iron_line_pipe": {
       "kind": "pipe",
       "geom": "item_1x",
       "palettes": {
-        "default": {
+        "corroded": {
+          "cap": "linepipes:block/iron_corroded_pipe_cap",
+          "frame": "linepipes:block/iron_corroded_pipe_frame",
+          "glass": "linepipes:block/iron_corroded_pipe_core",
+          "side": "linepipes:block/iron_corroded_pipe_arm"
+        },
+        "new": {
           "cap": "linepipes:block/iron_pipe_cap",
           "frame": "linepipes:block/iron_pipe_frame",
           "glass": "linepipes:block/iron_pipe_core",
           "side": "linepipes:block/iron_pipe_arm"
+        },
+        "oxidized": {
+          "cap": "linepipes:block/iron_oxidized_pipe_cap",
+          "frame": "linepipes:block/iron_oxidized_pipe_frame",
+          "glass": "linepipes:block/iron_oxidized_pipe_core",
+          "side": "linepipes:block/iron_oxidized_pipe_arm"
         }
-      }
+      },
+      "palette_property": "rust"
     },
     "iron_line_pipe_2x": {
       "kind": "pipe",
       "geom": "item_2x",
       "palettes": {
-        "default": {
+        "corroded": {
+          "cap": "linepipes:block/iron_corroded_pipe_cap",
+          "frame": "linepipes:block/iron_corroded_pipe_frame",
+          "glass": "linepipes:block/iron_corroded_pipe_core",
+          "side": "linepipes:block/iron_corroded_pipe_arm"
+        },
+        "new": {
           "cap": "linepipes:block/iron_pipe_cap",
           "frame": "linepipes:block/iron_pipe_frame",
           "glass": "linepipes:block/iron_pipe_core",
           "side": "linepipes:block/iron_pipe_arm"
+        },
+        "oxidized": {
+          "cap": "linepipes:block/iron_oxidized_pipe_cap",
+          "frame": "linepipes:block/iron_oxidized_pipe_frame",
+          "glass": "linepipes:block/iron_oxidized_pipe_core",
+          "side": "linepipes:block/iron_oxidized_pipe_arm"
         }
-      }
+      },
+      "palette_property": "rust"
     },
     "iron_line_pipe_4x": {
       "kind": "pipe",
       "geom": "item_4x",
       "palettes": {
-        "default": {
+        "corroded": {
+          "cap": "linepipes:block/iron_corroded_pipe_cap",
+          "frame": "linepipes:block/iron_corroded_pipe_frame",
+          "glass": "linepipes:block/iron_corroded_pipe_core",
+          "side": "linepipes:block/iron_corroded_pipe_arm"
+        },
+        "new": {
           "cap": "linepipes:block/iron_pipe_cap",
           "frame": "linepipes:block/iron_pipe_frame",
           "glass": "linepipes:block/iron_pipe_core",
           "side": "linepipes:block/iron_pipe_arm"
+        },
+        "oxidized": {
+          "cap": "linepipes:block/iron_oxidized_pipe_cap",
+          "frame": "linepipes:block/iron_oxidized_pipe_frame",
+          "glass": "linepipes:block/iron_oxidized_pipe_core",
+          "side": "linepipes:block/iron_oxidized_pipe_arm"
         }
-      }
+      },
+      "palette_property": "rust"
     },
     "iron_line_pipe_8x": {
       "kind": "pipe",
       "geom": "item_8x",
       "palettes": {
-        "default": {
+        "corroded": {
+          "cap": "linepipes:block/iron_corroded_pipe_cap",
+          "frame": "linepipes:block/iron_corroded_pipe_frame",
+          "glass": "linepipes:block/iron_corroded_pipe_core",
+          "side": "linepipes:block/iron_corroded_pipe_arm"
+        },
+        "new": {
           "cap": "linepipes:block/iron_pipe_cap",
           "frame": "linepipes:block/iron_pipe_frame",
           "glass": "linepipes:block/iron_pipe_core",
           "side": "linepipes:block/iron_pipe_arm"
+        },
+        "oxidized": {
+          "cap": "linepipes:block/iron_oxidized_pipe_cap",
+          "frame": "linepipes:block/iron_oxidized_pipe_frame",
+          "glass": "linepipes:block/iron_oxidized_pipe_core",
+          "side": "linepipes:block/iron_oxidized_pipe_arm"
         }
-      }
+      },
+      "palette_property": "rust"
     },
     "iron_liquid_line_pipe": {
       "kind": "liquid1",
@@ -784,6 +933,43 @@
       }
     }
   },
+  "attachment_models": {
+    "port": [
+      "linepipes:block/geo/port_3d_down",
+      "linepipes:block/geo/port_3d_up",
+      "linepipes:block/geo/port_3d_north",
+      "linepipes:block/geo/port_3d_south",
+      "linepipes:block/geo/port_3d_west",
+      "linepipes:block/geo/port_3d_east"
+    ],
+    "coupling_item": [
+      "linepipes:block/geo/coupling_item_3d_down",
+      "linepipes:block/geo/coupling_item_3d_up",
+      "linepipes:block/geo/coupling_item_3d_north",
+      "linepipes:block/geo/coupling_item_3d_south",
+      "linepipes:block/geo/coupling_item_3d_west",
+      "linepipes:block/geo/coupling_item_3d_east"
+    ],
+    "coupling_item_reducers": [
+      "linepipes:block/geo/coupling_item_reducer_t1",
+      "linepipes:block/geo/coupling_item_reducer_t2",
+      "linepipes:block/geo/coupling_item_reducer_t3"
+    ],
+    "coupling_liquid": [
+      "linepipes:block/geo/coupling_liquid_3d_down",
+      "linepipes:block/geo/coupling_liquid_3d_up",
+      "linepipes:block/geo/coupling_liquid_3d_north",
+      "linepipes:block/geo/coupling_liquid_3d_south",
+      "linepipes:block/geo/coupling_liquid_3d_west",
+      "linepipes:block/geo/coupling_liquid_3d_east"
+    ],
+    "coupling_liquid_reducers": [
+      "linepipes:block/geo/coupling_liquid_reducer_t1",
+      "linepipes:block/geo/coupling_liquid_reducer_t2",
+      "linepipes:block/geo/coupling_liquid_reducer_t3",
+      "linepipes:block/geo/coupling_liquid_reducer_t4"
+    ]
+  },
   "couplings": {
     "item": {
       "tiers": {
@@ -987,42 +1173,5 @@
         }
       }
     }
-  },
-  "attachment_models": {
-    "port": [
-      "linepipes:block/geo/port_3d_down",
-      "linepipes:block/geo/port_3d_up",
-      "linepipes:block/geo/port_3d_north",
-      "linepipes:block/geo/port_3d_south",
-      "linepipes:block/geo/port_3d_west",
-      "linepipes:block/geo/port_3d_east"
-    ],
-    "coupling_item": [
-      "linepipes:block/geo/coupling_item_3d_down",
-      "linepipes:block/geo/coupling_item_3d_up",
-      "linepipes:block/geo/coupling_item_3d_north",
-      "linepipes:block/geo/coupling_item_3d_south",
-      "linepipes:block/geo/coupling_item_3d_west",
-      "linepipes:block/geo/coupling_item_3d_east"
-    ],
-    "coupling_item_reducers": [
-      "linepipes:block/geo/coupling_item_reducer_t1",
-      "linepipes:block/geo/coupling_item_reducer_t2",
-      "linepipes:block/geo/coupling_item_reducer_t3"
-    ],
-    "coupling_liquid": [
-      "linepipes:block/geo/coupling_liquid_3d_down",
-      "linepipes:block/geo/coupling_liquid_3d_up",
-      "linepipes:block/geo/coupling_liquid_3d_north",
-      "linepipes:block/geo/coupling_liquid_3d_south",
-      "linepipes:block/geo/coupling_liquid_3d_west",
-      "linepipes:block/geo/coupling_liquid_3d_east"
-    ],
-    "coupling_liquid_reducers": [
-      "linepipes:block/geo/coupling_liquid_reducer_t1",
-      "linepipes:block/geo/coupling_liquid_reducer_t2",
-      "linepipes:block/geo/coupling_liquid_reducer_t3",
-      "linepipes:block/geo/coupling_liquid_reducer_t4"
-    ]
   }
 }

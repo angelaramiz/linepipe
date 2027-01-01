@@ -66,11 +66,13 @@ public class LiquidPipeBlockEntity extends BlockEntity {
     private final long[][] armReadyAt = new long[PipeTier.MAX_LIQUID_CHANNELS][6];
     private final byte[][] armLockDir = new byte[PipeTier.MAX_LIQUID_CHANNELS][6];
     private final long[][] armLockUntil = new long[PipeTier.MAX_LIQUID_CHANNELS][6];
-    private final long[] nextPulseAt = new long[6];
+    private final double[] nextPulseAt = new double[6];
 
     private long lastNaturalDispatchTick = Long.MIN_VALUE;
     private int lastMoved;
     private int oxidationTicks;
+    /** Unidades ponderadas de desgaste del Oro liquido (mB; lava x4). */
+    private long goldWearCount;
     private boolean suppressDrops;
     private boolean playerBroken;
 
@@ -202,16 +204,16 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         }
     }
 
-    public long nextPulseAt(Direction direction) {
+    public double nextPulseAt(Direction direction) {
         return nextPulseAt[direction.ordinal()];
     }
 
-    public void setNextPulseAt(Direction direction, long tick) {
-        nextPulseAt[direction.ordinal()] = Math.max(0L, tick);
+    public void setNextPulseAt(Direction direction, double tick) {
+        nextPulseAt[direction.ordinal()] = Math.max(0.0D, tick);
     }
 
-    public void markLiquidPulsesFrom(long now, int interval) {
-        long next = now + Math.max(1, interval) * 2L + 2L;
+    public void markLiquidPulsesFrom(long now, double interval) {
+        double next = now + Math.max(1.0D, interval) * 2.0D + 2.0D;
         for (int i = 0; i < 6; i++) {
             nextPulseAt[i] = next;
         }
@@ -829,12 +831,96 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         if (level instanceof ServerLevel server) {
             LiquidNetwork.invalidate(server);
             long now = server.getGameTime();
-            int interval = tier() == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS
-                : LinePipes.TRANSFER_INTERVAL;
+            double interval = currentNaturalInterval();
             for (int i = 0; i < 6; i++) {
-                nextPulseAt[i] = now + interval * 2L + 2L;
+                nextPulseAt[i] = now + interval * 2.0D + 2.0D;
             }
         }
+    }
+
+    private double currentNaturalInterval() {
+        PipeTier t = tier();
+        BlockState state = getBlockState();
+        if (t == PipeTier.GOLD && state.hasProperty(LiquidPipeBlock.GOLD_WEAR)) {
+            return state.getValue(LiquidPipeBlock.GOLD_WEAR).cycleTicks();
+        }
+        return t == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+    }
+
+    /** True si el fluido es caliente en Forge (>= 1000 K, p. ej. lava). */
+    public static boolean isHotFluid(FluidStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        try {
+            return stack.getFluid().getFluidType().getTemperature(stack)
+                >= LinePipesConfig.HOT_FLUID_TEMPERATURE_K;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Acumula desgaste abrasivo del Oro liquido por mB transportados (calientes x4). */
+    public void recordGoldFluidWear(int mb, FluidStack stack) {
+        if (mb <= 0 || tier() != PipeTier.GOLD) {
+            return;
+        }
+        BlockState state = getBlockState();
+        if (!state.hasProperty(LiquidPipeBlock.GOLD_WEAR)) {
+            return;
+        }
+        GoldWear wear = state.getValue(LiquidPipeBlock.GOLD_WEAR);
+        if (wear == GoldWear.WORN) {
+            return;
+        }
+        long weighted = (long) mb * (isHotFluid(stack)
+            ? LinePipesConfig.HOT_FLUID_WEAR_MULTIPLIER : 1);
+        long threshold = goldWearThreshold();
+        goldWearCount += weighted;
+        boolean changed = false;
+        while (goldWearCount >= threshold && wear != GoldWear.WORN) {
+            goldWearCount -= threshold;
+            wear = wear.next();
+            changed = true;
+        }
+        if (wear == GoldWear.WORN) {
+            goldWearCount = threshold;
+        }
+        if (changed && level instanceof ServerLevel server) {
+            server.setBlock(worldPosition, state.setValue(LiquidPipeBlock.GOLD_WEAR, wear),
+                Block.UPDATE_ALL);
+            LiquidNetwork.invalidate(server);
+        }
+        super.setChanged();
+    }
+
+    public long goldWearCount() {
+        return goldWearCount;
+    }
+
+    public long goldWearThreshold() {
+        return Math.max(1L, LinePipesConfig.goldFluidMbPerStage()) * thicknessFactor();
+    }
+
+    public double goldWearProgress() {
+        BlockState state = getBlockState();
+        GoldWear wear = state.hasProperty(LiquidPipeBlock.GOLD_WEAR)
+            ? state.getValue(LiquidPipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+        if (wear == GoldWear.WORN) {
+            return 100.0D;
+        }
+        long threshold = Math.max(1L, goldWearThreshold());
+        return Math.max(0.0D, Math.min(100.0D, 100.0D * goldWearCount / threshold));
+    }
+
+    private long thicknessFactor() {
+        return switch (thickness()) {
+            case NORMAL -> 1L;
+            case WIDE -> 2L;
+            case HUGE -> 4L;
+            case COLOSSAL -> 8L;
+            case TITANIC -> 16L;
+        };
     }
 
     @Override
@@ -919,6 +1005,10 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         tag.putInt("Cursor", 0);
         tag.putInt("LastMoved", lastMoved);
         tag.putInt("OxidationTicks", oxidationTicks);
+        if (getBlockState().getBlock() instanceof LiquidPipeBlock goldBlock
+            && goldBlock.tier() == PipeTier.GOLD) {
+            tag.putLong("GoldWear", goldWearCount);
+        }
     }
 
     @Override
@@ -1081,5 +1171,6 @@ public class LiquidPipeBlockEntity extends BlockEntity {
         rebuildSectionMirror();
         lastMoved = tag.getInt("LastMoved");
         oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
+        goldWearCount = Math.max(0L, tag.getLong("GoldWear"));
     }
 }

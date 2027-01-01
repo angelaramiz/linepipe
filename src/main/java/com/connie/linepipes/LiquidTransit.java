@@ -178,6 +178,7 @@ final class LiquidTransit {
                         pipe.setArmFlow(ch, face, 1, now + ARM_LOCK_TICKS);
                         otherBe.setArmFlow(otherCh, face.getOpposite(), -1, now + ARM_LOCK_TICKS);
                         otherBe.syncSections();
+                        recordFluidUse(otherBe, received, transfer);
                         changed = true;
                     }
                 } else if (nextState.getBlock() instanceof AdapterBlock) {
@@ -211,6 +212,7 @@ final class LiquidTransit {
                             pipe.setArmFlow(ch, face, 1, now + ARM_LOCK_TICKS);
                             otherBe.setArmFlow(otherCh, target.face(), -1, now + ARM_LOCK_TICKS);
                             otherBe.syncSections();
+                            recordFluidUse(otherBe, received, transfer);
                             changed = true;
                         }
                     }
@@ -610,6 +612,7 @@ final class LiquidTransit {
                     }
                     if (inserted > 0) {
                         pipe.syncSections();
+                        recordFluidUse(pipe, inserted, drained);
                         portUsed.merge(fluid, inserted, Integer::sum);
                     }
                 }
@@ -745,24 +748,26 @@ final class LiquidTransit {
 
     /** Pulso natural de extraccion en los puertos fuente de una tuberia. */
     static void naturalPulse(ServerLevel level, BlockPos pos, LiquidPipeBlockEntity pipe, long now) {
-        if (!(level.getBlockState(pos).getBlock() instanceof LiquidPipeBlock)) {
+        BlockState pulseState = level.getBlockState(pos);
+        if (!(pulseState.getBlock() instanceof LiquidPipeBlock)) {
             return;
         }
-        int interval = Math.max(1, pipe.tier() == PipeTier.GOLD ? 5 : 10);
+        double interval = Math.max(1.0D, PipeCouplings.liquidNaturalIntervalExact(
+            pulseState, pipe.tier()));
         int delay = delayFor(pipe);
         for (Direction face : Direction.values()) {
             if (!isSourcePort(level, pos, pipe, face)) {
                 continue;
             }
-            long due = pipe.nextPulseAt(face);
-            if (due <= 0L) {
-                pipe.setNextPulseAt(face, now + interval * 2L);
+            double due = pipe.nextPulseAt(face);
+            if (due <= 0.0D) {
+                pipe.setNextPulseAt(face, now + interval * 2.0D);
                 continue;
             }
             if (now < due) {
                 continue;
             }
-            pipe.setNextPulseAt(face, now + interval);
+            pipe.setNextPulseAt(face, due + interval);
             BlockEntity neighbor = level.getBlockEntity(pos.relative(face));
             if (neighbor == null) {
                 continue;
@@ -809,9 +814,18 @@ final class LiquidTransit {
                 }
                 if (inserted > 0) {
                     pipe.syncSections();
+                    recordFluidUse(pipe, inserted, drained);
                 }
             }
         }
+    }
+
+    /** Registra uso real en tuberias de Oro (desgaste) y Netherite (costra/agua). */
+    private static void recordFluidUse(LiquidPipeBlockEntity pipe, int mb, FluidStack stack) {
+        if (mb <= 0 || pipe == null || stack == null || stack.isEmpty()) {
+            return;
+        }
+        pipe.recordGoldFluidWear(mb, stack);
     }
 
     private static boolean isSourcePort(ServerLevel level, BlockPos pos, LiquidPipeBlockEntity pipe,

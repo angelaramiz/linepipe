@@ -387,7 +387,12 @@ public final class LinePipes {
             .build());
 
     private static RegistryObject<Block> pipeBlock(String id, PipeTier tier, PipeThickness thickness) {
-        return BLOCKS.register(id, () -> new PipeBlock(pipeProperties(tier), tier, thickness));
+        return BLOCKS.register(id, () -> switch (tier) {
+            case COPPER -> new CopperPipeBlock(pipeProperties(tier), tier, thickness);
+            case IRON -> new IronPipeBlock(pipeProperties(tier), tier, thickness);
+            case GOLD -> new GoldPipeBlock(pipeProperties(tier), tier, thickness);
+            default -> new PipeBlock(pipeProperties(tier), tier, thickness);
+        });
     }
 
     private static RegistryObject<Item> pipeItem(String id, RegistryObject<Block> block) {
@@ -405,7 +410,11 @@ public final class LinePipes {
     }
 
     private static RegistryObject<Block> liquidPipeBlock(String id, PipeTier tier, PipeThickness thickness) {
-        return BLOCKS.register(id, () -> new LiquidPipeBlock(pipeProperties(tier), tier, thickness));
+        return BLOCKS.register(id, () -> switch (tier) {
+            case COPPER -> new CopperLiquidPipeBlock(pipeProperties(tier), tier, thickness);
+            case GOLD -> new GoldLiquidPipeBlock(pipeProperties(tier), tier, thickness);
+            default -> new LiquidPipeBlock(pipeProperties(tier), tier, thickness);
+        });
     }
 
     private static RegistryObject<Item> liquidPipeItem(String id, RegistryObject<Block> block) {

@@ -239,7 +239,7 @@ public final class LineNetwork {
         /** True si la red cruza al menos un acople de items. */
         final boolean coupled;
         /** Ticks entre despachos naturales: maximo de los intervalos de sus tubos. */
-        final int intervalTicks;
+        final double intervalTicks;
         /** Velocidad efectiva real de la red en items/s (minimo por lado). */
         final double effectivePerSecond;
         /** Presupuesto de red por ciclo de despacho (items), en unidades enteras. */
@@ -262,7 +262,7 @@ public final class LineNetwork {
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeTier traversalTier, int oxidationStage,
-                  PipeThickness thickness, boolean coupled, int intervalTicks,
+                  PipeThickness thickness, boolean coupled, double intervalTicks,
                   double effectivePerSecond, int effectivePerCycle, boolean mixed) {
             this.controller = controller;
             this.dispatcher = dispatcher;
@@ -274,14 +274,14 @@ public final class LineNetwork {
             this.oxidationStage = oxidationStage;
             this.thickness = thickness == null ? PipeThickness.NORMAL : thickness;
             this.coupled = coupled;
-            this.intervalTicks = Math.max(1, intervalTicks);
+            this.intervalTicks = Math.max(1.0D, intervalTicks);
             this.effectivePerSecond = effectivePerSecond;
             this.effectivePerCycle = Math.max(1, effectivePerCycle);
             this.mixed = mixed;
         }
 
         /** Ticks entre despachos naturales de esta red. */
-        int naturalIntervalTicks() {
+        double naturalIntervalTicks() {
             return intervalTicks;
         }
     }
@@ -295,7 +295,7 @@ public final class LineNetwork {
         return componentAt(new Node(level, origin)).thickness;
     }
 
-    static int naturalInterval(ServerLevel level, BlockPos origin) {
+    static double naturalInterval(ServerLevel level, BlockPos origin) {
         return componentAt(new Node(level, origin)).naturalIntervalTicks();
     }
 
@@ -763,7 +763,7 @@ public final class LineNetwork {
         Set<Node> seen = new HashSet<>();
         Set<PipeTier> distinctTiers = new HashSet<>();
         int maxOxidation = 0;
-        int maxInterval = 0;
+        double maxInterval = 0.0D;
         double minRate = Double.MAX_VALUE;
         double slowestRate = Double.MAX_VALUE;
         PipeTier slowestTier = null;
@@ -795,7 +795,7 @@ public final class LineNetwork {
             if (bottleneck == null || nodeThickness.multiplier() < bottleneck.multiplier()) {
                 bottleneck = nodeThickness;
             }
-            int nodeInterval = PipeCouplings.naturalIntervalTicks(state, nodeTier);
+            double nodeInterval = PipeCouplings.naturalIntervalExact(state, nodeTier);
             maxInterval = Math.max(maxInterval, nodeInterval);
             double nodeRate = PipeCouplings.itemPipePerSecond(state, nodeTier, nodeThickness);
             minRate = Math.min(minRate, nodeRate);
@@ -1039,6 +1039,30 @@ public final class LineNetwork {
         return max;
     }
 
+    private static int maxIronOxidation(List<Node> pipes) {
+        int max = 0;
+        for (Node pipe : pipes) {
+            if (!pipe.level().isLoaded(pipe.pos())) {
+                continue;
+            }
+            BlockState state = pipe.level().getBlockState(pipe.pos());
+            if (state.getBlock() instanceof PipeBlock block && block.tier() == PipeTier.IRON
+                && state.hasProperty(PipeBlock.RUST)) {
+                max = Math.max(max, state.getValue(PipeBlock.RUST).stage());
+            }
+        }
+        return max;
+    }
+
+    private static String trimCycle(double value) {
+        String text = String.format(java.util.Locale.ROOT, "%.2f", value);
+        text = text.replaceAll("0+$", "");
+        if (text.endsWith(".")) {
+            text = text.substring(0, text.length() - 1);
+        }
+        return text;
+    }
+
     private static String trimNumber(double value) {
         if (Math.abs(value - Math.rint(value)) < 0.0001) {
             return Long.toString(Math.round(value));
@@ -1087,10 +1111,25 @@ public final class LineNetwork {
             double effective = (double) perCycle * 20.0 / ticks;
             extra = " · oxidacion " + oxidation.id() + (waxed ? " (encerada)" : "")
                 + ", ciclo " + ticks + " ticks, " + trimNumber(effective) + " items/s efectivos";
+        } else if (networkTier == PipeTier.IRON) {
+            IronOxidation rust = IronOxidation.byStage(maxIronOxidation(pipes));
+            boolean waxed = level.getBlockState(origin).hasProperty(PipeBlock.WAXED)
+                && level.getBlockState(origin).getValue(PipeBlock.WAXED);
+            extra = " · herrumbre " + rust.id() + (waxed ? " (encerada)" : "")
+                + ", ciclo " + trimCycle(rust.cycleTicks()) + " ticks, "
+                + trimNumber(component.effectivePerSecond) + " items/s efectivos";
         } else if (networkTier == PipeTier.GOLD) {
             extra = " · impulso x" + (LinePipes.TRANSFER_INTERVAL / PipeTier.GOLD_IMPULSE_TICKS)
                 + ": ciclo " + PipeTier.GOLD_IMPULSE_TICKS + " ticks, "
                 + networkTier.itemsPerSecondAtThickness(thickness.multiplier()) + " items/s efectivos";
+            BlockState originState = level.getBlockState(origin);
+            GoldWear wear = originState.hasProperty(PipeBlock.GOLD_WEAR)
+                ? originState.getValue(PipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+            if (wear != GoldWear.POLISHED) {
+                extra += " · desgaste " + wear.id() + ", ciclo "
+                    + trimCycle(wear.cycleTicks()) + " ticks, "
+                    + trimNumber(component.effectivePerSecond) + " items/s efectivos";
+            }
         }
         PipeBlockEntity controllerPipe = controllerNode.level().getBlockEntity(controller) instanceof PipeBlockEntity p
             ? p : null;

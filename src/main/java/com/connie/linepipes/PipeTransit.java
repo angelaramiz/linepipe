@@ -438,6 +438,7 @@ final class PipeTransit {
         cargo.speed = speedFor(level, nextPos, nextState);
         cargo.endTick = now + durationTicks(0.5D, cargo.speed);
         nextBe.transitMutable().add(cargo);
+        nextBe.recordGoldItemWear(cargo.stack.getCount());
         if (remainder != null) {
             pipe.transitMutable().add(remainder);
         }
@@ -567,6 +568,7 @@ final class PipeTransit {
             cargo.retryTick = now + RETRY_TICKS;
         }
         targetBe.transitMutable().add(cargo);
+        targetBe.recordGoldItemWear(cargo.stack.getCount());
         pipe.syncTransit();
         targetBe.syncTransit();
         return 0;
@@ -637,6 +639,7 @@ final class PipeTransit {
             cargo.retryTick = now + RETRY_TICKS;
         }
         peerBe.transitMutable().add(cargo);
+        peerBe.recordGoldItemWear(cargo.stack.getCount());
         pipe.syncTransit();
         peerBe.syncTransit();
         return 0;
@@ -1321,6 +1324,7 @@ final class PipeTransit {
             cargo.hops = 0;
             cargo.failedMask = 0;
             pipe.transitMutable().add(cargo);
+            pipe.recordGoldItemWear(taken.getCount());
             remaining -= taken.getCount();
             extracted += taken.getCount();
             sinkBudget -= taken.getCount();
@@ -1593,7 +1597,7 @@ final class PipeTransit {
         }
         long now = level.getGameTime();
         int budget = LineNetwork.effectiveBudget(level, origin);
-        int interval = LineNetwork.naturalInterval(level, origin);
+        double interval = LineNetwork.naturalInterval(level, origin);
         int thicknessMult = LineNetwork.effectiveThickness(level, origin).multiplier();
         long epoch = LineNetwork.topologyEpoch();
         Set<java.util.UUID> movingBefore = new HashSet<>();
@@ -1788,7 +1792,7 @@ final class PipeTransit {
     }
 
     private static void pulseSources(List<Ref> refs, ServerLevel originLevel, BlockPos origin,
-                                     long now, int budget, int thicknessMult, int interval,
+                                     long now, int budget, int thicknessMult, double interval,
                                      long epoch) {
         List<SourcePort> sources = new ArrayList<>();
         for (Ref ref : refs) {
@@ -1898,7 +1902,7 @@ final class PipeTransit {
         if (!(state.getBlock() instanceof PipeBlock)) {
             return 0;
         }
-        int interval = Math.max(1, LineNetwork.naturalInterval(level, pos));
+        double interval = Math.max(1.0D, LineNetwork.naturalInterval(level, pos));
         int budget = LineNetwork.effectiveBudget(level, pos);
         int thicknessMult = LineNetwork.effectiveThickness(level, pos).multiplier();
         int extracted = 0;
@@ -1906,8 +1910,8 @@ final class PipeTransit {
             if (!isSourcePort(level, pos, pipe, state, face)) {
                 continue;
             }
-            long due = pipe.nextPulseAt(face);
-            if (due <= 0L) {
+            double due = pipe.nextPulseAt(face);
+            if (due <= 0.0D) {
                 // Primer aviso: esperar un intervalo antes del primer pulso
                 // natural para no competir con el pulso manual inicial.
                 pipe.setNextPulseAt(face, now + interval);
@@ -1918,7 +1922,8 @@ final class PipeTransit {
             }
             int cap = Math.min(budget, portCapacity(pipe, face, thicknessMult));
             int got = extractFromPort(level, pos, pipe, face, now, cap, LineNetwork.topologyEpoch());
-            pipe.setNextPulseAt(face, now + interval);
+            // Conserva la fraccion (6.25/7.5 ticks del Oro) avanzando desde el vencimiento.
+            pipe.setNextPulseAt(face, due + interval);
             extracted += got;
         }
         return extracted;

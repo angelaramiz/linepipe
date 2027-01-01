@@ -4,10 +4,12 @@ import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -67,6 +69,12 @@ public class PipeBlock extends BaseEntityBlock {
     /** Etapa visual y funcional de oxidación del Cobre (0..3). */
     public static final EnumProperty<CopperOxidation> OXIDATION =
         EnumProperty.create("oxidation", CopperOxidation.class);
+    /** Etapa visual y funcional de herrumbre del Hierro (0..2), solo en IronPipeBlock. */
+    public static final EnumProperty<IronOxidation> RUST =
+        EnumProperty.create("rust", IronOxidation.class);
+    /** Etapa de desgaste abrasivo del Oro (0..2), solo en GoldPipeBlock/GoldLiquidPipeBlock. */
+    public static final EnumProperty<GoldWear> GOLD_WEAR =
+        EnumProperty.create("wear", GoldWear.class);
     /** Encerada con panal de abeja: la oxidación no avanza. */
     public static final BooleanProperty WAXED = BooleanProperty.create("waxed");
 
@@ -145,6 +153,12 @@ public class PipeBlock extends BaseEntityBlock {
         if (state.hasProperty(OXIDATION)) {
             state = state.setValue(OXIDATION, CopperOxidation.NONE);
         }
+        if (state.hasProperty(RUST)) {
+            state = state.setValue(RUST, IronOxidation.NEW);
+        }
+        if (state.hasProperty(GOLD_WEAR)) {
+            state = state.setValue(GOLD_WEAR, GoldWear.POLISHED);
+        }
         if (state.hasProperty(WAXED)) {
             state = state.setValue(WAXED, Boolean.FALSE);
         }
@@ -163,8 +177,6 @@ public class PipeBlock extends BaseEntityBlock {
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         CONNECTIONS.values().forEach(builder::add);
         ARROWS.values().forEach(builder::add);
-        builder.add(OXIDATION);
-        builder.add(WAXED);
     }
 
     @Override
@@ -523,8 +535,14 @@ public class PipeBlock extends BaseEntityBlock {
                                  InteractionHand hand, BlockHitResult hit) {
         ItemStack held = player.getItemInHand(hand);
         if (!held.isEmpty()) {
-            if (tier == PipeTier.COPPER && held.is(Items.HONEYCOMB)) {
+            if ((tier == PipeTier.COPPER || tier == PipeTier.IRON) && held.is(Items.HONEYCOMB)) {
                 return waxCopper(state, level, pos, player, hand, held);
+            }
+            if ((tier == PipeTier.COPPER || tier == PipeTier.IRON) && held.is(ItemTags.AXES)) {
+                return scrapeOxidation(state, level, pos, player, hand, held, hit);
+            }
+            if (tier == PipeTier.GOLD && held.is(Items.GOLD_NUGGET)) {
+                return repairGoldWear(state, level, pos, player, hand, held);
             }
             return InteractionResult.PASS;
         }
@@ -573,27 +591,135 @@ public class PipeBlock extends BaseEntityBlock {
      */
     private static InteractionResult waxCopper(BlockState state, Level level, BlockPos pos,
                                                Player player, InteractionHand hand, ItemStack held) {
-        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.COPPER
-            || !state.hasProperty(WAXED) || !state.hasProperty(OXIDATION)) {
+        if (!(state.getBlock() instanceof PipeBlock pipe)
+            || (pipe.tier() != PipeTier.COPPER && pipe.tier() != PipeTier.IRON)
+            || !state.hasProperty(WAXED)
+            || (pipe.tier() == PipeTier.COPPER && !state.hasProperty(OXIDATION))
+            || (pipe.tier() == PipeTier.IRON && !state.hasProperty(RUST))) {
             return InteractionResult.PASS;
         }
+        boolean iron = pipe.tier() == PipeTier.IRON;
         if (state.getValue(WAXED)) {
             if (!level.isClientSide && player != null) {
-                player.displayClientMessage(Component.translatable("linepipes.message.already_waxed"), true);
+                player.displayClientMessage(Component.translatable(iron
+                    ? "linepipes.message.already_waxed_iron" : "linepipes.message.already_waxed"), true);
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         if (!level.isClientSide) {
             level.setBlock(pos, state.setValue(WAXED, Boolean.TRUE), Block.UPDATE_ALL);
             level.playSound(null, pos, SoundEvents.HONEYCOMB_WAX_ON, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (level instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.WAX_ON, pos.getX() + 0.5,
+                    pos.getY() + 0.7, pos.getZ() + 0.5, 8, 0.25, 0.25, 0.25, 0.0);
+            }
             if (player != null) {
                 if (!player.getAbilities().instabuild) {
                     held.shrink(1);
                 }
-                player.displayClientMessage(Component.translatable("linepipes.message.waxed"), true);
+                player.displayClientMessage(Component.translatable(iron
+                    ? "linepipes.message.waxed_iron" : "linepipes.message.waxed"), true);
             }
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /** Reparacion del desgaste abrasivo del Oro: una pepita sube una etapa. */
+    private static InteractionResult repairGoldWear(BlockState state, Level level, BlockPos pos,
+                                                    Player player, InteractionHand hand,
+                                                    ItemStack held) {
+        if (!(state.getBlock() instanceof PipeBlock pipe) || pipe.tier() != PipeTier.GOLD
+            || !state.hasProperty(GOLD_WEAR)) {
+            return InteractionResult.PASS;
+        }
+        GoldWear wear = state.getValue(GOLD_WEAR);
+        if (wear == GoldWear.POLISHED) {
+            if (!level.isClientSide && player != null) {
+                player.displayClientMessage(
+                    Component.translatable("linepipes.message.gold_already_polished"), true);
+            }
+            return InteractionResult.PASS;
+        }
+        if (!level.isClientSide) {
+            GoldWear previous = wear.previous();
+            level.setBlock(pos, state.setValue(GOLD_WEAR, previous), Block.UPDATE_ALL);
+            LineNetwork.invalidate(level);
+            level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GOLD, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (player != null) {
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+                player.displayClientMessage(Component.translatable("linepipes.message.gold_repaired",
+                    Component.translatable("linepipes.gold_wear." + previous.id())), true);
+            }
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    /**
+     * Raspado con hacha (v1.2.9): en Cobre o Hierro oxidado baja UNA etapa;
+     * si la tuberia esta encerada, primero quita la cera sin bajar la etapa.
+     * Gasta 1 de durabilidad (salvo creativo), suena y suelta particulas
+     * vanilla de raspado/cera, y nunca rompe la tuberia, el puerto ni abre GUI.
+     * En etapa nueva sin cera no hace nada.
+     */
+    private static InteractionResult scrapeOxidation(BlockState state, Level level, BlockPos pos,
+                                                     Player player, InteractionHand hand,
+                                                     ItemStack held, BlockHitResult hit) {
+        if (!(state.getBlock() instanceof PipeBlock pipe) || !state.hasProperty(WAXED)) {
+            return InteractionResult.PASS;
+        }
+        boolean copper = pipe.tier() == PipeTier.COPPER && state.hasProperty(OXIDATION);
+        boolean iron = pipe.tier() == PipeTier.IRON && state.hasProperty(RUST);
+        if (!copper && !iron) {
+            return InteractionResult.PASS;
+        }
+        boolean waxed = state.getValue(WAXED);
+        boolean hasOxidation = copper
+            ? state.getValue(OXIDATION) != CopperOxidation.NONE
+            : state.getValue(RUST) != IronOxidation.NEW;
+        if (!waxed && !hasOxidation) {
+            return InteractionResult.PASS;
+        }
+        if (level.isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        BlockState updated;
+        if (waxed) {
+            updated = state.setValue(WAXED, Boolean.FALSE);
+            level.playSound(null, pos, SoundEvents.AXE_WAX_OFF, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (level instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.WAX_OFF, pos.getX() + 0.5,
+                    pos.getY() + 0.7, pos.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.0);
+            }
+            player.displayClientMessage(Component.translatable("linepipes.message.scraped_waxed"), true);
+        } else if (copper) {
+            CopperOxidation stage = state.getValue(OXIDATION).previous();
+            updated = state.setValue(OXIDATION, stage);
+            level.playSound(null, pos, SoundEvents.AXE_SCRAPE, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (level instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.SCRAPE, pos.getX() + 0.5,
+                    pos.getY() + 0.7, pos.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.0);
+            }
+            player.displayClientMessage(Component.translatable("linepipes.message.scraped",
+                Component.translatable("linepipes.oxidation." + stage.id())), true);
+        } else {
+            IronOxidation stage = state.getValue(RUST).previous();
+            updated = state.setValue(RUST, stage);
+            level.playSound(null, pos, SoundEvents.AXE_SCRAPE, SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (level instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.SCRAPE, pos.getX() + 0.5,
+                    pos.getY() + 0.7, pos.getZ() + 0.5, 12, 0.3, 0.3, 0.3, 0.0);
+            }
+            player.displayClientMessage(Component.translatable("linepipes.message.scraped",
+                Component.translatable("linepipes.iron_oxidation." + stage.id())), true);
+        }
+        level.setBlock(pos, updated, Block.UPDATE_ALL);
+        LineNetwork.invalidate(level);
+        if (!player.getAbilities().instabuild) {
+            held.hurtAndBreak(1, player, p -> p.broadcastBreakEvent(hand));
+        }
+        return InteractionResult.CONSUME;
     }
 
     /**

@@ -187,24 +187,57 @@ public final class PipeCouplings {
         return null;
     }
 
-    /** Ticks de despacho naturales de una tuberia de items (Cobre oxidado, Oro 5, resto 10). */
-    public static int naturalIntervalTicks(BlockState state, PipeTier tier) {
+    /**
+     * Intervalo natural exacto de una tuberia de items (en ticks, admite
+     * fracciones): Cobre segun oxidacion (10/20/40/80), Hierro segun herrumbre
+     * (10/15/20), Oro con impulso x2 y desgaste (5 / 6.25 / 7.5), resto 10.
+     */
+    public static double naturalIntervalExact(BlockState state, PipeTier tier) {
         if (tier == PipeTier.COPPER) {
             CopperOxidation oxidation = state != null && state.hasProperty(PipeBlock.OXIDATION)
                 ? state.getValue(PipeBlock.OXIDATION) : CopperOxidation.NONE;
             return oxidation.cycleTicks();
         }
-        return tier == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+        if (tier == PipeTier.IRON) {
+            IronOxidation rust = state != null && state.hasProperty(PipeBlock.RUST)
+                ? state.getValue(PipeBlock.RUST) : IronOxidation.NEW;
+            return rust.cycleTicks();
+        }
+        if (tier == PipeTier.GOLD) {
+            GoldWear wear = state != null && state.hasProperty(PipeBlock.GOLD_WEAR)
+                ? state.getValue(PipeBlock.GOLD_WEAR) : GoldWear.POLISHED;
+            return wear.cycleTicks();
+        }
+        return LinePipes.TRANSFER_INTERVAL;
     }
 
-    /** Velocidad real de una tuberia de items en items/s (incluye oxidacion y Oro x2). */
+    /** Ticks de despacho naturales redondeados de una tuberia de items. */
+    public static int naturalIntervalTicks(BlockState state, PipeTier tier) {
+        return (int) Math.round(naturalIntervalExact(state, tier));
+    }
+
+    /** Velocidad real de una tuberia de items en items/s (incluye oxidacion, herrumbre, desgaste y Oro x2). */
     public static double itemPipePerSecond(BlockState state, PipeTier tier, PipeThickness thickness) {
         int perCycle = tier.itemsPerCycleAtThickness(thickness.multiplier());
-        int interval = naturalIntervalTicks(state, tier);
+        double interval = naturalIntervalExact(state, tier);
         return perCycle * 20.0 / interval;
     }
 
-    /** Velocidad real de una tuberia de liquidos en mB/s por canal (Oro x2). */
+    /** Intervalo natural exacto de una tuberia de liquidos: Oro x2 + desgaste. */
+    public static double liquidNaturalIntervalExact(BlockState state, PipeTier tier) {
+        if (tier == PipeTier.GOLD && state != null && state.hasProperty(PipeBlock.GOLD_WEAR)) {
+            return state.getValue(PipeBlock.GOLD_WEAR).cycleTicks();
+        }
+        return tier == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS : LinePipes.TRANSFER_INTERVAL;
+    }
+
+    /** Velocidad real de una tuberia de liquidos en mB/s por canal (Oro x2 / desgaste / costra). */
+    public static double liquidPipePerSecond(BlockState state, PipeTier tier, PipeThickness thickness) {
+        int perCycle = tier.fluidPerCycleAtThickness(thickness.multiplier());
+        return perCycle * 20.0 / liquidNaturalIntervalExact(state, tier);
+    }
+
+    /** Velocidad real base de una tuberia de liquidos en mB/s por canal (Oro x2). */
     public static double liquidPipePerSecond(PipeTier tier, PipeThickness thickness) {
         return tier.fluidPerSecondAtThickness(thickness.multiplier());
     }

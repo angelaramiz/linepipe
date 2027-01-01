@@ -157,7 +157,7 @@ public final class LiquidNetwork {
         final PipeTier traversalTier;
         final PipeThickness thickness;
         final boolean coupled;
-        final int intervalTicks;
+        final double intervalTicks;
         final double effectivePerSecond;
         final int effectiveFluidPerCycle;
         /** True si la red mezcla metales (conexion directa H8-F8 o acople). */
@@ -175,7 +175,7 @@ public final class LiquidNetwork {
 
         Component(Node controller, Node dispatcher, List<Node> pipes, boolean tooLarge,
                   long builtTick, PipeTier tier, PipeTier traversalTier, PipeThickness thickness,
-                  boolean coupled, int intervalTicks, double effectivePerSecond,
+                  boolean coupled, double intervalTicks, double effectivePerSecond,
                   int effectiveFluidPerCycle, boolean mixed) {
             this.controller = controller;
             this.dispatcher = dispatcher;
@@ -186,13 +186,13 @@ public final class LiquidNetwork {
             this.traversalTier = traversalTier == null ? this.tier : traversalTier;
             this.thickness = thickness == null ? PipeThickness.NORMAL : thickness;
             this.coupled = coupled;
-            this.intervalTicks = Math.max(1, intervalTicks);
+            this.intervalTicks = Math.max(1.0D, intervalTicks);
             this.effectivePerSecond = effectivePerSecond;
             this.effectiveFluidPerCycle = Math.max(1, effectiveFluidPerCycle);
             this.mixed = mixed;
         }
 
-        int naturalIntervalTicks() {
+        double naturalIntervalTicks() {
             return intervalTicks;
         }
     }
@@ -208,7 +208,7 @@ public final class LiquidNetwork {
 
     /** Contexto de solo lectura para que LiquidTransit.force recorra la red. */
     record ForceContext(List<Node> pipes, int networkLimit, int thicknessMult, int maxChannels,
-                        int intervalTicks, boolean coupledOrMixed,
+                        double intervalTicks, boolean coupledOrMixed,
                         @Nullable LiquidPipeBlockEntity dispatcher) {
     }
 
@@ -454,7 +454,7 @@ public final class LiquidNetwork {
         seen.add(start);
         boolean tooLarge = false;
         boolean coupled = false;
-        int maxInterval = 0;
+        double maxInterval = 0.0D;
         double minRate = Double.MAX_VALUE;
         double slowestRate = Double.MAX_VALUE;
         PipeTier slowestTier = null;
@@ -482,10 +482,9 @@ public final class LiquidNetwork {
             if (bottleneck == null || nodeThickness.multiplier() < bottleneck.multiplier()) {
                 bottleneck = nodeThickness;
             }
-            int nodeInterval = nodeTier == PipeTier.GOLD ? PipeTier.GOLD_IMPULSE_TICKS
-                : LinePipes.TRANSFER_INTERVAL;
+            double nodeInterval = PipeCouplings.liquidNaturalIntervalExact(state, nodeTier);
             maxInterval = Math.max(maxInterval, nodeInterval);
-            double nodeRate = PipeCouplings.liquidPipePerSecond(nodeTier, nodeThickness);
+            double nodeRate = PipeCouplings.liquidPipePerSecond(state, nodeTier, nodeThickness);
             minRate = Math.min(minRate, nodeRate);
             if (nodeRate < slowestRate - 1e-9
                 || (Math.abs(nodeRate - slowestRate) <= 1e-9 && slowestTier != null
@@ -516,7 +515,7 @@ public final class LiquidNetwork {
             minRate = PipeTier.COPPER.fluidPerSecondAtThickness(1);
             maxInterval = LinePipes.TRANSFER_INTERVAL;
         }
-        if (maxInterval <= 0) {
+        if (maxInterval <= 0.0D) {
             maxInterval = LinePipes.TRANSFER_INTERVAL;
         }
         int effectivePerCycle = (int) Math.max(1L, Math.round(minRate * maxInterval / 20.0));
@@ -724,12 +723,23 @@ public final class LiquidNetwork {
         List<Port> ports = collectPorts(pipes, distances);
         String mixedNote = component.mixed
             ? " · red mixta (cuello de botella " + networkTier.id() + " " + thickness.id() + ")" : "";
+        BlockState originState = level.getBlockState(origin);
+        String degradeNote = "";
+        if (networkTier == PipeTier.GOLD && originState.hasProperty(LiquidPipeBlock.GOLD_WEAR)) {
+            GoldWear wear = originState.getValue(LiquidPipeBlock.GOLD_WEAR);
+            if (wear != GoldWear.POLISHED) {
+                String cycle = String.format(java.util.Locale.ROOT, "%.2f", wear.cycleTicks())
+                    .replaceAll("0+$", "").replaceAll("\\.$", "");
+                degradeNote = " · desgaste " + wear.id() + ", ciclo " + cycle
+                    + " ticks, " + perSecond + " mB/s efectivos por canal";
+            }
+        }
         lines.add("Red de liquidos de " + pipes.size() + " tubos, controlador en "
             + controllerNode.pos().toShortString() + " (tier " + networkTier.id() + ", "
             + perCycle + " mB/ciclo por canal, " + perSecond + " mB/s efectivos por canal) · grosor "
             + thickness.id() + " · canales " + thickness.liquidChannels()
             + " · buffer " + networkTier.fluidBufferAtThickness(multiplier) + " mB/canal"
-            + mixedNote);
+            + mixedNote + degradeNote);
         lines.add("Puertos de liquido: " + ports.size());
         if (component.tooLarge) {
             lines.add("Red demasiado grande (mas de " + MAX_NETWORK_PIPES
