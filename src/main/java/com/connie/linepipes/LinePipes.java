@@ -179,6 +179,16 @@ public final class LinePipes {
     public static final RegistryObject<Item> NETWORK_TERMINAL_ITEM = ITEMS.register("network_terminal",
         () -> new BlockItem(NETWORK_TERMINAL.get(), new Item.Properties()));
 
+    /** Tuberias autocrafter H10-F8 en 4 tiers. */
+    public static final RegistryObject<Block> COPPER_AUTOCRAFTER_PIPE = autoCrafterBlock("copper_autocrafter_pipe", AutoCrafterTier.COPPER);
+    public static final RegistryObject<Block> IRON_AUTOCRAFTER_PIPE = autoCrafterBlock("iron_autocrafter_pipe", AutoCrafterTier.IRON);
+    public static final RegistryObject<Block> GOLD_AUTOCRAFTER_PIPE = autoCrafterBlock("gold_autocrafter_pipe", AutoCrafterTier.GOLD);
+    public static final RegistryObject<Block> NETHERITE_AUTOCRAFTER_PIPE = autoCrafterBlock("netherite_autocrafter_pipe", AutoCrafterTier.NETHERITE);
+    public static final RegistryObject<Item> COPPER_AUTOCRAFTER_PIPE_ITEM = autoCrafterItem("copper_autocrafter_pipe", COPPER_AUTOCRAFTER_PIPE);
+    public static final RegistryObject<Item> IRON_AUTOCRAFTER_PIPE_ITEM = autoCrafterItem("iron_autocrafter_pipe", IRON_AUTOCRAFTER_PIPE);
+    public static final RegistryObject<Item> GOLD_AUTOCRAFTER_PIPE_ITEM = autoCrafterItem("gold_autocrafter_pipe", GOLD_AUTOCRAFTER_PIPE);
+    public static final RegistryObject<Item> NETHERITE_AUTOCRAFTER_PIPE_ITEM = autoCrafterItem("netherite_autocrafter_pipe", NETHERITE_AUTOCRAFTER_PIPE);
+
     /** Puerto controlador de recetas H10-F7. */
     public static final RegistryObject<Block> RECIPE_CONTROLLER = BLOCKS.register("recipe_controller",
         () -> new RecipeControllerBlock(BlockBehaviour.Properties.of()
@@ -377,6 +387,11 @@ public final class LinePipes {
         BLOCK_ENTITIES.register("recipe_controller", () -> BlockEntityType.Builder
             .of(RecipeControllerBlockEntity::new, RECIPE_CONTROLLER.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<AutoCrafterPipeBlockEntity>> AUTOCRAFTER_PIPE_ENTITY =
+        BLOCK_ENTITIES.register("autocrafter_pipe", () -> BlockEntityType.Builder
+            .of(AutoCrafterPipeBlockEntity::new, COPPER_AUTOCRAFTER_PIPE.get(), IRON_AUTOCRAFTER_PIPE.get(),
+                GOLD_AUTOCRAFTER_PIPE.get(), NETHERITE_AUTOCRAFTER_PIPE.get()).build(null));
+
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
@@ -406,6 +421,9 @@ public final class LinePipes {
 
     public static final RegistryObject<MenuType<TerminalMenu>> TERMINAL_MENU =
         MENUS.register("terminal", () -> IForgeMenuType.create(TerminalMenu::new));
+
+    public static final RegistryObject<MenuType<AutoCrafterMenu>> AUTO_CRAFTER_MENU =
+        MENUS.register("autocrafter", () -> IForgeMenuType.create(AutoCrafterMenu::new));
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("linepipes",
         () -> CreativeModeTab.builder()
@@ -446,8 +464,44 @@ public final class LinePipes {
                 output.accept(SIGNAL_CABLE_ITEM.get());
                 output.accept(NETWORK_TERMINAL_ITEM.get());
                 output.accept(RECIPE_CONTROLLER_ITEM.get());
+                for (AutoCrafterTier autoTier : AutoCrafterTier.values()) {
+                    output.accept(autoCrafterItemFor(autoTier));
+                }
             })
             .build());
+
+    private static RegistryObject<Block> autoCrafterBlock(String id, AutoCrafterTier tier) {
+        return BLOCKS.register(id, () -> new AutoCrafterPipeBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion()
+            .lightLevel(state -> state.hasProperty(AutoCrafterPipeBlock.ACTIVE)
+                && state.getValue(AutoCrafterPipeBlock.ACTIVE) ? 4 : 0), tier));
+    }
+
+    private static RegistryObject<Item> autoCrafterItem(String id, RegistryObject<Block> block) {
+        return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+    }
+
+    /** Block registered for an autocrafter tier. */
+    public static Block autoCrafterBlockFor(AutoCrafterTier tier) {
+        AutoCrafterTier normalized = tier == null ? AutoCrafterTier.COPPER : tier;
+        return switch (normalized) {
+            case COPPER -> COPPER_AUTOCRAFTER_PIPE.get();
+            case IRON -> IRON_AUTOCRAFTER_PIPE.get();
+            case GOLD -> GOLD_AUTOCRAFTER_PIPE.get();
+            case NETHERITE -> NETHERITE_AUTOCRAFTER_PIPE.get();
+        };
+    }
+
+    /** Item registered for an autocrafter tier. */
+    public static Item autoCrafterItemFor(AutoCrafterTier tier) {
+        AutoCrafterTier normalized = tier == null ? AutoCrafterTier.COPPER : tier;
+        return switch (normalized) {
+            case COPPER -> COPPER_AUTOCRAFTER_PIPE_ITEM.get();
+            case IRON -> IRON_AUTOCRAFTER_PIPE_ITEM.get();
+            case GOLD -> GOLD_AUTOCRAFTER_PIPE_ITEM.get();
+            case NETHERITE -> NETHERITE_AUTOCRAFTER_PIPE_ITEM.get();
+        };
+    }
 
     private static RegistryObject<Block> pipeBlock(String id, PipeTier tier, PipeThickness thickness) {
         return BLOCKS.register(id, () -> switch (tier) {
@@ -787,6 +841,9 @@ public final class LinePipes {
             event.accept(SIGNAL_CABLE_ITEM.get());
             event.accept(NETWORK_TERMINAL_ITEM.get());
             event.accept(RECIPE_CONTROLLER_ITEM.get());
+            for (AutoCrafterTier autoTier : AutoCrafterTier.values()) {
+                event.accept(autoCrafterItemFor(autoTier));
+            }
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));

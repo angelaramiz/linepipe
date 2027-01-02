@@ -61,6 +61,15 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f7.py` (10/10: estatico + check_models, recursos, horno con smelting y casillas reales con items, alto horno/ahumador, cortapiedras/herreria, banca con patron/resultado/4+2, barril -> custom, tipo manual de otro mod -> other -> custom, sin maquina -> invalid, colocacion con el item sobre horno con bot).
 
 
+### H10-F8 - Tuberia autocrafter en 4 tiers
+
+- Bloques/items `copper_autocrafter_pipe`, `iron_autocrafter_pipe`, `gold_autocrafter_pipe`, `netherite_autocrafter_pipe` (`AutoCrafterPipeBlock`, `AutoCrafterPipeBlockEntity`, `AutoCrafterTier`): Cobre 1 receta/1 item por ciclo, Hierro 3/4, Oro 6/16, Netherita 9/32 (el tier define trafico y recetas guardadas, con 1/3/4/4 lotes en paralelo).
+- Orientacion fija: el item solo se coloca contra una cara del controlador (`getStateForPlacement` exige `RecipeControllerBlock` detras) con `FACING`=frente apuntando al canal de extraccion y el dorso al controlador; 4 laterales configurables OFF/INPUT/OUTPUT/BOTH (`/linepipes autocrafter <pos> side <cara> ...`). Capacidad `IItemHandler`: frente = solo salida (canal de puertos de extraccion), dorso = sin inventario, laterales segun rol (INPUT solo inserta al buffer de entrada de 9, OUTPUT solo extrae del buffer de salida de 9, BOTH 18 casillas); todo persiste en NBT y cae al romper sin perder/duplicar.
+- `AutoCrafterRecipe` + `AutoCrafterResolver`: receta de banca se sincroniza desde el patron 3x3 y preview (4 tablones -> 1 mesa); horno/alto horno/ahumador resuelven receta real por RecipeManager prefiriendo `raw_*` (raw_iron -> iron_ingot, cookTicks) con combustible configurable; otros/custom guardan receta e ingredientes explicitos; prioridad, enable, clear, fuel por comando. `AutoCrafterPipeBlock` usa blockstate `active` para que el ticker sea nulo en reposo.
+- Arte: 13 texturas 16x16 propias (`autocrafter_glass` + frame/front/back por tier), 4 modelos cutout en `models/h10/` con nucleo de vidrio y flechas frente/atras, blockstate de 8 variantes (4 caras x activo) por tier, iconos de item, recetas, loot, tag de pico y traducciones; `AutoCrafterRenderer` dibuja el icono de la receta en el nucleo. GUI `AutoCrafterMenu`/`AutoCrafterScreen` adaptativa por modo de controlador (patron 3x3 con flecha/resultado, horno entrada-arriba/combustible-lado/salida-abajo, lista custom), tira de recetas, lados, trafico y estado; snapshot sin casillas.
+- Pruebas: `tools/test_h10f8.py` (10/10: estatico + check_models, recursos, tiers/limites, lados y rechazo en frente/atras, entrada real por tolva en lateral INPUT, receta de horno, sincronizacion de banca 3x3 con 3 recetas, custom, GUI con bot y colocacion con el item sobre el controlador).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

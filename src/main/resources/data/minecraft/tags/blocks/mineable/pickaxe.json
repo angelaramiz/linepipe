@@ -46,6 +46,10 @@
     "linepipes:wireless_line_pipe_t5",
     "linepipes:signal_cable",
     "linepipes:network_terminal",
-    "linepipes:recipe_controller"
+    "linepipes:recipe_controller",
+    "linepipes:copper_autocrafter_pipe",
+    "linepipes:iron_autocrafter_pipe",
+    "linepipes:gold_autocrafter_pipe",
+    "linepipes:netherite_autocrafter_pipe"
   ]
 }

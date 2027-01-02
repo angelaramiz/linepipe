@@ -324,14 +324,16 @@ def test_static_contract(check):
     bench_state = load(os.path.join(state_dir, "auto_crafting_bench.json"))
     bench_refs = sum(len(v) if isinstance(v, list) else 1
                      for v in bench_state.get("variants", {}).values())
-    terminal_state = load(os.path.join(state_dir, "network_terminal.json"))
-    terminal_refs = sum(len(v) if isinstance(v, list) else 1
-                        for v in terminal_state.get("variants", {}).values())
-    controller_state = load(os.path.join(state_dir, "recipe_controller.json"))
-    controller_refs = sum(len(v) if isinstance(v, list) else 1
-                          for v in controller_state.get("variants", {}).values())
-    expected_blocks = len(bindings.get("blocks", {})) + 6
-    expected_refs = expected_blocks - 3 + bench_refs + terminal_refs + controller_refs
+    extra_names = ["test_tank", "loose_attachment", "auto_crafting_bench", "signal_cable",
+                   "network_terminal", "recipe_controller", "copper_autocrafter_pipe",
+                   "iron_autocrafter_pipe", "gold_autocrafter_pipe", "netherite_autocrafter_pipe"]
+    extra_refs = 0
+    for extra_name in extra_names:
+        extra_state = load(os.path.join(state_dir, extra_name + ".json"))
+        extra_refs += sum(len(v) if isinstance(v, list) else 1
+                          for v in extra_state.get("variants", {}).values())
+    expected_blocks = len(bindings.get("blocks", {})) + len(extra_names)
+    expected_refs = len(bindings.get("blocks", {})) + extra_refs
     if len(state_files) != expected_blocks or state_refs != expected_refs or state_refs > 1516:
         problems.append(f"blockstates={len(state_files)} refs={state_refs} (esperados {expected_blocks}/{expected_refs}, limite <=1516)")
     if len(bindings.get("blocks", {})) != 42:

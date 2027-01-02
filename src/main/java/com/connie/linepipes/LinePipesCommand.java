@@ -108,6 +108,12 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene un controlador de recetas (linepipes:recipe_controller)."));
     private static final SimpleCommandExceptionType BAD_RECIPE_TYPE =
         new SimpleCommandExceptionType(Component.literal("Tipo de receta invalido: usa namespace:path."));
+    private static final SimpleCommandExceptionType NOT_AUTOCRAFTER =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una tuberia autocrafter de LinePipes."));
+    private static final SimpleCommandExceptionType BAD_AUTOCRAFTER_INDEX =
+        new SimpleCommandExceptionType(Component.literal("Indice de receta fuera del limite del tier del autocrafter."));
+    private static final SimpleCommandExceptionType BAD_AUTOCRAFTER_ARG =
+        new SimpleCommandExceptionType(Component.literal("Argumento invalido para el autocrafter."));
 
     private LinePipesCommand() {
     }
@@ -203,6 +209,43 @@ public final class LinePipesCommand {
                                 .executes(context -> gateFilter(context,
                                     ResourceLocationArgument.getId(context, "item").toString()
                                         + "#" + IntegerArgumentType.getInteger(context, "slot")))))))));
+
+        root.then(Commands.literal("autocrafter")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.literal("info").executes(LinePipesCommand::autocrafterInfo))
+                .then(Commands.literal("side")
+                    .then(Commands.argument("face", StringArgumentType.word())
+                        .suggests(LinePipesCommand::suggestFaces)
+                        .then(Commands.argument("role", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"input", "output", "both", "off"}, builder))
+                            .executes(LinePipesCommand::autocrafterSide))))
+                .then(Commands.literal("recipe")
+                    .then(Commands.argument("index", IntegerArgumentType.integer(0, 99))
+                        .then(Commands.literal("sync").executes(LinePipesCommand::autocrafterRecipeSync))
+                        .then(Commands.literal("clear").executes(LinePipesCommand::autocrafterRecipeClear))
+                        .then(Commands.literal("priority")
+                            .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                                .executes(LinePipesCommand::autocrafterRecipePriority)))
+                        .then(Commands.literal("enable")
+                            .then(Commands.argument("value", BoolArgumentType.bool())
+                                .executes(LinePipesCommand::autocrafterRecipeEnable)))
+                        .then(Commands.literal("result")
+                            .then(Commands.argument("item", ResourceLocationArgument.id())
+                                .executes(context -> autocrafterRecipeResult(context, 1))
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                    .executes(context -> autocrafterRecipeResult(context,
+                                        IntegerArgumentType.getInteger(context, "count"))))))
+                        .then(Commands.literal("ingredient")
+                            .then(Commands.literal("clear").executes(LinePipesCommand::autocrafterRecipeIngredientClear))
+                            .then(Commands.argument("item", ResourceLocationArgument.id())
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                    .executes(LinePipesCommand::autocrafterRecipeIngredient))))
+                        .then(Commands.literal("fuel")
+                            .then(Commands.argument("item", ResourceLocationArgument.id())
+                                .executes(context -> autocrafterRecipeFuel(context,
+                                    ResourceLocationArgument.getId(context, "item").toString())))
+                            .then(Commands.literal("clear").executes(context -> autocrafterRecipeFuel(context, ""))))))));
 
         root.then(Commands.literal("controller")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1883,6 +1926,234 @@ public final class LinePipesCommand {
         controller.refreshDetection();
         context.getSource().sendSuccess(() -> Component.literal(
             "Controlador " + controller.getBlockPos().toShortString() + ": " + controller.describe()), false);
+        return 1;
+    }
+
+    // --- Autocrafter H10-F8 -------------------------------------------------
+
+    private static AutoCrafterPipeBlockEntity autocrafterAt(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(context.getSource().getLevel().getBlockEntity(pos) instanceof AutoCrafterPipeBlockEntity be)) {
+            throw NOT_AUTOCRAFTER.create();
+        }
+        return be;
+    }
+
+    private static int autocrafterInfo(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        RecipeControllerBlockEntity controller = be.controller();
+        String line = "Autocrafter " + be.getBlockPos().toShortString()
+            + ": tier=" + be.tier().id()
+            + " facing=" + be.facing().getName()
+            + " throughput=" + be.tier().throughputPerCycle()
+            + " recipes=" + be.configuredRecipeCount() + "/" + be.recipeLimit()
+            + " controller=" + (controller == null ? "none" : controller.mode().id()
+                + ":" + controller.recipeTypeId())
+            + " status=" + be.statusId()
+            + (be.statusDetail().isEmpty() ? "" : ":" + be.statusDetail())
+            + " progress=" + be.progressA() + "/" + be.progressB()
+            + " waiting=" + be.waitingCount()
+            + " input=" + be.inputItemCount() + " output=" + be.outputItemCount()
+            + " awake=" + (be.isAwake() ? "yes" : "no")
+            + " ticks=" + be.ticksActive() + " scans=" + be.inventoryScans();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        StringBuilder sides = new StringBuilder("  lados:");
+        for (Direction dir : Direction.values()) {
+            sides.append(' ').append(dir.getName()).append('=').append(be.sideRole(dir).id());
+        }
+        sides.append(" front=").append(be.facing().getName());
+        context.getSource().sendSuccess(() -> Component.literal(sides.toString()), false);
+        for (int i = 0; i < be.recipeLimit(); i++) {
+            AutoCrafterRecipe recipe = be.recipe(i);
+            if (recipe != null) {
+                final int index = i;
+                String rline = "  receta[" + index + "] " + recipe.describe();
+                context.getSource().sendSuccess(() -> Component.literal(rline), false);
+            }
+        }
+        StringBuilder in = new StringBuilder("  entrada:");
+        StringBuilder out = new StringBuilder("  salida:");
+        for (int i = 0; i < AutoCrafterPipeBlockEntity.BUFFER_SLOTS; i++) {
+            ItemStack stack = be.inputAt(i);
+            if (!stack.isEmpty()) {
+                in.append(' ').append(BuiltInRegistries.ITEM.getKey(stack.getItem())).append(" x").append(stack.getCount());
+            }
+            ItemStack ostack = be.outputAt(i);
+            if (!ostack.isEmpty()) {
+                out.append(' ').append(BuiltInRegistries.ITEM.getKey(ostack.getItem())).append(" x").append(ostack.getCount());
+            }
+        }
+        context.getSource().sendSuccess(() -> Component.literal(in.toString()), false);
+        context.getSource().sendSuccess(() -> Component.literal(out.toString()), false);
+        return 1;
+    }
+
+    private static int autocrafterSide(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        Direction dir = face(context);
+        AutoCrafterPipeBlockEntity.SideRole role = AutoCrafterPipeBlockEntity.SideRole.byName(
+            StringArgumentType.getString(context, "role"));
+        if (role == null || !be.isLateral(dir) || !be.setSideRole(dir, role)) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        ServerLevel level = context.getSource().getLevel();
+        be.wake(level, "side");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": lado " + dir.getName()
+                + " = " + role.id() + "."), false);
+        return 1;
+    }
+
+    private static AutoCrafterRecipe autocrafterRecipe(CommandContext<CommandSourceStack> context, boolean create)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        if (index < 0 || index >= be.recipeLimit()) {
+            throw BAD_AUTOCRAFTER_INDEX.create();
+        }
+        AutoCrafterRecipe recipe = be.recipe(index);
+        if (recipe == null && create) {
+            recipe = new AutoCrafterRecipe();
+            recipe.priority = index;
+            be.setRecipe(index, recipe);
+        }
+        if (recipe == null && !create) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        return recipe;
+    }
+
+    private static int autocrafterRecipeSync(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        RecipeControllerBlockEntity controller = be.controller();
+        ServerLevel server = context.getSource().getLevel();
+        if (controller == null) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        if (!AutoCrafterResolver.syncBench(controller, recipe)) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        be.setRecipe(IntegerArgumentType.getInteger(context, "index"), recipe);
+        be.wake(server, "recipe");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": receta sincronizada con la banca ("
+                + recipe.describe() + ")."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeClear(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        if (index < 0 || index >= be.recipeLimit()) {
+            throw BAD_AUTOCRAFTER_INDEX.create();
+        }
+        be.setRecipe(index, null);
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": receta[" + index + "] borrada."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipePriority(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        recipe.priority = IntegerArgumentType.getInteger(context, "value");
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta prioridad=" + recipe.priority + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeEnable(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        recipe.enabled = BoolArgumentType.getBool(context, "value");
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta enabled=" + recipe.enabled + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeResult(CommandContext<CommandSourceStack> context, int count)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        RecipeControllerBlockEntity controller = be.controller();
+        ServerLevel server = context.getSource().getLevel();
+        if (controller == null) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        ResourceLocation id = ResourceLocationArgument.getId(context, "item");
+        if (!BuiltInRegistries.ITEM.containsKey(id)) {
+            throw BAD_ITEM_ID.create();
+        }
+        ItemStack requested = new ItemStack(BuiltInRegistries.ITEM.get(id), Math.max(1, count));
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        if (!AutoCrafterResolver.resolveResult(server, controller, recipe, requested, count)) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        be.setRecipe(IntegerArgumentType.getInteger(context, "index"), recipe);
+        be.wake(server, "recipe");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": receta resuelta ("
+                + recipe.describe() + ")."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeIngredient(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        ResourceLocation id = ResourceLocationArgument.getId(context, "item");
+        if (!BuiltInRegistries.ITEM.containsKey(id)) {
+            throw BAD_ITEM_ID.create();
+        }
+        int count = IntegerArgumentType.getInteger(context, "count");
+        recipe.addIngredient(new ItemStack(BuiltInRegistries.ITEM.get(id)), count);
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta ingrediente + " + count + "x" + id + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeIngredientClear(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        recipe.ingredients.clear();
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        context.getSource().sendSuccess(() -> Component.literal("Receta ingredientes borrados."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeFuel(CommandContext<CommandSourceStack> context, String raw)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        if (raw == null || raw.isEmpty()) {
+            recipe.fuel = ItemStack.EMPTY;
+        } else {
+            ResourceLocation id = ResourceLocation.tryParse(raw);
+            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
+                throw BAD_ITEM_ID.create();
+            }
+            recipe.fuel = new ItemStack(BuiltInRegistries.ITEM.get(id));
+        }
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta combustible=" + (recipe.fuel.isEmpty() ? "-" : AutoCrafterResolver.itemName(recipe.fuel))
+                + "."), false);
         return 1;
     }
 

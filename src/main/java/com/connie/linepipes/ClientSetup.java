@@ -23,6 +23,7 @@ public final class ClientSetup {
             MenuScreens.register(LinePipes.AUTO_CRAFTING_BENCH_MENU.get(), AutoCraftingBenchScreen::new);
             MenuScreens.register(LinePipes.GATE_MENU.get(), GateScreen::new);
             MenuScreens.register(LinePipes.TERMINAL_MENU.get(), TerminalScreen::new);
+            MenuScreens.register(LinePipes.AUTO_CRAFTER_MENU.get(), AutoCrafterScreen::new);
         });
     }
 
@@ -33,6 +34,8 @@ public final class ClientSetup {
             PipeCouplingRenderer.Liquid::new);
         event.registerBlockEntityRenderer(LinePipes.LOOSE_ATTACHMENT_ENTITY.get(),
             LooseAttachmentRenderer::new);
+        event.registerBlockEntityRenderer(LinePipes.AUTOCRAFTER_PIPE_ENTITY.get(),
+            AutoCrafterRenderer::new);
     }
 
     /** Hornea una sola vez las 98 plantillas de geometria compartidas. */
