@@ -301,5 +301,7 @@
   "linepipes.message.bench_continuous_set": "Modo continuo de la banca: %s.",
   "linepipes.jade.held": "Retenido: %s× %s (destino lleno)",
   "linepipes.jade.blocked": "Bloqueados: %s",
-  "linepipes.jade.port.waiting": "Esperando entrega (%s en camino)"
+  "linepipes.jade.port.waiting": "Esperando entrega (%s en camino)",
+  "linepipes.jade.port.priority": "Prioridad de inserción: %s",
+  "linepipes.jade.port.extract_priority": "Prioridad de extracción: %s"
 }

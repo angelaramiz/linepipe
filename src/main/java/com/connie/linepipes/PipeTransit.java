@@ -1406,6 +1406,25 @@ final class PipeTransit {
         return handlerFor(level, pos, face);
     }
 
+    private static boolean redstoneDisabled(ServerLevel level, BlockPos pos, Direction face) {
+        // Senal vanilla de una fuente de redstone adyacente a la tuberia. Se
+        // consulta el getSignal propio del bloque vecino (no el debil
+        // propagado por un contenedor/banca electrificado) para no confundir
+        // la redstone de una banca con el apagado del puerto de su tuberia.
+        for (Direction d : Direction.values()) {
+            BlockPos neighbor = pos.relative(d);
+            if (!level.isLoaded(neighbor)) {
+                continue;
+            }
+            BlockState neighborState = level.getBlockState(neighbor);
+            if (neighborState.getSignal(level, neighbor, d) > 0
+                || neighborState.getDirectSignal(level, neighbor, d.getOpposite()) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean isSourcePort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                 BlockState state, Direction face) {
         if (!pipe.hasPort(face) || pipe.isDisconnected(face)) {
@@ -1414,6 +1433,9 @@ final class PipeTransit {
         FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(face));
         PortMode effective = pipe.effectiveMode(level, face);
         if (arrow != FlowArrow.IN || !effective.canPull()) {
+            return false;
+        }
+        if (redstoneDisabled(level, pos, face)) {
             return false;
         }
         return handlerFor(level, pos, face) != null;
@@ -1681,6 +1703,130 @@ final class PipeTransit {
         local.put(key, list);
     }
 
+    private record PrioritySource(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
+                                  Direction face, int priority) {
+    }
+
+    /**
+     * Extractores de la componente con prioridad de extraccion estrictamente
+     * mayor que {@code priority}, en orden descendente estable.
+     */
+    private static List<PrioritySource> higherPrioritySources(ServerLevel level, BlockPos pos,
+                                                               int priority) {
+        List<PrioritySource> out = new ArrayList<>();
+        for (net.minecraft.core.GlobalPos node : LineNetwork.allLoadedPipesInNetwork(level, pos)) {
+            ServerLevel nodeLevel = level.getServer().getLevel(node.dimension());
+            if (nodeLevel == null || !nodeLevel.isLoaded(node.pos())) {
+                continue;
+            }
+            if (!(nodeLevel.getBlockEntity(node.pos()) instanceof PipeBlockEntity be)) {
+                continue;
+            }
+            BlockState nodeState = nodeLevel.getBlockState(node.pos());
+            if (!(nodeState.getBlock() instanceof PipeBlock)) {
+                continue;
+            }
+            for (Direction d : Direction.values()) {
+                int otherPriority = be.extractionPriority(d);
+                if (otherPriority <= priority) {
+                    continue;
+                }
+                if (!isSourcePort(nodeLevel, node.pos(), be, nodeState, d)) {
+                    continue;
+                }
+                out.add(new PrioritySource(nodeLevel, node.pos().immutable(), be, d, otherPriority));
+            }
+        }
+        out.sort((a, b) -> {
+            int cmp = Integer.compare(b.priority(), a.priority());
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = a.level().dimension().location().toString()
+                .compareTo(b.level().dimension().location().toString());
+            if (cmp != 0) {
+                return cmp;
+            }
+            cmp = a.pos().compareTo(b.pos());
+            if (cmp != 0) {
+                return cmp;
+            }
+            return Integer.compare(a.face().ordinal(), b.face().ordinal());
+        });
+        return out;
+    }
+
+    /** Unidades extraibles de este mismo item+NBT en el handler fuente. */
+    private static int extractableCount(IItemHandler handler, ItemStack stack) {
+        int total = 0;
+        for (int slot = 0; slot < handler.getSlots(); slot++) {
+            ItemStack current = handler.getStackInSlot(slot);
+            if (current.isEmpty() || !ItemStack.isSameItemSameTags(current, stack)) {
+                continue;
+            }
+            ItemStack simulated = handler.extractItem(slot, current.getCount(), true);
+            if (simulated != null && !simulated.isEmpty()) {
+                total += Math.min(current.getCount(), simulated.getCount());
+            }
+        }
+        return total;
+    }
+
+    /**
+     * Reserva virtualmente, solo dentro de este calculo, el espacio que los
+     * extractores de mayor prioridad pueden reclamar para {@code stack}. No
+     * extrae nada ni altera sus pulsos: unicamente impide que un extractor de
+     * menor prioridad prometa ese espacio antes de que el mayor pulse.
+     */
+    private static void applyHigherPriorityClaims(List<PrioritySource> sources, ItemStack stack,
+                                                  Map<TransitPromises.PortKey,
+                                                      List<TransitPromises.Reservation>> local) {
+        for (PrioritySource source : sources) {
+            BlockState sourceState = source.level().getBlockState(source.pos());
+            if (!isSourcePort(source.level(), source.pos(), source.pipe(), sourceState,
+                source.face())) {
+                continue;
+            }
+            if (!source.pipe().extractFilter(source.face()).allows(stack)) {
+                continue;
+            }
+            IItemHandler handler = handlerFor(source.level(), source.pos(), source.face());
+            if (handler == null) {
+                continue;
+            }
+            int remaining = extractableCount(handler, stack);
+            if (remaining <= 0 || !(sourceState.getBlock() instanceof PipeBlock startPipe)) {
+                continue;
+            }
+            TransitCargo probe = new TransitCargo(java.util.UUID.randomUUID(),
+                stack.copyWithCount(1), TransitCargo.State.TO_CENTER);
+            probe.originPipe = source.pos();
+            probe.originFace = source.face().ordinal();
+            // Reparte la reclamacion por todos los destinos alcanzables en su
+            // orden preferente, hasta agotar las unidades disponibles.
+            while (remaining > 0) {
+                SinkTarget sink = bestDownstreamSink(source.level(), source.pos(), source.pos(),
+                    sourceState, startPipe, stack, probe, 0, new HashSet<>(), 0, local, null);
+                if (sink == null) {
+                    break;
+                }
+                TransitPromises.PortKey key = TransitPromises.PortKey.of(sink.level(), sink.pos(),
+                    sink.face());
+                int room = TransitPromises.promisableSpace(sink.handler(), stack, local, key, null);
+                if (room <= 0) {
+                    break;
+                }
+                int claim = Math.min(remaining, room);
+                List<TransitPromises.Reservation> list =
+                    new ArrayList<>(local.getOrDefault(key, List.of()));
+                list.add(new TransitPromises.Reservation(java.util.UUID.randomUUID(),
+                    stack.copyWithCount(claim)));
+                local.put(key, list);
+                remaining -= claim;
+            }
+        }
+    }
+
     static int extractFromPort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                Direction face, long now, int maxAmount, long budgetEpoch) {
         if (maxAmount <= 0) {
@@ -1704,11 +1850,25 @@ final class PipeTransit {
         Map<TransitPromises.PortKey, List<TransitPromises.Reservation>> local =
             new HashMap<>(cachedReservations);
         Map<TransitPromises.PortKey, Integer> sinkCycleBudget = new HashMap<>();
+        int ownPriority = pipe.extractionPriority(face);
+        List<PrioritySource> higherSources = higherPrioritySources(level, pos, ownPriority);
+        List<ItemStack> claimedVariants = new ArrayList<>();
         for (int slot = 0; slot < handler.getSlots() && remaining > 0; slot++) {
             while (remaining > 0) {
                 ItemStack stack = handler.getStackInSlot(slot);
                 if (stack.isEmpty() || !filter.allows(stack)) {
                     break;
+                }
+                boolean alreadyClaimed = false;
+                for (ItemStack variant : claimedVariants) {
+                    if (ItemStack.isSameItemSameTags(variant, stack)) {
+                        alreadyClaimed = true;
+                        break;
+                    }
+                }
+                if (!alreadyClaimed && !higherSources.isEmpty()) {
+                    claimedVariants.add(stack.copyWithCount(1));
+                    applyHigherPriorityClaims(higherSources, stack, local);
                 }
                 TransitCargo probe = new TransitCargo(java.util.UUID.randomUUID(),
                     stack.copyWithCount(1), TransitCargo.State.TO_CENTER);

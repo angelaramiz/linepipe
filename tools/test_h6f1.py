@@ -677,7 +677,7 @@ def test_static_contract(check):
                                '"iron_liquid_line_pipe_16x"', '"gold_liquid_line_pipe_16x"',
                                '"netherite_liquid_line_pipe_16x"', '"test_tank"',
                                "new LiquidPipeBlock", "new LiquidPipeItem", "new TestTankBlock",
-                               "LiquidNetwork::onServerTick", "LinePipes 1.3.1 listo",
+                               "LiquidNetwork::onServerTick", "LinePipes 1.3.2 listo",
                                "PipeThickness.ITEM_VALUES", "PipeThickness.LIQUID_VALUES"),
             "LinePipesCommand.java": ('literal("fluidfilter")', "fluidCapacity", "tankFill",
                                       "parseFluidArgument", "LiquidNetwork.force",
@@ -723,8 +723,8 @@ def test_static_contract(check):
     props = read(os.path.join(ROOT, "gradle.properties"))
     version_match = re.search(r"^mod_version=(\d+\.\d+\.\d+)\s*$", props, re.M)
     version = version_match.group(1) if version_match else None
-    if version != "1.3.1":
-        problems.append(f"mod_version={version} (esperado 1.3.1)")
+    if version != "1.3.2":
+        problems.append(f"mod_version={version} (esperado 1.3.2)")
     changelog = read(os.path.join(ROOT, "CHANGELOG.md"))
     if "## [1.2.0]" not in changelog:
         problems.append("CHANGELOG sin [1.2.0]")
@@ -734,7 +734,7 @@ def test_static_contract(check):
         path = os.path.join(ROOT, "docs", name)
         if not os.path.isfile(path) or "1.2.0" not in read(path):
             problems.append(f"docs/{name} sin 1.2.0")
-    jars = [j for j in sorted(glob.glob(os.path.join(ROOT, "build", "libs", "linepipes-1.3.1.jar")))]
+    jars = [j for j in sorted(glob.glob(os.path.join(ROOT, "build", "libs", "linepipes-1.3.2.jar")))]
     if jars:
         with zipfile.ZipFile(jars[0]) as archive:
             names = archive.namelist()
@@ -1478,8 +1478,8 @@ def test_jade_and_commands(rc, check):
                 log_problems.append(f"log con error de clase Jade: {needle}")
         if jade_loaded and "JadePlugin" not in log_text:
             log_problems.append("log sin carga de JadePlugin con Jade real")
-        if "LinePipes 1.3.1 listo" not in log_text:
-            log_problems.append("log sin carga de LinePipes 1.3.1")
+        if "LinePipes 1.3.2 listo" not in log_text:
+            log_problems.append("log sin carga de LinePipes 1.3.2")
     check("H6-F1 Jade y comandos: /linepipes jade y /linepipes info muestran exactamente los canales del grosor (1, 2, 4, 6 o 9), capacidad y flujo por canal, fluido y mB (agua 800/4000 y lava 800/4000 en 2x), «Canales en uso: X/max» y puertos; 1x/2x/4x/8x/16x listan solo sus canales; /linepipes info resume red y filtros; flechas/modo/quitar puerto funcionan; log registra JadePlugin y LinePipes 1.2.0 sin errores de clases Jade",
           installed_ok(install) and loaded_ok and empty_ok and info_ok and wrench_ok
           and not thickness_problems and not log_problems and moved == 400,

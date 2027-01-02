@@ -51,16 +51,17 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
         metaButton = addRenderableWidget(Button.builder(Component.empty(), b -> press(metaId))
             .bounds(x, topPos + PortMenu.ROW3_Y, width, PortMenu.BUTTON_HEIGHT).build());
 
+        int size = PortMenu.CONTROL_BUTTON_SIZE;
+        Component minus = Component.translatable("linepipes.port.minus");
+        Component plus = Component.translatable("linepipes.port.plus");
+        // La prioridad se configura en ambas vistas: extraccion e insercion.
+        addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_PRIORITY_MINUS))
+            .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
+                size, size).build());
+        addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_PRIORITY_PLUS))
+            .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
+                size, size).build());
         if (!extracting) {
-            int size = PortMenu.CONTROL_BUTTON_SIZE;
-            Component minus = Component.translatable("linepipes.port.minus");
-            Component plus = Component.translatable("linepipes.port.plus");
-            addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_PRIORITY_MINUS))
-                .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
-                    size, size).build());
-            addRenderableWidget(Button.builder(plus, b -> press(PortMenu.BUTTON_PRIORITY_PLUS))
-                .bounds(leftPos + PortMenu.CONTROL_PLUS_X, topPos + PortMenu.CONTROL_PRIORITY_Y,
-                    size, size).build());
             addRenderableWidget(Button.builder(minus, b -> press(PortMenu.BUTTON_ORDER_MINUS))
                 .bounds(leftPos + PortMenu.CONTROL_MINUS_X, topPos + PortMenu.CONTROL_ORDER_Y,
                     size, size).build());
@@ -188,12 +189,15 @@ public class PortScreen extends AbstractContainerScreen<PortMenu> {
         graphics.drawCenteredString(font, filterLabel, x + imageWidth / 2, y + PortMenu.FILTER_LABEL_Y,
             TEXT_COLOR);
 
+        graphics.drawString(this.font, Component.translatable("linepipes.port.priority"),
+            x + PortMenu.BUTTON_X, y + PortMenu.CONTROL_PRIORITY_Y + 5, TEXT_COLOR, false);
         if (!extracting) {
-            graphics.drawString(this.font, Component.translatable("linepipes.port.priority"),
-                x + PortMenu.BUTTON_X, y + PortMenu.CONTROL_PRIORITY_Y + 5, TEXT_COLOR, false);
             graphics.drawString(this.font, Component.translatable("linepipes.port.order"),
                 x + PortMenu.BUTTON_X, y + PortMenu.CONTROL_ORDER_Y + 5, TEXT_COLOR, false);
-            drawValue(graphics, x, y, PortMenu.CONTROL_PRIORITY_Y, menu.priority());
+        }
+        drawValue(graphics, x, y, PortMenu.CONTROL_PRIORITY_Y,
+            extracting ? menu.extractionPriority() : menu.priority());
+        if (!extracting) {
             drawValue(graphics, x, y, PortMenu.CONTROL_ORDER_Y, menu.order());
         }
 

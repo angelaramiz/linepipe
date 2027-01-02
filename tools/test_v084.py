@@ -184,7 +184,7 @@ def test_static_version_and_docs(check):
     changelog = read(CHANGELOG_PATH)
     readme = read(README_PATH)
     problems = []
-    if version not in ("0.8.4", "0.9.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1"):
+    if version not in ("0.8.4", "0.9.0", "1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.3.1", "1.3.2"):
         problems.append(f"mod_version={version}")
     if "## [0.8.4]" not in changelog or "## [0.8.3]" not in changelog or "## [0.8.2]" not in changelog:
         problems.append("CHANGELOG sin [0.8.4]/[0.8.3]/[0.8.2]")

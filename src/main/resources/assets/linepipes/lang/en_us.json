@@ -301,5 +301,7 @@
   "linepipes.message.bench_continuous_set": "Bench continuous mode: %s.",
   "linepipes.jade.held": "Held: %s× %s (destination full)",
   "linepipes.jade.blocked": "Blocked: %s",
-  "linepipes.jade.port.waiting": "Waiting for delivery (%s in transit)"
+  "linepipes.jade.port.waiting": "Waiting for delivery (%s in transit)",
+  "linepipes.jade.port.priority": "Insertion priority: %s",
+  "linepipes.jade.port.extract_priority": "Extraction priority: %s"
 }

@@ -1191,6 +1191,7 @@ public final class LineNetwork {
                 + (port.mark == null ? "" : " marca " + port.mark.id())
                 + " flecha " + port.arrow.getSerializedName() + " (" + role + ")"
                 + " prio " + port.priority
+                + " prioExtra " + port.owner.extractionPriority(port.face)
                 + " orden " + port.order
                 + " dist " + port.distance
                 + String.format(" lleno %.0f%%", port.fillRatio() * 100.0)

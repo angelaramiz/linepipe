@@ -65,7 +65,7 @@ public class PortMenu extends AbstractContainerMenu {
     public static final int TIER_Y = 19;
     public static final int CONTEXT_Y = 29;
 
-    /** Priority and line order controls (insertion view only). */
+    /** Priority (both views) and line order (insertion view only) controls. */
     public static final int CONTROL_PRIORITY_Y = 183;
     public static final int CONTROL_ORDER_Y = 203;
     public static final int CONTROL_BUTTON_SIZE = 18;
@@ -84,7 +84,8 @@ public class PortMenu extends AbstractContainerMenu {
     public static final int DATA_ORDER = 7;
     public static final int DATA_PORT_TIER = 8;
     public static final int DATA_EFFECTIVE_SPEED = 9;
-    public static final int DATA_COUNT = 10;
+    public static final int DATA_EXTRACT_PRIORITY = 10;
+    public static final int DATA_COUNT = 11;
 
     public static final int BUTTON_PRIORITY_MINUS = 8;
     public static final int BUTTON_PRIORITY_PLUS = 9;
@@ -211,6 +212,7 @@ public class PortMenu extends AbstractContainerMenu {
         data.set(DATA_INSERT_WHITELIST, insert.isWhitelist() ? 1 : 0);
         data.set(DATA_INSERT_META, insert.isMatchNbt() ? 1 : 0);
         data.set(DATA_PRIORITY, pipe.priority(face));
+        data.set(DATA_EXTRACT_PRIORITY, pipe.extractionPriority(face));
         data.set(DATA_ORDER, pipe.order(face));
         PipeTier installed = pipe.portTier(face);
         PipeBlock pipeBlock = pipe.getBlockState().getBlock() instanceof PipeBlock block
@@ -230,6 +232,11 @@ public class PortMenu extends AbstractContainerMenu {
 
     public int priority() {
         return data.get(DATA_PRIORITY);
+    }
+
+    /** Prioridad de extraccion de la cara (vista Extraccion). */
+    public int extractionPriority() {
+        return data.get(DATA_EXTRACT_PRIORITY);
     }
 
     public int order() {
@@ -285,7 +292,6 @@ public class PortMenu extends AbstractContainerMenu {
 
     private static boolean isInsertOnlyControl(int id) {
         return id == DATA_INSERT_ON || id == DATA_INSERT_WHITELIST || id == DATA_INSERT_META
-            || id == BUTTON_PRIORITY_MINUS || id == BUTTON_PRIORITY_PLUS
             || id == BUTTON_ORDER_MINUS || id == BUTTON_ORDER_PLUS;
     }
 
@@ -320,8 +326,20 @@ public class PortMenu extends AbstractContainerMenu {
                 active.setWhitelist(!active.isWhitelist());
             case DATA_EXTRACT_META, DATA_INSERT_META ->
                 active.setMatchNbt(!active.isMatchNbt());
-            case BUTTON_PRIORITY_MINUS -> pipe.setPriority(face, clamp(pipe.priority(face) - 1));
-            case BUTTON_PRIORITY_PLUS -> pipe.setPriority(face, clamp(pipe.priority(face) + 1));
+            case BUTTON_PRIORITY_MINUS -> {
+                if (extracting) {
+                    pipe.setExtractionPriority(face, clamp(pipe.extractionPriority(face) - 1));
+                } else {
+                    pipe.setPriority(face, clamp(pipe.priority(face) - 1));
+                }
+            }
+            case BUTTON_PRIORITY_PLUS -> {
+                if (extracting) {
+                    pipe.setExtractionPriority(face, clamp(pipe.extractionPriority(face) + 1));
+                } else {
+                    pipe.setPriority(face, clamp(pipe.priority(face) + 1));
+                }
+            }
             case BUTTON_ORDER_MINUS -> pipe.setOrder(face, clamp(pipe.order(face) - 1));
             case BUTTON_ORDER_PLUS -> pipe.setOrder(face, clamp(pipe.order(face) + 1));
             default -> {

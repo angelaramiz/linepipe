@@ -73,6 +73,7 @@ def test_shift_inventory_hotbar(rc, bot, check):
     rc.cmd(f"item replace entity {BOT_NAME} container.10 with minecraft:gold_ingot 16")
     time.sleep(0.25)
     baseline = player_items(rc)
+    bot.cmd("HAND 8")  # mano vacia para abrir la GUI aunque la hotbar tenga items
     opened = bot.cmd(f"OPEN {pos(pipe)} 4")
     # Shift-clic en main slot 0 (menu 3) hacia hotbar: 30 -> 64 (mueve 34), quedan 6.
     shifted = bot.cmd("SHIFT_AT 3")
@@ -118,6 +119,7 @@ def test_shift_inventory_hotbar(rc, bot, check):
 def test_clicktype_matrix_filter(rc, bot, check):
     pipe = setup_click_fixture(rc, creative=False)
     baseline = player_items(rc)
+    bot.cmd("HAND 8")
     opened = bot.cmd(f"OPEN {pos(pipe)} 4")
     results = {}
 
@@ -203,6 +205,7 @@ def test_clicktype_matrix_filter(rc, bot, check):
 def test_clicktype_matrix_creative(rc, bot, check):
     pipe = setup_click_fixture(rc, creative=True)
     baseline = player_items(rc)
+    bot.cmd("HAND 8")
     opened = bot.cmd(f"OPEN {pos(pipe)} 4")
     rc.cmd(f"linepipes port {pos(pipe)} west extract clear")
     rc.cmd(f"linepipes port {pos(pipe)} west extract add minecraft:iron_ingot")

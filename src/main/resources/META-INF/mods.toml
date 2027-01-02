@@ -41,7 +41,12 @@ items, receta por RecipeManager con forma/sin forma/datapack, objetivo de
 existencias editable con teclado, redstone vanilla, migracion de mundos 1.3.0
 y lineas encadenadas solo con puertos y tuberias LinePipes. Flechas de puertos,
 tuberias y acoples con el sentido correcto en las 6 direcciones y el item en
-transito ajustado al hueco interior real de cada grosor.
+transito ajustado al hueco interior real de cada grosor. En 1.3.2 la vista de
+Extraccion del puerto configura una prioridad propia por cara, separada de la
+de insercion; entre extractores que compiten por el mismo puerto de insercion e
+item, el espacio prometible se asigna primero al de mayor prioridad (empates en
+round-robin estable), sin sobre-envio y respetando velocidad, oxidacion y
+apagado por redstone.
 '''
 
 [[dependencies.linepipes]]

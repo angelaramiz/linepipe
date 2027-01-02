@@ -45,6 +45,8 @@ public class PipeBlockEntity extends BlockEntity {
     /** Visual state per face (no port / extract / insert / both / off), synced to clients. */
     private final PortVisual[] visuals = new PortVisual[6];
     private final int[] priorities = new int[6];
+    /** Prioridad de extraccion por cara, separada de la prioridad de insercion (v1.3.2). */
+    private final int[] extractPriorities = new int[6];
     private final int[] orders = new int[6];
     private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> extractFilters = new EnumMap<>(Direction.class);
@@ -119,6 +121,7 @@ public class PipeBlockEntity extends BlockEntity {
             modes[i] = PortMode.AUTO;
             portTiers[i] = PipeTier.COPPER;
             priorities[i] = 0;
+            extractPriorities[i] = 0;
             orders[i] = i;
             visuals[i] = PortVisual.NONE;
             faceLinks[i] = FaceLink.NONE;
@@ -765,6 +768,16 @@ public class PipeBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    /** Prioridad del puerto de extraccion de esta cara (0..99). */
+    public int extractionPriority(Direction direction) {
+        return extractPriorities[direction.ordinal()];
+    }
+
+    public void setExtractionPriority(Direction direction, int priority) {
+        extractPriorities[direction.ordinal()] = Math.max(0, Math.min(99, priority));
+        setChanged();
+    }
+
     public int order(Direction direction) {
         return orders[direction.ordinal()];
     }
@@ -1174,14 +1187,17 @@ public class PipeBlockEntity extends BlockEntity {
         tag.putBoolean("WirelessPublic", wirelessPublic);
         byte[] modeBytes = new byte[6];
         int[] prio = new int[6];
+        int[] extractPrio = new int[6];
         int[] order = new int[6];
         for (int i = 0; i < 6; i++) {
             modeBytes[i] = (byte) modes[i].ordinal();
             prio[i] = priorities[i];
+            extractPrio[i] = extractPriorities[i];
             order[i] = orders[i];
         }
         tag.putByteArray("Modes", modeBytes);
         tag.putIntArray("Priorities", prio);
+        tag.putIntArray("ExtractPriorities", extractPrio);
         tag.putIntArray("Orders", order);
 
         ListTag list = new ListTag();
@@ -1282,6 +1298,17 @@ public class PipeBlockEntity extends BlockEntity {
         if (tag.contains("Priorities", Tag.TAG_INT_ARRAY)) {
             int[] prio = tag.getIntArray("Priorities");
             System.arraycopy(prio, 0, priorities, 0, Math.min(6, prio.length));
+        }
+        // Migracion desde 1.3.1: sin ExtractPriorities las seis caras quedan en 0.
+        java.util.Arrays.fill(extractPriorities, 0);
+        String extractKey = tag.contains("ExtractPriorities", Tag.TAG_INT_ARRAY)
+            ? "ExtractPriorities"
+            : tag.contains("ExtractionPriorities", Tag.TAG_INT_ARRAY) ? "ExtractionPriorities" : null;
+        if (extractKey != null) {
+            int[] prio = tag.getIntArray(extractKey);
+            for (int i = 0; i < Math.min(6, prio.length); i++) {
+                extractPriorities[i] = Math.max(0, Math.min(99, prio[i]));
+            }
         }
         if (tag.contains("Orders", Tag.TAG_INT_ARRAY)) {
             int[] order = tag.getIntArray("Orders");

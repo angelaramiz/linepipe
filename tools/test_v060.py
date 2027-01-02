@@ -176,14 +176,16 @@ def test_single_view_layout_and_ellipsis(check):
                 and grid_bottom <= consts["CONTROL_PRIORITY_Y"]):
             slot_fit.append(tier)
         grid_ok = grid_ok and slots in (3, 6, 9, 15)
-    main_controls, priority_controls = screen_src.split("if (!extracting)", 1)
+    main_controls, order_controls = screen_src.split("if (!extracting)", 1)
     screen_single = ("if (!extracting)" in screen_src
-                     and main_controls.count("addRenderableWidget(Button.builder") == 3
-                     and priority_controls.count("addRenderableWidget(Button.builder") == 4
-                     and "CONTROL_PRIORITY_Y" in priority_controls
+                     and main_controls.count("addRenderableWidget(Button.builder") == 5
+                     and order_controls.count("addRenderableWidget(Button.builder") == 2
+                     and "CONTROL_PRIORITY_Y" in main_controls
                      and "linepipes.port.tier_line" in screen_src
                      and "menu.effectiveSpeed()" in screen_src
-                     and "menu.portTier().label()" in screen_src)
+                     and "menu.portTier().label()" in screen_src
+                     and "menu.extractionPriority()" in screen_src
+                     and "DATA_EXTRACT_PRIORITY = 10" in menu_src)
 
     # Rectangulos: todos dentro del panel con margen >= 8 px y sin solaparse.
     button_left = consts["BUTTON_X"]
@@ -383,6 +385,7 @@ def test_gui_extraction_single_view(rc, bot, check):
     setup_single_port(rc, mode="pull")
     rc.cmd(f"linepipes port {pos(PIPE)} west extract add minecraft:iron_ingot")
     rc.cmd(f"linepipes port {pos(PIPE)} west insert add minecraft:gold_ingot")
+    rc.cmd(f"linepipes priority {pos(PIPE)} west 2")
     bot_reset(rc, bot)
     opened = bot.cmd(f"OPEN {pos(PIPE)} {WEST}")
     data = opened.get("data", {})
@@ -400,27 +403,42 @@ def test_gui_extraction_single_view(rc, bot, check):
     extract_meta = filter_flag(rc, PIPE, "west", "Extract", "MatchNbt")
     insert_meta = filter_flag(rc, PIPE, "west", "Insert", "MatchNbt")
     bot.cmd("BUTTON 1")  # control de insercion: no visible en extraccion
-    bot.cmd("BUTTON 9")  # prioridad +: no visible en extraccion
+    plus_extract = bot.cmd("BUTTON 9")  # prioridad extraccion +
+    extract_plus = int_array(rc, PIPE, "ExtractPriorities")[WEST]
+    insert_plus = int_array(rc, PIPE, "Priorities")[WEST]
+    minus_extract = bot.cmd("BUTTON 8")  # prioridad extraccion -
+    extract_minus = int_array(rc, PIPE, "ExtractPriorities")[WEST]
+    insert_minus = int_array(rc, PIPE, "Priorities")[WEST]
+    order_before = int_array(rc, PIPE, "Orders")[WEST]
+    bot.cmd("BUTTON 10")  # orden -: control solo de insercion
+    bot.cmd("BUTTON 11")
+    order_after = int_array(rc, PIPE, "Orders")[WEST]
     cross_visual = visuals(rc)[WEST]
-    cross_prio = int_array(rc, PIPE, "Priorities")[WEST]
     extract_items = filter_items(rc, PIPE, "west", "Extract")
     insert_items = filter_items(rc, PIPE, "west", "Insert")
     bot.cmd("CLOSE")
     ok = (opened.get("ok") and opened.get("slotCount") == 39
           and data.get("0") == 1 and data.get("1") == 0
+          and data.get("6") == 2 and data.get("10") == 0
           and slots == {"0": "iron_ingot x1"}
           and toggle_off.get("ok") and data_off.get("0") == 0 and v_paused == OFF
           and toggle_on.get("ok") and data_on.get("0") == 1 and v_active == EXTRACT
           and extract_white is False and insert_white is True
           and extract_meta is True and insert_meta is False
-          and cross_visual == EXTRACT and cross_prio == 0
+          and plus_extract.get("ok") and plus_extract.get("data", {}).get("10") == 1
+          and extract_plus == 1 and insert_plus == 2
+          and minus_extract.get("ok") and minus_extract.get("data", {}).get("10") == 0
+          and extract_minus == 0 and insert_minus == 2
+          and order_before == order_after
+          and cross_visual == EXTRACT
           and extract_items == [("minecraft:iron_ingot", 1)]
           and insert_items == [("minecraft:gold_ingot", 1)])
-    check("GUI extraccion: solo vista Extraccion (39 casillas con el puerto de cobre, filtro extraccion visible), botones 0/2/3 y rechazo de controles de insercion",
+    check("GUI extraccion: solo vista Extraccion (39 casillas con el puerto de cobre, filtro extraccion visible), botones 0/2/3, prioridad extraccion 8/9 separada de insercion y rechazo de controles de insercion/orden",
           ok, f"slotCount={opened.get('slotCount')} data={data} slots={slots} "
               f"pausa={data_off.get('0')}/{v_paused} activo={data_on.get('0')}/{v_active} "
               f"white={extract_white}/{insert_white} meta={extract_meta}/{insert_meta} "
-              f"cruzado={cross_visual}/{cross_prio} filtros={extract_items}/{insert_items}")
+              f"prioExtra={extract_plus}/{extract_minus} prioIns={insert_plus}/{insert_minus} "
+              f"orden={order_before}/{order_after} cruzado={cross_visual} filtros={extract_items}/{insert_items}")
 
 
 def test_gui_insertion_single_view(rc, bot, check):

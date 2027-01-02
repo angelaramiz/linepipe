@@ -267,11 +267,42 @@ public final class LinePipesCommand {
                     .then(portFilterBranch("insert", false, buildContext)))));
 
         root.then(Commands.literal("priority")
+            // Formas explicitas: /linepipes priority extract|insert <pos> <face> <valor>
+            .then(Commands.literal("extract")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("face", StringArgumentType.word())
+                        .suggests(LinePipesCommand::suggestFaces)
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, true))))))
+            .then(Commands.literal("insert")
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                    .then(Commands.argument("face", StringArgumentType.word())
+                        .suggests(LinePipesCommand::suggestFaces)
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, false))))))
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
                 .then(Commands.argument("face", StringArgumentType.word())
                     .suggests(LinePipesCommand::suggestFaces)
+                    .then(Commands.literal("extract")
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, true))))
+                    .then(Commands.literal("insert")
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, false))))
+                    .then(Commands.literal("extraccion")
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, true))))
+                    .then(Commands.literal("insercion")
+                        .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                            .executes(context -> setPriority(context, false))))
+                    // Compatibilidad 1.3.1: valor directo = prioridad de insercion;
+                    // tambien se acepta el sufijo extract/insert tras el valor.
                     .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
-                        .executes(LinePipesCommand::setPriority)))));
+                        .executes(context -> setPriority(context, false))
+                        .then(Commands.literal("extract")
+                            .executes(context -> setPriority(context, true)))
+                        .then(Commands.literal("insert")
+                            .executes(context -> setPriority(context, false)))))));
 
         root.then(Commands.literal("order")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -983,20 +1014,31 @@ public final class LinePipesCommand {
         return 1;
     }
 
-    private static int setPriority(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int setPriority(CommandContext<CommandSourceStack> context,
+                                   boolean extraction) throws CommandSyntaxException {
         Direction direction = face(context);
-        int value = IntegerArgumentType.getInteger(context, "value");
+        int value = Math.max(0, Math.min(99, IntegerArgumentType.getInteger(context, "value")));
         BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
         BlockEntity entity = context.getSource().getLevel().getBlockEntity(pos);
-        if (entity instanceof LiquidPipeBlockEntity liquid) {
+        if (extraction) {
+            if (!(entity instanceof PipeBlockEntity be)) {
+                if (entity instanceof LiquidPipeBlockEntity) {
+                    throw new SimpleCommandExceptionType(Component.literal(
+                        "La prioridad de extraccion solo aplica a puertos de items/Ender.")).create();
+                }
+                throw NOT_A_PIPE.create();
+            }
+            be.setExtractionPriority(direction, value);
+        } else if (entity instanceof LiquidPipeBlockEntity liquid) {
             liquid.setPriority(direction, value);
         } else if (entity instanceof PipeBlockEntity be) {
             be.setPriority(direction, value);
         } else {
             throw NOT_A_PIPE.create();
         }
+        String kind = extraction ? "extraccion" : "insercion";
         context.getSource().sendSuccess(() -> Component.literal(
-            "Prioridad de " + direction.getName() + " = " + value + "."), false);
+            "Prioridad de " + kind + " de " + direction.getName() + " = " + value + "."), false);
         return 1;
     }
 

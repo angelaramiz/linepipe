@@ -146,7 +146,7 @@ def static_checks(check):
         problems.append("LinePipes tiene variantes por tier de banca")
     for needle in ("AUTO_CRAFTING_BENCH", "AUTO_CRAFTING_BENCH_ITEM", "AUTO_CRAFTING_BENCH_ENTITY",
                    "AUTO_CRAFTING_BENCH_MENU", "output.accept(AUTO_CRAFTING_BENCH_ITEM.get())",
-                   "LinePipes 1.3.1 listo"):
+                   "LinePipes 1.3.2 listo"):
         if needle not in lp:
             problems.append(f"LinePipes sin {needle}")
     be = read("AutoCraftingBenchBlockEntity.java")
@@ -172,8 +172,8 @@ def static_checks(check):
         if needle not in block:
             problems.append(f"AutoCraftingBenchBlock sin {needle}")
     props = open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8").read()
-    if "mod_version=1.3.1" not in props:
-        problems.append("gradle.properties sin mod_version=1.3.1")
+    if "mod_version=1.3.2" not in props:
+        problems.append("gradle.properties sin mod_version=1.3.2")
     toml = open(os.path.join(ROOT, "src", "main", "resources", "META-INF", "mods.toml"),
                 encoding="utf-8").read().lower()
     if "banca autom" not in toml and "crafting bench" not in toml:
@@ -186,7 +186,7 @@ def static_checks(check):
     if result.returncode != 0 or "OK:" not in out:
         problems.append("check_models fallo: " + out[-240:])
     check("H9-F1 estatico: una sola banca (sin tiers), definicion base 10 ticks/4 entrada/64 por ingrediente/2 salida, "
-          "cuadricula fantasma 3x3, separacion entrada/salida, RecipeManager, CheckType fantasma, migracion 1.3.0, version 1.3.1, check_models OK",
+          "cuadricula fantasma 3x3, separacion entrada/salida, RecipeManager, CheckType fantasma, migracion 1.3.0, version 1.3.2, check_models OK",
           not problems, "; ".join(problems[:8]))
 
 

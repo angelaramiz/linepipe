@@ -106,6 +106,8 @@ public final class PipeDisplayData {
     public static final String PORT_FILTER_MATCH_NBT = "PortFilterMatchNbt";
     public static final String PORT_FILTER_ENTRIES = "PortFilterEntries";
     public static final String PORT_LIMIT_PER_CYCLE = "PortLimitPerCycle";
+    public static final String PORT_PRIORITY = "PortPriority";
+    public static final String PORT_EXTRACT_PRIORITY = "PortExtractPriority";
     public static final String PORT_CHANNEL = "PortChannel";
     public static final String PORT_PIPE_KIND = "PortPipeKind";
     public static final String PORT_PIPE_TIER = "PortPipeTier";
@@ -661,6 +663,8 @@ public final class PipeDisplayData {
         });
         String blockId = destinationBlockId(pipe.getLevel(), pipe.getBlockPos(), face);
         data.putString(PORT_BLOCK, blockId);
+        data.putInt(PORT_PRIORITY, pipe.priority(face));
+        data.putInt(PORT_EXTRACT_PRIORITY, pipe.extractionPriority(face));
         boolean extractSide = mode == PortMode.PULL
             || (mode == PortMode.OFF && pipe.arrow(face) == FlowArrow.IN);
         PortFilter filter = extractSide ? pipe.extractFilter(face) : pipe.insertFilter(face);
@@ -718,6 +722,7 @@ public final class PipeDisplayData {
             default -> "off";
         });
         data.putString(PORT_BLOCK, destinationBlockId(pipe.getLevel(), pipe.getBlockPos(), face));
+        data.putInt(PORT_PRIORITY, pipe.priority(face));
         boolean extractSide = mode == PortMode.PULL
             || (mode == PortMode.OFF && pipe.arrow(face) == FlowArrow.IN);
         FluidFilter filter = extractSide ? pipe.extractFilter(face) : pipe.insertFilter(face);
@@ -987,6 +992,14 @@ public final class PipeDisplayData {
         Component destination = block == null ? Component.literal(blockId) : block.getName();
         lines.add(Component.translatable("linepipes.jade.port.destination", faceName, destination)
             .withStyle(ChatFormatting.GRAY));
+        if (data.contains(PORT_PRIORITY)) {
+            lines.add(Component.translatable("linepipes.jade.port.priority",
+                data.getInt(PORT_PRIORITY)).withStyle(ChatFormatting.GRAY));
+        }
+        if (data.contains(PORT_EXTRACT_PRIORITY)) {
+            lines.add(Component.translatable("linepipes.jade.port.extract_priority",
+                data.getInt(PORT_EXTRACT_PRIORITY)).withStyle(ChatFormatting.GRAY));
+        }
         int used = data.getInt(PORT_SLOTS_USED);
         int total = data.getInt(PORT_SLOTS_TOTAL);
         boolean whitelist = data.getBoolean(PORT_FILTER_WHITELIST);

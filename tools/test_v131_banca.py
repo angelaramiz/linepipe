@@ -214,13 +214,13 @@ def static_checks(check):
     if '"auto_crafting_bench_2x"' in lp or '"auto_crafting_bench_iron"' in lp:
         problems.append("hay tiers de banca")
     props = open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8").read()
-    if "mod_version=1.3.1" not in props:
-        problems.append("gradle.properties sin 1.3.1")
+    if "mod_version=1.3.2" not in props:
+        problems.append("gradle.properties sin 1.3.2")
     changelog = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
-    if "## [1.3.1]" not in changelog:
-        problems.append("CHANGELOG sin 1.3.1")
-    if "LinePipes 1.3.1 listo" not in lp:
-        problems.append("LinePipes sin mensaje 1.3.1")
+    if "## [1.3.2]" not in changelog:
+        problems.append("CHANGELOG sin 1.3.2")
+    if "LinePipes 1.3.2 listo" not in lp:
+        problems.append("LinePipes sin mensaje 1.3.2")
     for script in ("test_v131_flechas.py", "test_h9f1.py", "test_h9f2.py", "test_h9f3.py"):
         if not os.path.isfile(os.path.join(TOOLS, script)):
             problems.append(f"falta {script}")
