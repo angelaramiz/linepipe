@@ -520,6 +520,8 @@ public class PipeBlock extends BaseEntityBlock {
             // pierden al romper la tuberia, tampoco en creativo; los puertos y
             // filtros de referencia siguen la regla de no soltarse en creativo.
             pipe.dropBuffer(level, pos);
+            // Las compuertas son items reales: se devuelven una sola vez.
+            pipe.dropGates(level, pos);
         }
         super.onRemove(state, level, pos, newState, isMoving);
         // El item de la tuberia lo suelta una sola vez el loot table vanilla
@@ -550,6 +552,25 @@ public class PipeBlock extends BaseEntityBlock {
             return InteractionResult.PASS;
         }
         PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hit);
+        // Compuerta instalada en la cara apuntada: abrir su pantalla o quitarla.
+        Direction gateFace = pointed.direction() != null ? pointed.direction() : hit.getDirection();
+        if (gateFace != null && pipe.hasGate(gateFace)) {
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+            if (player.isShiftKeyDown()) {
+                pipe.uninstallGate(level, gateFace, player);
+                level.playSound(null, pos, SoundEvents.ITEM_FRAME_REMOVE_ITEM, SoundSource.BLOCKS,
+                    0.7F, 1.0F);
+                player.displayClientMessage(Component.translatable("linepipes.message.gate_removed",
+                    Component.translatable("linepipes.face." + gateFace.getName())), true);
+                return InteractionResult.CONSUME;
+            }
+            if (player instanceof ServerPlayer serverPlayer) {
+                openGateScreen(serverPlayer, pos, gateFace);
+            }
+            return InteractionResult.CONSUME;
+        }
         // H8 v1.2.8: solo el collar del puerto abre el puerto; el cuerpo/brazo
         // de la tuberia es la tuberia (nada o info), nunca el puerto.
         Direction port = pointed.isPort() ? pointed.direction() : null;
@@ -741,6 +762,17 @@ public class PipeBlock extends BaseEntityBlock {
     }
 
     /** Opens the configuration screen of one installed connection port. */
+    /** Opens the logic gate screen of a pipe face (H10-F1). */
+    public static void openGateScreen(ServerPlayer player, BlockPos pos, Direction face) {
+        NetworkHooks.openScreen(player,
+            new SimpleMenuProvider((id, inventory, p) -> new GateMenu(id, inventory, pos, face),
+                Component.translatable("container.linepipes.gate")),
+            buffer -> {
+                buffer.writeBlockPos(pos);
+                buffer.writeEnum(face);
+            });
+    }
+
     public static void openPortScreen(ServerPlayer player, BlockPos pos, Direction port) {
         Component name = PortMenu.connectedInventoryName(player.level(), pos, port);
         boolean extracting = PortMenu.arrowExtracts(player.level(), pos, port);

@@ -86,6 +86,20 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Objetivo invalido: usa un entero >= 1."));
     private static final SimpleCommandExceptionType BAD_BENCH_REDSTONE =
         new SimpleCommandExceptionType(Component.literal("Modo de redstone invalido: ignore, on u off."));
+    private static final SimpleCommandExceptionType NOT_GATE =
+        new SimpleCommandExceptionType(Component.literal("Esa cara de la tuberia no tiene una compuerta."));
+    private static final SimpleCommandExceptionType GATE_EXISTS =
+        new SimpleCommandExceptionType(Component.literal("Esa cara ya tiene una compuerta instalada."));
+    private static final SimpleCommandExceptionType BAD_GATE_TIER =
+        new SimpleCommandExceptionType(Component.literal("Tier de compuerta invalido: copper, iron, gold o netherite."));
+    private static final SimpleCommandExceptionType BAD_GATE_CONDITION =
+        new SimpleCommandExceptionType(Component.literal("Condicion invalida."));
+    private static final SimpleCommandExceptionType BAD_GATE_INDEX =
+        new SimpleCommandExceptionType(Component.literal("Indice de condicion fuera del limite del tier."));
+    private static final SimpleCommandExceptionType BAD_GATE_ARG =
+        new SimpleCommandExceptionType(Component.literal("Argumento invalido para la compuerta."));
+    private static final SimpleCommandExceptionType BAD_ITEM_ID =
+        new SimpleCommandExceptionType(Component.literal("Id de item invalido."));
 
     private LinePipesCommand() {
     }
@@ -117,6 +131,70 @@ public final class LinePipesCommand {
                 .then(Commands.argument("pos", BlockPosArgument.blockPos())
                     .then(Commands.argument("value", BoolArgumentType.bool())
                         .executes(LinePipesCommand::benchContinuous)))));
+
+        root.then(Commands.literal("gate")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.argument("face", StringArgumentType.word())
+                    .suggests(LinePipesCommand::suggestFaces)
+                    .then(Commands.literal("install")
+                        .then(Commands.argument("tier", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"copper", "iron", "gold", "netherite"}, builder))
+                            .executes(LinePipesCommand::gateInstall)))
+                    .then(Commands.literal("remove").executes(LinePipesCommand::gateRemove))
+                    .then(Commands.literal("info").executes(LinePipesCommand::gateInfo))
+                    .then(Commands.literal("condition")
+                        .then(Commands.argument("index", IntegerArgumentType.integer(0, 7))
+                            .then(Commands.argument("type", StringArgumentType.word())
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                    gateConditionNames(), builder))
+                                .executes(context -> gateCondition(context, null))
+                                .then(Commands.argument("value", IntegerArgumentType.integer(0))
+                                    .executes(context -> gateCondition(context,
+                                        IntegerArgumentType.getInteger(context, "value")))))))
+                    .then(Commands.literal("threshold")
+                        .then(Commands.argument("index", IntegerArgumentType.integer(0, 7))
+                            .then(Commands.argument("value", IntegerArgumentType.integer(0))
+                                .executes(LinePipesCommand::gateThreshold))))
+                    .then(Commands.literal("toggle")
+                        .then(Commands.argument("index", IntegerArgumentType.integer(0, 7))
+                            .executes(LinePipesCommand::gateToggle)))
+                    .then(Commands.literal("negate")
+                        .then(Commands.argument("index", IntegerArgumentType.integer(0, 7))
+                            .then(Commands.argument("value", BoolArgumentType.bool())
+                                .executes(LinePipesCommand::gateNegate))))
+                    .then(Commands.literal("logic")
+                        .then(Commands.argument("mode", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"and", "or"}, builder))
+                            .executes(LinePipesCommand::gateLogic)))
+                    .then(Commands.literal("action")
+                        .then(Commands.argument("type", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"emit_redstone", "disable_pipe", "enable_pipe", "set_port_mode"}, builder))
+                            .executes(context -> gateAction(context, null))
+                            .then(Commands.argument("param", StringArgumentType.word())
+                                .executes(context -> gateAction(context,
+                                    StringArgumentType.getString(context, "param"))))))
+                    .then(Commands.literal("timer")
+                        .then(Commands.argument("value", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"off", "20", "40", "100"}, builder))
+                            .executes(LinePipesCommand::gateTimer)))
+                    .then(Commands.literal("latch")
+                        .then(Commands.argument("value", StringArgumentType.word())
+                            .suggests((context, builder) -> SharedSuggestionProvider.suggest(
+                                new String[]{"on", "off", "reset"}, builder))
+                            .executes(LinePipesCommand::gateLatch)))
+                    .then(Commands.literal("filter")
+                        .then(Commands.literal("clear").executes(context -> gateFilter(context, null)))
+                        .then(Commands.argument("item", ResourceLocationArgument.id())
+                            .executes(context -> gateFilter(context,
+                                ResourceLocationArgument.getId(context, "item").toString()))
+                            .then(Commands.argument("slot", IntegerArgumentType.integer(0, 3))
+                                .executes(context -> gateFilter(context,
+                                    ResourceLocationArgument.getId(context, "item").toString()
+                                        + "#" + IntegerArgumentType.getInteger(context, "slot")))))))));
 
         root.then(Commands.literal("run")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1315,6 +1393,325 @@ public final class LinePipesCommand {
         bench.setContinuous(value);
         context.getSource().sendSuccess(() -> Component.literal(
             Component.translatable("linepipes.message.bench_continuous_set", value ? "on" : "off").getString()), false);
+        return 1;
+    }
+
+    // --- Compuertas logicas H10-F1/F2 ---------------------------------------
+
+    private static String[] gateConditionNames() {
+        GateCondition.Type[] all = GateCondition.Type.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) {
+            names[i] = all[i].id();
+        }
+        return names;
+    }
+
+    private record GateTarget(PipeBlockEntity pipe, Direction face) {
+    }
+
+    private static GateTarget gateTarget(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockEntity(pos) instanceof PipeBlockEntity pipe)
+            || level.getBlockState(pos).getBlock() instanceof LiquidPipeBlock) {
+            throw NOT_A_PIPE.create();
+        }
+        Direction face = face(context);
+        return new GateTarget(pipe, face);
+    }
+
+    private static GateState installedGate(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        GateState gate = target.pipe().gate(target.face());
+        if (gate == null) {
+            throw NOT_GATE.create();
+        }
+        return gate;
+    }
+
+    private static int gateInstall(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        GateTier tier = GateTier.byName(StringArgumentType.getString(context, "tier"));
+        if (tier == null) {
+            throw BAD_GATE_TIER.create();
+        }
+        if (!target.pipe().installGate(target.face(), tier)) {
+            throw GATE_EXISTS.create();
+        }
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta " + tier.id() + " instalada en la cara " + target.face().getName() + "."), false);
+        return 1;
+    }
+
+    private static int gateRemove(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        if (!target.pipe().uninstallGate(target.pipe().getLevel(), target.face(), null)) {
+            throw NOT_GATE.create();
+        }
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta retirada de la cara " + target.face().getName() + "."), false);
+        return 1;
+    }
+
+    private static int gateInfo(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        GateState gate = target.pipe().gate(target.face());
+        if (gate == null) {
+            context.getSource().sendSuccess(() -> Component.literal(
+                "Cara " + target.face().getName() + ": sin compuerta en " + target.pipe().getBlockPos().toShortString() + "."), false);
+            return 0;
+        }
+        String line = "Compuerta cara " + target.face().getName() + ": " + gate.describe();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        StringBuilder filters = new StringBuilder();
+        for (int i = 0; i < GateState.FILTER_SLOTS; i++) {
+            ItemStack stack = gate.filter().getItem(i);
+            if (!stack.isEmpty()) {
+                if (filters.length() > 0) {
+                    filters.append(", ");
+                }
+                filters.append(BuiltInRegistries.ITEM.getKey(stack.getItem())).append(" x1");
+            }
+        }
+        String filterLine = "  Filtro fantasma: " + (filters.length() == 0 ? "(vacio)" : filters);
+        context.getSource().sendSuccess(() -> Component.literal(filterLine), false);
+        return 1;
+    }
+
+    private static int gateCondition(CommandContext<CommandSourceStack> context, @Nullable Integer value)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        GateCondition condition = gate.condition(index);
+        if (condition == null) {
+            throw BAD_GATE_INDEX.create();
+        }
+        String rawType = StringArgumentType.getString(context, "type");
+        GateCondition.Type type = GateCondition.Type.byName(rawType);
+        if (type == null) {
+            throw BAD_GATE_CONDITION.create();
+        }
+        condition.setType(type, value == null);
+        if (value != null) {
+            condition.setThreshold(value);
+        }
+        condition.setEnabled(true);
+        GateState gateRef = gate;
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + " condicion " + index + ": "
+                + condition.describe()), false);
+        return 1;
+    }
+
+    private static int gateThreshold(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        GateCondition condition = gate.condition(index);
+        if (condition == null) {
+            throw BAD_GATE_INDEX.create();
+        }
+        condition.setThreshold(IntegerArgumentType.getInteger(context, "value"));
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + " condicion " + index + ": "
+                + condition.describe()), false);
+        return 1;
+    }
+
+    private static int gateToggle(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        GateCondition condition = gate.condition(index);
+        if (condition == null) {
+            throw BAD_GATE_INDEX.create();
+        }
+        condition.setEnabled(!condition.enabled());
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + " condicion " + index + ": " + condition.describe()), false);
+        return 1;
+    }
+
+    private static int gateNegate(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        int index = IntegerArgumentType.getInteger(context, "index");
+        GateCondition condition = gate.condition(index);
+        if (condition == null) {
+            throw BAD_GATE_INDEX.create();
+        }
+        boolean value = BoolArgumentType.getBool(context, "value");
+        if (value && !gate.tier().supportsNot()) {
+            throw BAD_GATE_ARG.create();
+        }
+        condition.setNegate(value);
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + " condicion " + index + ": " + condition.describe()), false);
+        return 1;
+    }
+
+    private static int gateLogic(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        String mode = StringArgumentType.getString(context, "mode");
+        boolean and = mode.equalsIgnoreCase("and") || mode.equalsIgnoreCase("y");
+        if (and && !gate.tier().supportsAndOr()) {
+            throw BAD_GATE_ARG.create();
+        }
+        if (!and && !(mode.equalsIgnoreCase("or") || mode.equalsIgnoreCase("o"))) {
+            throw BAD_GATE_ARG.create();
+        }
+        gate.setUseAnd(and);
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + ": logica " + (gate.useAnd() ? "AND" : "OR") + "."), false);
+        return 1;
+    }
+
+    private static int gateAction(CommandContext<CommandSourceStack> context, @Nullable String param)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        GateAction.Type type = GateAction.Type.byName(StringArgumentType.getString(context, "type"));
+        if (type == null) {
+            throw BAD_GATE_ARG.create();
+        }
+        gate.action().setType(type);
+        if (type == GateAction.Type.SET_PORT_MODE) {
+            PortMode mode = param == null ? null : PortMode.byName(param);
+            if (mode == null) {
+                throw BAD_GATE_ARG.create();
+            }
+            gate.action().setMode(mode.id());
+        } else if (type == GateAction.Type.EMIT_REDSTONE && param != null) {
+            int power;
+            try {
+                power = Integer.parseInt(param);
+            } catch (NumberFormatException error) {
+                throw BAD_GATE_ARG.create();
+            }
+            gate.action().setPower(power);
+        }
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + ": accion " + gate.action().describe() + "."), false);
+        return 1;
+    }
+
+    private static int gateTimer(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        if (!gate.tier().supportsTimerLatch()) {
+            throw BAD_GATE_ARG.create();
+        }
+        String raw = StringArgumentType.getString(context, "value");
+        if (raw.equalsIgnoreCase("off") || raw.equalsIgnoreCase("0")) {
+            gate.setTimerEnabled(false);
+        } else {
+            int ticks;
+            try {
+                ticks = Integer.parseInt(raw);
+            } catch (NumberFormatException error) {
+                throw BAD_GATE_ARG.create();
+            }
+            if (ticks < 1 || ticks > 1_000_000) {
+                throw BAD_GATE_ARG.create();
+            }
+            gate.setTimerTicks(ticks);
+            gate.setTimerEnabled(true);
+        }
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + ": temporizador "
+                + (gate.timerEnabled() ? gate.timerTicks() + " ticks" : "apagado") + "."), false);
+        return 1;
+    }
+
+    private static int gateLatch(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        if (!gate.tier().supportsTimerLatch()) {
+            throw BAD_GATE_ARG.create();
+        }
+        String raw = StringArgumentType.getString(context, "value");
+        if (raw.equalsIgnoreCase("on")) {
+            gate.setLatchEnabled(true);
+        } else if (raw.equalsIgnoreCase("off")) {
+            gate.setLatchEnabled(false);
+        } else if (raw.equalsIgnoreCase("reset")) {
+            gate.setLatched(false);
+            gate.setActive(false);
+        } else {
+            throw BAD_GATE_ARG.create();
+        }
+        GateTarget target = gateTarget(context);
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + ": latch "
+                + (gate.latchEnabled() ? (gate.latched() ? "activo (memoria on)" : "activo") : "apagado") + "."), false);
+        return 1;
+    }
+
+    private static int gateFilter(CommandContext<CommandSourceStack> context, @Nullable String raw)
+        throws CommandSyntaxException {
+        GateState gate = installedGate(context);
+        GateTarget target = gateTarget(context);
+        if (raw == null) {
+            for (int i = 0; i < GateState.FILTER_SLOTS; i++) {
+                gate.filter().setItem(i, ItemStack.EMPTY);
+            }
+        } else {
+            String id = raw;
+            int slot = 0;
+            int hash = raw.indexOf('#');
+            if (hash >= 0) {
+                id = raw.substring(0, hash);
+                try {
+                    slot = Integer.parseInt(raw.substring(hash + 1));
+                } catch (NumberFormatException error) {
+                    throw BAD_GATE_ARG.create();
+                }
+            }
+            ResourceLocation key = ResourceLocation.tryParse(id);
+            if (key == null || !BuiltInRegistries.ITEM.containsKey(key)) {
+                throw BAD_ITEM_ID.create();
+            }
+            net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.get(key);
+            if (item == net.minecraft.world.item.Items.AIR) {
+                throw BAD_ITEM_ID.create();
+            }
+            ItemStack reference = new ItemStack(item);
+            gate.setFilterItem(reference, slot);
+        }
+        target.pipe().syncGateState();
+        GateEngine.evaluateNow(target.pipe(), target.face());
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Compuerta cara " + target.face().getName() + ": filtro fantasma actualizado."), false);
         return 1;
     }
 

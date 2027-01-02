@@ -155,6 +155,16 @@ public final class LinePipes {
     public static final RegistryObject<Item> PIPE_WRENCH = ITEMS.register("pipe_wrench",
         () -> new PipeWrenchItem(new Item.Properties().stacksTo(1)));
 
+    // --- Compuertas logicas H10-F1 (H9-F1): 4 tiers --------------------------
+    public static final RegistryObject<Item> COPPER_GATE = ITEMS.register("copper_gate",
+        () -> new GateItem(new Item.Properties().stacksTo(16), GateTier.COPPER));
+    public static final RegistryObject<Item> IRON_GATE = ITEMS.register("iron_gate",
+        () -> new GateItem(new Item.Properties().stacksTo(16), GateTier.IRON));
+    public static final RegistryObject<Item> GOLD_GATE = ITEMS.register("gold_gate",
+        () -> new GateItem(new Item.Properties().stacksTo(16), GateTier.GOLD));
+    public static final RegistryObject<Item> NETHERITE_GATE = ITEMS.register("netherite_gate",
+        () -> new GateItem(new Item.Properties().stacksTo(16), GateTier.NETHERITE));
+
     // --- Acoples de items H8-F1: T1 hasta 2x, T2 hasta 4x, T3 hasta 8x ------
     public static final RegistryObject<Item> ITEM_COUPLING_T1 = ITEMS.register("item_coupling_t1",
         () -> new CouplingItem(new Item.Properties(), false, 1));
@@ -366,6 +376,9 @@ public final class LinePipes {
     public static final RegistryObject<MenuType<AutoCraftingBenchMenu>> AUTO_CRAFTING_BENCH_MENU =
         MENUS.register("auto_crafting_bench", () -> IForgeMenuType.create(AutoCraftingBenchMenu::new));
 
+    public static final RegistryObject<MenuType<GateMenu>> GATE_MENU =
+        MENUS.register("gate", () -> IForgeMenuType.create(GateMenu::new));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("linepipes",
         () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.linepipes"))
@@ -399,6 +412,9 @@ public final class LinePipes {
                 }
                 output.accept(TEST_TANK_ITEM.get());
                 output.accept(AUTO_CRAFTING_BENCH_ITEM.get());
+                for (GateTier gateTier : GateTier.values()) {
+                    output.accept(gateItemFor(gateTier));
+                }
             })
             .build());
 
@@ -673,6 +689,17 @@ public final class LinePipes {
             case 2 -> LIQUID_COUPLING_T2.get();
             case 3 -> LIQUID_COUPLING_T3.get();
             default -> LIQUID_COUPLING_T4.get();
+        };
+    }
+
+    /** Gate item registered for a gate tier (H10-F1). */
+    public static Item gateItemFor(GateTier tier) {
+        GateTier normalized = tier == null ? GateTier.COPPER : tier;
+        return switch (normalized) {
+            case COPPER -> COPPER_GATE.get();
+            case IRON -> IRON_GATE.get();
+            case GOLD -> GOLD_GATE.get();
+            case NETHERITE -> NETHERITE_GATE.get();
         };
     }
 

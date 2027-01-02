@@ -6,6 +6,15 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y l
 
 La versión oficial está en `gradle.properties` (`mod_version`). Este archivo cuenta qué cambió en cada una.
 
+## [1.3.3] - 2027-01-02 (en progreso, Hito H10)
+
+### H10-F1 (H9-F1) - Compuerta instalable y cuatro tiers
+
+- Items `linepipes:{copper,iron,gold,netherite}_gate` con icono 16x16 propio, modelo de item, receta, tooltip y traducciones en `en_us`/`es_es`/`es_mx`. Se instalan con clic derecho sobre una cara de tuberia (o de un puerto) y se guardan en `PipeBlockEntity.Gates` por cara; Shift+clic con mano vacia o `/linepipes gate <pos> <cara> remove` devuelve exactamente un item del tier y nunca duplica; romper la tuberia devuelve cada compuerta instalada una vez.
+- `GateTier`: Cobre 1 condicion; Hierro 2 condiciones con AND/OR; Oro 4 condiciones con temporizador y latch; Netherita 8 condiciones con NOT y cables de senal (los campos y la validacion de servidor existen desde ya; F2-F3 los activan).
+- `GateState` persiste tier, condiciones, logica, accion, temporizador, latch, filtro fantasma de referencia (no consume items) y estado; `GateMenu`/`GateScreen` muestran y editan la configuracion con botones y 4 casillas fantasma; `/linepipes gate ... condition|threshold|toggle|negate|logic|action|timer|latch|filter|info` permiten configurar y probar.
+- Pruebas: `tools/test_h10f1.py` (11/11: estatico, recursos, instalacion por comando en 4 tiers, limites, rechazo de segunda compuerta, retiro sin duplicar, rotura, instalacion/retiro con item y GUI con bot, persistencia de configuracion al descargar/recargar chunk).
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

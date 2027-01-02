@@ -6,6 +6,10 @@ Las flechas de cada brazo marcan el sentido del flujo y cada **puerto de conexi�
 
 Versión actual: **1.3.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 
+## Hito 10 (v1.3.3, en progreso) – compuertas lógicas, controlador de recetas y autocrafter
+
+- **H10-F1 (H9-F1) compuertas instalables en 4 tiers:** items `copper_gate`, `iron_gate`, `gold_gate` y `netherite_gate` (Cobre 1 condición; Hierro 2 con AND/OR; Oro 4 + temporizador y latch; Netherita 8 + NOT y cables de señal). Se instalan con clic derecho en una cara de tubería/puerto, se abren con mano vacía y se retiran con Shift (o `/linepipes gate ... remove`) devolviendo su item sin duplicar. Configuración persistente en `Gates` (NBT) y GUI `GateMenu`/`GateScreen` con casillas fantasma de referencia.
+
 ## Parche 1.3.2 (2 ene 2027) – prioridad en los puertos de extracción
 
 - **Prioridad de extracción por cara:** la vista **Extracción** del puerto muestra la etiqueta `Prioridad` con botones `−`/`+` y rango 0..99, igual que Inserción, pero guarda su propio valor (`ExtractPriorities`) separado de `Priorities`; el orden de línea sigue existiendo solo en Inserción. Los mundos 1.3.1 sin `ExtractPriorities` cargan con extracción 0 sin cambiar su comportamiento.

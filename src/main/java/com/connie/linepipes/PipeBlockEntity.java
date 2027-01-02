@@ -51,6 +51,10 @@ public class PipeBlockEntity extends BlockEntity {
     private final Map<Direction, List<PortRule>> rules = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> extractFilters = new EnumMap<>(Direction.class);
     private final Map<Direction, PortFilter> insertFilters = new EnumMap<>(Direction.class);
+    /** Logic gates installed on each face (H10-F1), at most one per face. */
+    private final GateState[] gates = new GateState[6];
+    /** Per-face requester configuration (H10-F5). */
+    private final RequesterConfig[] requesters = new RequesterConfig[6];
     /** Buffer legado tipo tolva; se migra una vez a cargas retenidas (R11/paso 6). */
     private final PipeBuffer buffer = new PipeBuffer();
     /** Cargas reales en transito/retenidas; cada una pertenece solo a esta tuberia. */
@@ -130,7 +134,94 @@ public class PipeBlockEntity extends BlockEntity {
             rules.put(direction, new ArrayList<>());
             extractFilters.put(direction, new PortFilter(this::setChanged, PipeTier.COPPER.filterSlots()));
             insertFilters.put(direction, new PortFilter(this::setChanged, PipeTier.COPPER.filterSlots()));
+            requesters[direction.ordinal()] = new RequesterConfig();
         }
+    }
+
+    /** Gate installed on a face, or null when the face has none. */
+    @Nullable
+    public GateState gate(Direction direction) {
+        return gates[direction.ordinal()];
+    }
+
+    public boolean hasGate(Direction direction) {
+        return gates[direction.ordinal()] != null;
+    }
+
+    /** Installs a gate on a face; false when a gate already exists there. */
+    public boolean installGate(Direction direction, GateTier tier) {
+        int index = direction.ordinal();
+        if (gates[index] != null) {
+            return false;
+        }
+        gates[index] = new GateState(tier == null ? GateTier.COPPER : tier);
+        setChanged();
+        syncGateState();
+        return true;
+    }
+
+    /** Removes the gate of a face without dropping anything; returns its state. */
+    @Nullable
+    public GateState removeGate(Direction direction) {
+        int index = direction.ordinal();
+        GateState removed = gates[index];
+        if (removed == null) {
+            return null;
+        }
+        gates[index] = null;
+        setChanged();
+        GateEngine.onGateRemoved(this, direction, removed);
+        syncGateState();
+        return removed;
+    }
+
+    /** Uninstalls a gate and gives its item back to the player or drops it once. */
+    public boolean uninstallGate(Level level, Direction direction, @Nullable Player player) {
+        GateState removed = removeGate(direction);
+        if (removed == null) {
+            return false;
+        }
+        ItemStack stack = new ItemStack(LinePipes.gateItemFor(removed.tier()));
+        if (player != null && !level.isClientSide) {
+            boolean stored = player.getInventory().add(stack);
+            if (!stored && !stack.isEmpty()) {
+                Containers.dropItemStack(level, worldPosition.getX() + 0.5,
+                    worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+            }
+        } else {
+            Containers.dropItemStack(level, worldPosition.getX() + 0.5,
+                worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack);
+        }
+        return true;
+    }
+
+    /** Drops every installed gate item once (used when the pipe block is removed). */
+    public void dropGates(Level level, BlockPos pos) {
+        for (Direction direction : Direction.values()) {
+            GateState gate = gates[direction.ordinal()];
+            if (gate != null) {
+                gates[direction.ordinal()] = null;
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                    pos.getZ() + 0.5, new ItemStack(LinePipes.gateItemFor(gate.tier())));
+            }
+        }
+    }
+
+    /** Persists and tells clients the gate configuration changed. */
+    public void syncGateState() {
+        super.setChanged();
+        if (level instanceof ServerLevel server && server.isLoaded(worldPosition)) {
+            BlockState state = getBlockState();
+            server.sendBlockUpdated(worldPosition, state, state, 3);
+        }
+    }
+
+    public RequesterConfig requester(Direction direction) {
+        int index = direction.ordinal();
+        if (requesters[index] == null) {
+            requesters[index] = new RequesterConfig();
+        }
+        return requesters[index];
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, PipeBlockEntity pipe) {
@@ -1281,6 +1372,21 @@ public class PipeBlockEntity extends BlockEntity {
             filters.put(direction.getName(), faceTag);
         }
         tag.put("PortFilters", filters);
+
+        CompoundTag gateTag = new CompoundTag();
+        CompoundTag requesterTag = new CompoundTag();
+        for (Direction direction : Direction.values()) {
+            GateState gate = gates[direction.ordinal()];
+            if (gate != null) {
+                gateTag.put(direction.getName(), gate.save());
+            }
+            RequesterConfig requester = requesters[direction.ordinal()];
+            if (requester != null && requester.enabled()) {
+                requesterTag.put(direction.getName(), requester.save());
+            }
+        }
+        tag.put("Gates", gateTag);
+        tag.put("Requesters", requesterTag);
     }
 
     @Override
@@ -1469,5 +1575,29 @@ public class PipeBlockEntity extends BlockEntity {
         roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"));
         oxidationTicks = Math.max(0, tag.getInt("OxidationTicks"));
         goldWearCount = Math.max(0L, tag.getLong("GoldWear"));
+        for (int i = 0; i < 6; i++) {
+            gates[i] = null;
+        }
+        if (tag.contains("Gates", Tag.TAG_COMPOUND)) {
+            CompoundTag gateTag = tag.getCompound("Gates");
+            for (Direction direction : Direction.values()) {
+                if (gateTag.contains(direction.getName(), Tag.TAG_COMPOUND)) {
+                    gates[direction.ordinal()] = GateState.load(
+                        gateTag.getCompound(direction.getName()));
+                }
+            }
+        }
+        for (int i = 0; i < 6; i++) {
+            requesters[i] = new RequesterConfig();
+        }
+        if (tag.contains("Requesters", Tag.TAG_COMPOUND)) {
+            CompoundTag requesterTag = tag.getCompound("Requesters");
+            for (Direction direction : Direction.values()) {
+                if (requesterTag.contains(direction.getName(), Tag.TAG_COMPOUND)) {
+                    requesters[direction.ordinal()].load(
+                        requesterTag.getCompound(direction.getName()));
+                }
+            }
+        }
     }
 }
