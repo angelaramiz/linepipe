@@ -31,6 +31,13 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f3.py` (6/6: estatico + check_models, recursos, cable A->B, lampara, corte por cable del medio, restauracion, apagado en cadena, rechazo en tiers menores, ciclo de 3 compuertas/6 cables con 12 consultas <4 s y corte final).
 
 
+### H10-F4 (H9-F4) - Condicion de nivel por item o liquido
+
+- Condiciones `item_above`/`item_below` ("hay mas/menos de N de este item en el cofre") y `tank_above`/`tank_below` ("tanque por encima/debajo de X %") con frontera estricta. El item de referencia sale del filtro fantasma de la compuerta (4 casillas `ReferenceFilterSlot` que guardan una copia de 1 sin tocar el cursor ni consumir el stack del jugador) y, si esta vacio, de los mismos filtros fantasma del puerto de esa cara (`insertFilter`/`extractFilter`).
+- La GUI formatea el umbral en la etiqueta de la condicion y los botones `-`/`+` ajustan el porcentaje de 5 en 5 o el contador; `/linepipes gate ... condition|threshold|filter` equivalentes. `check_models.py` sigue en verde.
+- Pruebas: `tools/test_h10f4.py` (5/5: estatico, traducciones, item_above/item_below con frontera y conservacion, respaldo de filtro de puerto, nivel de tanque al 50 % y GUI con bot: filtro fantasma con 5 diamantes intactos y botones + 40->45->50).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

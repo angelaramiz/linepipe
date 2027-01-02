@@ -349,11 +349,12 @@
   "linepipes.gate.condition.tank_below": "Tank below %s%%",
   "linepipes.gate.condition.redstone_in": "Redstone input >=",
   "linepipes.gate.condition.items_passing": "Items passing >=",
-  "linepipes.gate.condition.item_above": "Item count >",
+  "linepipes.gate.condition.item_above": "Item count > %s",
   "linepipes.gate.condition.cable_signal": "Cable signal >=",
   "linepipes.jade.gate.idle": "State: Idle (off)",
   "linepipes.jade.gate.config": "Config: %s",
   "block.linepipes.signal_cable": "Signal Cable",
   "item.linepipes.signal_cable": "Signal Cable",
-  "linepipes.tooltip.signal_cable": "Netherite gates: carries the logic signal between gates; breaking it cuts the link."
+  "linepipes.tooltip.signal_cable": "Netherite gates: carries the logic signal between gates; breaking it cuts the link.",
+  "linepipes.gate.condition.item_below": "Item count < %s"
 }

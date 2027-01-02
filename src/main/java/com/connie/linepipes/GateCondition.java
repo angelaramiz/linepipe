@@ -15,6 +15,7 @@ public final class GateCondition {
         REDSTONE_IN("redstone_in", 1, "linepipes.gate.condition.redstone_in"),
         ITEMS_PASSING("items_passing", 1, "linepipes.gate.condition.items_passing"),
         ITEM_ABOVE("item_above", 64, "linepipes.gate.condition.item_above"),
+        ITEM_BELOW("item_below", 1, "linepipes.gate.condition.item_below"),
         CABLE_SIGNAL("cable_signal", 1, "linepipes.gate.condition.cable_signal");
 
         private final String id;
@@ -57,6 +58,7 @@ public final class GateCondition {
                 case "redstone", "redstone_in", "senal" -> REDSTONE_IN;
                 case "passing", "items", "pasando" -> ITEMS_PASSING;
                 case "item", "item_above", "level", "nivel" -> ITEM_ABOVE;
+                case "item_below", "level_below", "nivel_menos" -> ITEM_BELOW;
                 case "cable", "signal", "cable_signal" -> CABLE_SIGNAL;
                 default -> null;
             };

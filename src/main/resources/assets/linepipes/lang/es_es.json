@@ -349,11 +349,12 @@
   "linepipes.gate.condition.tank_below": "Tanque por debajo de %s%%",
   "linepipes.gate.condition.redstone_in": "Entrada de redstone >=",
   "linepipes.gate.condition.items_passing": "Ítems pasando >=",
-  "linepipes.gate.condition.item_above": "Cantidad del ítem >",
+  "linepipes.gate.condition.item_above": "Cantidad del ítem > %s",
   "linepipes.gate.condition.cable_signal": "Señal de cable >=",
   "linepipes.jade.gate.idle": "Estado: En reposo (apagada)",
   "linepipes.jade.gate.config": "Config: %s",
   "block.linepipes.signal_cable": "Cable de señal",
   "item.linepipes.signal_cable": "Cable de señal",
-  "linepipes.tooltip.signal_cable": "Compuertas Netherita: lleva la señal lógica entre compuertas; al romperlo se corta el enlace."
+  "linepipes.tooltip.signal_cable": "Compuertas Netherita: lleva la señal lógica entre compuertas; al romperlo se corta el enlace.",
+  "linepipes.gate.condition.item_below": "Cantidad del ítem < %s"
 }

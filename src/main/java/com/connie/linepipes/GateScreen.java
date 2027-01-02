@@ -101,8 +101,12 @@ public class GateScreen extends AbstractContainerScreen<GateMenu> {
                 ? all[ordinal] : GateCondition.Type.REDSTONE_IN;
             String prefix = menu.conditionEnabled(i) ? "" : "(off) ";
             String negate = menu.conditionNegated(i) ? "NOT " : "";
-            typeButtons.get(i).setMessage(Component.literal(prefix + negate
-                + Component.translatable(type.translation()).getString()));
+            String label = switch (type) {
+                case TANK_PERCENT_ABOVE, TANK_PERCENT_BELOW, ITEM_ABOVE, ITEM_BELOW ->
+                    Component.translatable(type.translation(), menu.threshold(i)).getString();
+                default -> Component.translatable(type.translation()).getString();
+            };
+            typeButtons.get(i).setMessage(Component.literal(prefix + negate + label));
             onButtons.get(i).setMessage(Component.translatable(menu.conditionEnabled(i)
                 ? "linepipes.gate.on" : "linepipes.gate.off"));
         }

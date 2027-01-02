@@ -240,12 +240,20 @@ final class GateEngine {
             case ITEMS_PASSING: {
                 return pipe.transitCount() >= Math.max(1, threshold);
             }
-            case ITEM_ABOVE: {
+            case ITEM_ABOVE:
+            case ITEM_BELOW: {
                 IItemHandler handler = itemHandler(level, neighborPos, face);
                 if (handler == null) {
                     return false;
                 }
                 ItemStack filter = gate.filterItem();
+                if (filter.isEmpty()) {
+                    // Mismos filtros fantasma del puerto de esa cara como respaldo.
+                    filter = pipe.insertFilter(face).getItem(0);
+                    if (filter.isEmpty()) {
+                        filter = pipe.extractFilter(face).getItem(0);
+                    }
+                }
                 if (filter.isEmpty()) {
                     return false;
                 }
@@ -256,7 +264,8 @@ final class GateEngine {
                         count += stack.getCount();
                     }
                 }
-                return count > threshold;
+                return condition.type() == GateCondition.Type.ITEM_ABOVE
+                    ? count > threshold : count < threshold;
             }
             case CABLE_SIGNAL: {
                 if (!gate.tier().supportsCables()) {
