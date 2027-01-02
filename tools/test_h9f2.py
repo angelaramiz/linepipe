@@ -207,12 +207,12 @@ def test_gui_buttons(rc, check):
         bot.cmd("BUTTON 5")
         red2 = bench_info(rc).get("redstone")
         bot.cmd("CLOSE")
-        ok = (opened.get("ok") and opened.get("slotCount") == 73
+        ok = (opened.get("ok") and opened.get("slotCount") == 52
               and plus1 == base_target + 1 and plus10 == plus1 + 10
               and minus1 == plus10 - 1 and minus10 == minus1 - 10
               and cont0 == "no" and cont1 == "si"
               and red0 == "on" and red1 == "off" and red2 == "ignore")
-        check("H9-F2 GUI botones: abrir banca (73 casillas), +1/+10/-1/-10 cambian objetivo, boton continuo alterna no->si, "
+        check("H9-F2 GUI botones: abrir banca (52 casillas), +1/+10/-1/-10 cambian objetivo, boton continuo alterna no->si, "
               "boton redstone cicla on->off->ignore",
               ok, f"open={opened.get('ok')} targets={base_target}/{plus1}/{plus10}/{minus1}/{minus10} "
                   f"cont={cont0}->{cont1} red={red0}->{red1}->{red2}")

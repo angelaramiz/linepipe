@@ -10,6 +10,7 @@ El blockstate de los bloques dinamicos es una unica variante proxy.
 Uso: python tools/gen_assets.py
 """
 
+import copy
 import os
 import sys
 
@@ -28,10 +29,12 @@ def write_models():
     MT.write_template("item_1x_core", {"frame": "frame", "glass": "glass"},
                       geometry["core"])
     for side in MT.DIRECTIONS:
+        arm = MT.enforce_arm_arrows({"elements": copy.deepcopy(geometry["arm"][side])},
+                                    side)["elements"]
         MT.write_template(
             f"item_1x_arm_{side}",
             {"frame": "frame", "side": "side", "cap": "cap"},
-            geometry["arm"][side])
+            arm)
 
     MT.proxy_blockstate("line_pipe")
     MT.update_bindings(

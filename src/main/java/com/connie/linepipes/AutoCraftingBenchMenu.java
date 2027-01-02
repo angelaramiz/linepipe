@@ -42,11 +42,11 @@ public class AutoCraftingBenchMenu extends AbstractContainerMenu {
     public static final int PATTERN_COUNT = 9;
     public static final int PREVIEW_INDEX = 9;
     public static final int INPUT_START = 10;
-    public static final int INPUT_COUNT = 9;
-    public static final int OUTPUT_START = 19;
-    public static final int OUTPUT_COUNT = 18;
-    public static final int PLAYER_START = 37;
-    public static final int PLAYER_END = 73;
+    public static final int INPUT_COUNT = 4;
+    public static final int OUTPUT_START = 14;
+    public static final int OUTPUT_COUNT = 2;
+    public static final int PLAYER_START = 16;
+    public static final int PLAYER_END = 52;
 
     public static final int BUTTON_TARGET_MINUS_10 = 0;
     public static final int BUTTON_TARGET_MINUS = 1;
@@ -54,6 +54,12 @@ public class AutoCraftingBenchMenu extends AbstractContainerMenu {
     public static final int BUTTON_TARGET_PLUS_10 = 3;
     public static final int BUTTON_CONTINUOUS = 4;
     public static final int BUTTON_REDSTONE = 5;
+    /** Protocolo del campo de texto del objetivo (mismo paquete que los botones). */
+    public static final int BUTTON_TARGET_DIRECT_MAX = 127;
+    public static final int BUTTON_TARGET_TEXT_DIGIT_BASE = 96;
+    public static final int BUTTON_TARGET_TEXT_BEGIN = 106;
+    public static final int BUTTON_TARGET_TEXT_COMMIT = 107;
+    private final StringBuilder targetTextBuffer = new StringBuilder();
 
     private final BlockPos pos;
     @Nullable
@@ -362,20 +368,52 @@ public class AutoCraftingBenchMenu extends AbstractContainerMenu {
             return false;
         }
         boolean handled = false;
-        switch (id) {
-            case BUTTON_TARGET_MINUS_10 -> handled = bench.setTarget(Math.max(1, bench.target() - 10));
-            case BUTTON_TARGET_MINUS -> handled = bench.setTarget(bench.target() - 1);
-            case BUTTON_TARGET_PLUS -> handled = bench.setTarget(bench.target() + 1);
-            case BUTTON_TARGET_PLUS_10 -> handled = bench.setTarget(bench.target() + 10);
-            case BUTTON_CONTINUOUS -> {
-                bench.setContinuous(!bench.continuous());
-                handled = true;
+        if (id < 0) {
+            // Valor directo 1..127 en un solo paquete de boton (validado y ajustado al rango).
+            if (id != Integer.MIN_VALUE) {
+                handled = bench.setTargetClamped(-id);
             }
-            case BUTTON_REDSTONE -> {
-                bench.cycleRedstoneMode();
-                handled = true;
+        } else if (id >= BUTTON_TARGET_TEXT_DIGIT_BASE
+                && id < BUTTON_TARGET_TEXT_DIGIT_BASE + 10) {
+            if (targetTextBuffer.length() < 10) {
+                targetTextBuffer.append((char) ('0' + (id - BUTTON_TARGET_TEXT_DIGIT_BASE)));
             }
-            default -> handled = false;
+            handled = true;
+        } else if (id == BUTTON_TARGET_TEXT_BEGIN) {
+            targetTextBuffer.setLength(0);
+            handled = true;
+        } else if (id == BUTTON_TARGET_TEXT_COMMIT) {
+            String text = targetTextBuffer.toString();
+            targetTextBuffer.setLength(0);
+            if (!text.isEmpty()) {
+                long parsed;
+                try {
+                    parsed = Long.parseLong(text);
+                } catch (NumberFormatException overflow) {
+                    parsed = AutoCraftingBenchBlockEntity.TARGET_MAX;
+                }
+                int clamped = (int) Math.max(AutoCraftingBenchBlockEntity.TARGET_MIN,
+                    Math.min(AutoCraftingBenchBlockEntity.TARGET_MAX, parsed));
+                handled = bench.setTargetClamped(clamped);
+            } else {
+                handled = true; // vacio: no cambia el valor
+            }
+        } else {
+            switch (id) {
+                case BUTTON_TARGET_MINUS_10 -> handled = bench.setTargetClamped(bench.target() - 10);
+                case BUTTON_TARGET_MINUS -> handled = bench.setTargetClamped(bench.target() - 1);
+                case BUTTON_TARGET_PLUS -> handled = bench.setTargetClamped(bench.target() + 1);
+                case BUTTON_TARGET_PLUS_10 -> handled = bench.setTargetClamped(bench.target() + 10);
+                case BUTTON_CONTINUOUS -> {
+                    bench.setContinuous(!bench.continuous());
+                    handled = true;
+                }
+                case BUTTON_REDSTONE -> {
+                    bench.cycleRedstoneMode();
+                    handled = true;
+                }
+                default -> handled = false;
+            }
         }
         if (handled) {
             syncData();

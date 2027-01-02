@@ -21,6 +21,42 @@ final class TransitItemRenderer {
     private TransitItemRenderer() {
     }
 
+    /**
+     * Tamano que ocupa un item en ItemDisplayContext.FIXED a escala 1 (0.5 bloque
+     * para modelos de bloque y para planos generados). */
+    static final float FIXED_ITEM_SIZE = 0.5F;
+    /** Margen de seguridad: el item ocupa como maximo el 70% de la abertura interior. */
+    static final float INNER_MARGIN = 0.70F;
+    /** Desplazamiento estable maximo por eje para separar cargas superpuestas (bloques). */
+    static final float JITTER = 0.045F;
+
+    /**
+     * Abertura interior libre (px) de cada grosor: minimo real entre el hueco del
+     * modelo de tuberia (item_{tag}_arm_*.json e0), el hueco del puerto 3D escalado
+     * por PipeGeoModels.scaleToThickness (4.2 px * 7.4/7.4..15.1) y el de los
+     * acoples de item/liquido escalados igual (4.2 px sobre 7.2/7.6 px de ancho).
+     * Valores 1x..8x: 4.000, 5.360, 6.687 y 8.345 px.
+     */
+    static float innerClearWidthPx(PipeThickness thickness) {
+        return switch (thickness) {
+            case NORMAL -> 4.000F;
+            case WIDE -> 5.360F;
+            case HUGE -> 6.687F;
+            case COLOSSAL -> 8.345F;
+            default -> 0.0F;
+        };
+    }
+
+    /** Escala del item para que quepa dentro de la abertura interior con margen. */
+    static float itemScale(PipeThickness thickness) {
+        float innerPx = innerClearWidthPx(thickness);
+        if (innerPx <= 0.0F) {
+            return 0.0F;
+        }
+        float sizeBlocks = innerPx / 16.0F * INNER_MARGIN;
+        return sizeBlocks / FIXED_ITEM_SIZE;
+    }
+
     static void render(PipeBlockEntity pipe, Level level, float partialTick, PoseStack pose,
                        MultiBufferSource buffer, int light, int overlay) {
         List<TransitCargo> cargos = pipe.transitSnapshot();
@@ -29,8 +65,7 @@ final class TransitItemRenderer {
         }
         ItemRenderer itemRenderer = Minecraft.getInstance().getItemRenderer();
         double now = level.getGameTime() + partialTick;
-        float factor = pipe.thickness().widthFactor();
-        float scale = 0.50F * Math.max(1.0F, Math.min(1.55F, factor));
+        float scale = itemScale(pipe.thickness());
         for (TransitCargo cargo : cargos) {
             if (cargo.stack.isEmpty()) {
                 continue;

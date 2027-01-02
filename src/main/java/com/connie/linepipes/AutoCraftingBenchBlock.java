@@ -148,6 +148,13 @@ public class AutoCraftingBenchBlock extends BaseEntityBlock {
                     pos.getZ() + 0.5, stack.copy());
             }
         }
+        // 1.3.1: los sobrantes de migracion aun no soltados caen tambien aqui, una sola vez.
+        for (ItemStack stack : bench.takePendingDrops()) {
+            if (!stack.isEmpty()) {
+                Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                    pos.getZ() + 0.5, stack.copy());
+            }
+        }
         bench.clearRealContents();
     }
 }

@@ -969,12 +969,14 @@ public class PipeBlockEntity extends BlockEntity {
         for (TransitCargo cargo : cargos) {
             transit.add(cargo);
         }
+        TransitPromises.bump();
         super.setChanged();
     }
 
     /** Añade una carga real; no usa buffer. */
     public void addTransit(TransitCargo cargo) {
         transit.add(cargo);
+        TransitPromises.bump();
         super.setChanged();
     }
 
@@ -1029,6 +1031,7 @@ public class PipeBlockEntity extends BlockEntity {
         }
         transit.clear();
         buffer.clear();
+        TransitPromises.bump();
         super.setChanged();
     }
 
@@ -1404,11 +1407,13 @@ public class PipeBlockEntity extends BlockEntity {
             }
         } else {
             if (tag.contains("Buffer", Tag.TAG_LIST)) {
-                buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), bufferCapacity());
+                // 1.3.1: sin tope fijo por tramo; los acumulados antiguos se migran completos.
+                buffer.load(tag.getList("Buffer", Tag.TAG_COMPOUND), Integer.MAX_VALUE);
             }
             // Migracion unica de mundos anteriores: PipeBuffer -> cargas retenidas.
             migrateLegacyBuffer();
         }
+        TransitPromises.bump();
         wirelessOwner = null;
         if (tag.contains("WirelessOwner", Tag.TAG_STRING)) {
             try {

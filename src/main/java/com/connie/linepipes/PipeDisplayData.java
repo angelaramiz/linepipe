@@ -49,6 +49,9 @@ public final class PipeDisplayData {
     public static final String TRANSIT_COUNT = "TransitCount";
     public static final String TRANSIT_HELD = "TransitHeld";
     public static final String TRANSIT_BLOCKED = "TransitBlocked";
+    public static final String TRANSIT_HELD_ITEM = "TransitHeldItem";
+    public static final String TRANSIT_HELD_ITEM_COUNT = "TransitHeldItemCount";
+    public static final String PORT_WAITING = "PortWaiting";
     public static final String PORTS = "Ports";
     // H5-F1: datos de la tuberia inalambrica.
     public static final String WIRELESS = "Wireless";
@@ -194,6 +197,8 @@ public final class PipeDisplayData {
         data.putInt(BUFFER_CAPACITY, pipe.bufferCapacity());
         int held = pipe.heldCount();
         int blocked = 0;
+        String heldItem = "";
+        int heldItemCount = 0;
         for (TransitCargo cargo : pipe.transitSnapshot()) {
             if (cargo.state == TransitCargo.State.HELD
                 && (cargo.hops >= PipeBlockEntity.maxTransitHops()
@@ -201,10 +206,21 @@ public final class PipeDisplayData {
                     && cargo.blockedEpoch == LineNetwork.topologyEpoch())) {
                 blocked++;
             }
+            if (cargo.state == TransitCargo.State.HELD && !cargo.stack.isEmpty()) {
+                String id = BuiltInRegistries.ITEM.getKey(cargo.stack.getItem()).toString();
+                if (heldItem.isEmpty()) {
+                    heldItem = id;
+                    heldItemCount = cargo.stack.getCount();
+                } else if (heldItem.equals(id)) {
+                    heldItemCount += cargo.stack.getCount();
+                }
+            }
         }
         data.putInt(TRANSIT_COUNT, pipe.transitCount());
         data.putInt(TRANSIT_HELD, held);
         data.putInt(TRANSIT_BLOCKED, blocked);
+        data.putString(TRANSIT_HELD_ITEM, heldItem);
+        data.putInt(TRANSIT_HELD_ITEM_COUNT, heldItemCount);
         int portCount = 0;
         for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
             if (pipe.hasPort(direction)) {
@@ -541,11 +557,14 @@ public final class PipeDisplayData {
                     .append(" [").append(WirelessLinks.reasonKey(reasonCode)).append("]\n");
             }
         }
-        out.append("Buffer: ").append(data.getInt(BUFFER_COUNT)).append('/')
-            .append(data.getInt(BUFFER_CAPACITY)).append('\n');
-        out.append("Transito: ").append(data.getInt(TRANSIT_COUNT))
-            .append(" items (retenidas: ").append(data.getInt(TRANSIT_HELD))
-            .append(", bloqueadas: ").append(data.getInt(TRANSIT_BLOCKED)).append(")\n");
+        out.append("Transito: ").append(data.getInt(TRANSIT_COUNT)).append(" items\n");
+        if (data.getInt(TRANSIT_HELD) > 0) {
+            out.append("Retenido: ").append(data.getInt(TRANSIT_HELD_ITEM_COUNT)).append("x ")
+                .append(data.getString(TRANSIT_HELD_ITEM)).append(" (destino lleno)\n");
+        }
+        if (data.getInt(TRANSIT_BLOCKED) > 0) {
+            out.append("Bloqueados: ").append(data.getInt(TRANSIT_BLOCKED)).append('\n');
+        }
         out.append("Puertos: ").append(data.getInt(PORTS));
         for (Component line : couplingLines(data)) {
             out.append('\n').append(line.getString());
@@ -667,6 +686,15 @@ public final class PipeDisplayData {
             ? PORT_KIND_ENDER : PORT_KIND_ITEM);
         data.putString(PORT_PIPE_TIER, pipeTier.id());
         data.putString(PORT_PIPE_THICKNESS, thickness.id());
+        int waiting = 0;
+        if (pipe.getLevel() instanceof ServerLevel server) {
+            PortMode effective = pipe.effectiveMode(server, face);
+            if (pipe.arrow(face) == FlowArrow.IN && effective.canPull()) {
+                waiting = TransitPromises.waitingFromOrigin(server, pipe.getBlockPos(),
+                    pipe.getBlockPos(), face.ordinal());
+            }
+        }
+        data.putInt(PORT_WAITING, waiting);
         return data;
     }
 
@@ -1006,6 +1034,11 @@ public final class PipeDisplayData {
         } else {
             lines.add(Component.translatable("linepipes.jade.port.limit.items", limit)
                 .withStyle(ChatFormatting.GRAY));
+        }
+        int waiting = data.getInt(PORT_WAITING);
+        if (waiting > 0) {
+            lines.add(Component.translatable("linepipes.jade.port.waiting", waiting)
+                .withStyle(ChatFormatting.YELLOW));
         }
         String kind = data.getString(PORT_PIPE_KIND);
         PipeTier pipeTier = PipeTier.byName(data.getString(PORT_PIPE_TIER));

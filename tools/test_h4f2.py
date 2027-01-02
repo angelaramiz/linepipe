@@ -87,7 +87,8 @@ def test_static_contract(check):
                    "appendServerData(CompoundTag data, BlockAccessor accessor)",
                    "appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config)",
                    '"linepipes.jade.metal_thickness"', '"linepipes.jade.capacity"',
-                   '"linepipes.jade.state_copper_waxed"', '"linepipes.jade.buffer"'):
+                   '"linepipes.jade.state_copper_waxed"', '"linepipes.jade.held"',
+                   '"linepipes.jade.blocked"'):
         if needle not in provider:
             problems.append(f"PipeJadeProvider sin {needle}")
     if "snownee." in display:
@@ -107,7 +108,8 @@ def test_static_contract(check):
         data = json.loads(read(os.path.join(ASSETS, "lang", lang + ".json")))
         for key in ("linepipes.jade.metal_thickness", "linepipes.jade.capacity",
                     "linepipes.jade.state_copper", "linepipes.jade.state_copper_waxed",
-                    "linepipes.jade.state_active", "linepipes.jade.buffer",
+                    "linepipes.jade.state_active", "linepipes.jade.held",
+                    "linepipes.jade.blocked", "linepipes.jade.port.waiting",
                     "linepipes.oxidation.none", "linepipes.oxidation.exposed",
                     "linepipes.oxidation.weathered", "linepipes.oxidation.oxidized"):
             if key not in data or not str(data[key]).strip():
@@ -152,7 +154,9 @@ def test_server_tooltip_data(rc, check):
     copper_ok = ("Metal: copper" in copper and "Grosor: 2x" in copper
                  and "Capacidad: 4 items/ciclo, 4 items/s" in copper
                  and "Estado: oxidacion exposed, encerada" in copper
-                 and "Buffer: 5/8" in copper and "Puertos: 2" in copper)
+                 and "Buffer" not in copper and "Transito: 5 items" in copper
+                 and "Retenido: 5x minecraft:iron_ingot (destino lleno)" in copper
+                 and "Puertos: 2" in copper)
     # Caso Netherita 8x: metal, grosor, capacidad 256/ciclo 512/s, estado activo y buffer 0/32.
     rc.cmd(f"setblock {pos(PIPE)} linepipes:netherite_line_pipe_8x")
     rc.cmd(f"linepipes arrow {pos(PIPE)} west in")
@@ -164,7 +168,8 @@ def test_server_tooltip_data(rc, check):
     netherite_ok = ("Metal: netherite" in netherite and "Grosor: 8x" in netherite
                     and "Capacidad: 256 items/ciclo, 512 items/s" in netherite
                     and "Estado: activa" in netherite
-                    and "Buffer: 0/32" in netherite and "Puertos: 2" in netherite)
+                    and "Buffer" not in netherite and "Retenido" not in netherite
+                    and "Transito: 0 items" in netherite and "Puertos: 2" in netherite)
     # Caso Cobre 1x oxidado con panal (sin oxidacion activa) para estado/velocidad.
     rc.cmd(f"setblock {pos(PIPE)} linepipes:line_pipe[oxidation=oxidized,waxed=false]")
     time.sleep(0.08)
@@ -172,10 +177,10 @@ def test_server_tooltip_data(rc, check):
     ox_ok = ("Metal: copper" in oxidized and "Grosor: 1x" in oxidized
              and "Capacidad: 1 items/ciclo, 0.25 items/s" in oxidized
              and "Estado: oxidacion oxidized, sin encerar" in oxidized
-             and "Buffer: 0/4" in oxidized)
+             and "Buffer" not in oxidized and "Retenido" not in oxidized)
     if not (copper_ok and netherite_ok and ox_ok):
         problems.append(f"copper={copper!r} netherite={netherite!r} oxidized={oxidized!r}")
-    check("H4-F2 datos de HUD: el contrato de Jade expone metal, grosor, capacidad, estado (oxidacion y encerado del Cobre) y ocupacion del buffer interno en 2x/8x/1x",
+    check("H4-F2 datos de HUD 1.3.1: el contrato de Jade expone metal, grosor, capacidad y estado sin la linea fija de Buffer interno; muestra Retenido solo si hay N>0 y bloqueados solo si >0",
           not problems, "; ".join(problems[:4]))
     return jade_loaded_1 or jade_loaded_2 or jade_loaded_3
 

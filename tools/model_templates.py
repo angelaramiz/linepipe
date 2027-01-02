@@ -28,6 +28,54 @@ DIRECTIONS = ("north", "south", "east", "west", "up", "down")
 OPPOSITE = {"north": "south", "south": "north", "west": "east", "east": "west",
             "up": "down", "down": "up"}
 
+# 1.3.1: esquinas reales de render (bits 0=from, 1=to), identicas a
+# PipeGeoModels.VERTICES. Oeste/este invierten Z respecto de FaceInfo; usarlas
+# evita que los generadores reintroduzcan las flechas invertidas de 1.3.0.
+MODEL_VERTICES = {
+    "down": [(0, 0, 1), (0, 0, 0), (1, 0, 0), (1, 0, 1)],
+    "up": [(0, 1, 0), (0, 1, 1), (1, 1, 1), (1, 1, 0)],
+    "north": [(1, 1, 0), (1, 0, 0), (0, 0, 0), (0, 1, 0)],
+    "south": [(0, 1, 1), (0, 0, 1), (1, 0, 1), (1, 1, 1)],
+    "west": [(0, 1, 1), (0, 0, 1), (0, 0, 0), (0, 1, 0)],
+    "east": [(1, 1, 0), (1, 0, 0), (1, 0, 1), (1, 1, 1)],
+}
+ARM_OUTWARD = {"north": (0, 0, -1), "south": (0, 0, 1), "east": (1, 0, 0),
+               "west": (-1, 0, 0), "up": (0, 1, 0), "down": (0, -1, 0)}
+
+
+def texture_up(face, lo, hi, rotation):
+    """Vector 3D de la flecha (punta en v=0) de una textura en una cara."""
+    top, bottom = [], []
+    for index in range(4):
+        j = (index + (rotation // 90)) % 4
+        bits = MODEL_VERTICES[face][index]
+        point = tuple((hi[k] if bits[k] else lo[k]) for k in range(3))
+        (top if j in (0, 3) else bottom).append(point)
+    vector = [sum(p[k] for p in top) / 2.0 - sum(p[k] for p in bottom) / 2.0
+              for k in range(3)]
+    return tuple((value > 1e-6) - (value < -1e-6) for value in vector)
+
+
+def enforce_arm_arrows(model, arm_side):
+    """Corrige a 180 los giros de las caras #side que no apunten hacia fuera.
+
+    Se usa al generar los brazos 1x y al escalar 2x/4x/8x desde 1x; si una
+    plantilla base vuelve a traer una rotacion invertida, el generador la
+    arregla en lugar de propagar el error.
+    """
+    if arm_side is None:
+        return model
+    target = ARM_OUTWARD[arm_side]
+    for element in model.get("elements", []):
+        lo, hi = element.get("from"), element.get("to")
+        for face, data in element.get("faces", {}).items():
+            if data.get("texture") != "#side":
+                continue
+            rotation = int(data.get("rotation", 0)) % 360
+            if texture_up(face, lo, hi, rotation) != target:
+                data["rotation"] = (rotation + 180) % 360
+    return model
+
 # Texturas reales del mod usadas como centinelas dentro de las plantillas.
 # Cada geometria declara su mapa ranura -> centinela; el cliente identifica el
 # quad por el nombre del sprite horneado y lo sustituye por la textura de la

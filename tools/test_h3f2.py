@@ -112,7 +112,7 @@ def test_static_contract(check):
         problems.append("PipeTransit no limita el round-robin local a Hierro")
     if "Integer.compare(b.priority, a.priority)" not in transit or "Integer.compare(a.order, b.order)" not in transit:
         problems.append("anillo sin prioridad/orden")
-    if "Long.compare(b.score, a.score)" not in transit or "bestDownstreamSink" not in transit:
+    if "Long.compare(b.score(), a.score())" not in transit or "bestDownstreamSink" not in transit:
         problems.append("otros metales perdieron el enrutamiento por score")
     for needle in ('tag.putInt("RoundRobinTurn", roundRobinTurn)',
                    'roundRobinTurn = Math.max(0, tag.getInt("RoundRobinTurn"))'):

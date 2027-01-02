@@ -298,5 +298,8 @@
   "linepipes.message.bench_redstone_invalid": "Modo de redstone inválido: ignore, on u off.",
   "linepipes.message.bench_target_set": "Objetivo de la banca: %s.",
   "linepipes.message.bench_redstone_set": "Modo de redstone de la banca: %s.",
-  "linepipes.message.bench_continuous_set": "Modo continuo de la banca: %s."
+  "linepipes.message.bench_continuous_set": "Modo continuo de la banca: %s.",
+  "linepipes.jade.held": "Retenido: %s× %s (destino lleno)",
+  "linepipes.jade.blocked": "Bloqueados: %s",
+  "linepipes.jade.port.waiting": "Esperando entrega (%s en camino)"
 }

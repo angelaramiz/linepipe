@@ -24,6 +24,7 @@ public final class LinePipesConfig {
     public static final int DEFAULT_MAX_TRANSIT_HOPS = 1024;
     public static final int DEFAULT_MAX_SINK_SCAN_HOPS = 1024;
     public static final int DEFAULT_MAX_SINK_SCAN_NODES = 16384;
+    public static final int DEFAULT_PROMISE_TIMEOUT_TICKS = 24000;
     public static final int DEFAULT_IRON_OXIDATION_TICKS = IronOxidation.TICKS_PER_STAGE;
     public static final int DEFAULT_GOLD_ITEMS_PER_STAGE = 100_000;
     public static final int DEFAULT_GOLD_FLUID_PER_STAGE = 1_000_000;
@@ -36,6 +37,7 @@ public final class LinePipesConfig {
     public static final ForgeConfigSpec.IntValue MAX_TRANSIT_HOPS;
     public static final ForgeConfigSpec.IntValue MAX_SINK_SCAN_HOPS;
     public static final ForgeConfigSpec.IntValue MAX_SINK_SCAN_NODES;
+    public static final ForgeConfigSpec.IntValue PROMISE_TIMEOUT_TICKS;
     public static final ForgeConfigSpec.IntValue IRON_OXIDATION_TICKS;
     public static final ForgeConfigSpec.IntValue GOLD_ITEMS_PER_STAGE;
     public static final ForgeConfigSpec.IntValue GOLD_FLUID_PER_STAGE;
@@ -56,6 +58,10 @@ public final class LinePipesConfig {
             .comment("Tope de nodos visitados por cada rastreo de sumideros/ruta (evita lag en redes densas).",
                 "Por defecto 16384.")
             .defineInRange("maxSinkScanNodes", DEFAULT_MAX_SINK_SCAN_NODES, 256, MAX_NODES);
+        PROMISE_TIMEOUT_TICKS = builder
+            .comment("Ticks maximos que una promesa de entrega huerfana puede seguir retenida",
+                "antes de cancelarse y soltar la carga junto a la tuberia. Por defecto 24000 (20 min).")
+            .defineInRange("promiseTimeoutTicks", DEFAULT_PROMISE_TIMEOUT_TICKS, 20, 1_000_000);
         builder.pop();
         builder.comment("Oxidacion del hierro (herrumbre) y raspado. Solo afecta al tier Hierro.")
             .push("oxidation");
@@ -111,6 +117,15 @@ public final class LinePipesConfig {
             return Math.max(1, MAX_SINK_SCAN_NODES.get());
         } catch (RuntimeException ignored) {
             return DEFAULT_MAX_SINK_SCAN_NODES;
+        }
+    }
+
+    /** Tiempo maximo de una promesa huerfana antes de soltar la carga (ticks). */
+    public static int promiseTimeoutTicks() {
+        try {
+            return Math.max(20, PROMISE_TIMEOUT_TICKS.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_PROMISE_TIMEOUT_TICKS;
         }
     }
 

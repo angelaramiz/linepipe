@@ -71,14 +71,18 @@ TIERS = [
      "items": 32, "slots": 15, "rows": 3, "cols": 5},
 ]
 
-# Esquinas de cada cara en el orden de FaceInfo de Minecraft 1.20.1 (-1 = min, +1 = max).
+# Esquinas de cada cara en el orden real de render de PipeGeoModels.VERTICES
+# (1.3.1): oeste/este llevan la Z invertida respecto de FaceInfo. Los puertos,
+# acoples y brazos de tuberia se dibujan con esta tabla; usarla mal hacia que
+# las flechas de west/east parecieran correctas en el validador y salieran
+# invertidas en el juego. (-1 = min, +1 = max).
 FACE_CORNERS = {
     "down": [(-1, -1, 1), (-1, -1, -1), (1, -1, -1), (1, -1, 1)],
     "up": [(-1, 1, -1), (-1, 1, 1), (1, 1, 1), (1, 1, -1)],
     "north": [(1, 1, -1), (1, -1, -1), (-1, -1, -1), (-1, 1, -1)],
     "south": [(-1, 1, 1), (-1, -1, 1), (1, -1, 1), (1, 1, 1)],
-    "west": [(-1, 1, -1), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1)],
-    "east": [(1, 1, 1), (1, -1, 1), (1, -1, -1), (1, 1, -1)],
+    "west": [(-1, 1, 1), (-1, -1, 1), (-1, -1, -1), (-1, 1, -1)],
+    "east": [(1, 1, -1), (1, -1, -1), (1, -1, 1), (1, 1, 1)],
 }
 NORMALS = {
     "down": (0, -1, 0), "up": (0, 1, 0), "north": (0, 0, -1),

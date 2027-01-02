@@ -480,7 +480,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(PortBreak::onLeftClick);
         LinePipesNetwork.register();
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);
-        LOGGER.info("LinePipes 1.3.0 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, familia unica de tuberias Ender T1-T5 sin metal, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba, banca automatica 3x3 y Jade opcional cargados.");
+        LOGGER.info("LinePipes 1.3.1 listo: 4 tiers x 4 grosores, puertos, buffer interno, adaptador, familia unica de tuberias Ender T1-T5 sin metal, tuberias de liquidos multi-canal 1x-16x (Tier 1-5, canales 1/2/4/6/9), tanque de prueba, banca automatica 3x3 (4 entrada / 2 salida) y Jade opcional cargados.");
     }
 
     /** Block item registered for a pipe tier at 1x. */

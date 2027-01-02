@@ -89,7 +89,10 @@ def scaled_template(template, arm_side, factor):
                 else:
                     scaled = 8.0 + (value - 8.0) * factor_perp
                 coords[index] = round(scaled, 3)
-    return model
+    # 1.3.1: garantiza que las flechas #side de los brazos generados apunten
+    # hacia fuera (oeste/este incluidos) aunque la plantilla 1x de origen venga
+    # con una rotacion invertida.
+    return MT.enforce_arm_arrows(model, arm_side)
 
 
 def stretch_icon(src, dst, factor):

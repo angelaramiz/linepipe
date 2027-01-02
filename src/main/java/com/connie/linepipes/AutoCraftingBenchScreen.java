@@ -2,6 +2,7 @@ package com.connie.linepipes;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -26,8 +27,12 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
 
     private Button continuousButton;
     private Button redstoneButton;
+    private EditBox targetEdit;
+    private int pendingTarget = -1;
+    private long pendingSince;
 
     private void press(int id) {
+        pendingTarget = -1;
         if (this.minecraft != null && this.minecraft.gameMode != null) {
             this.minecraft.gameMode.handleInventoryButtonClick(this.menu.containerId, id);
         }
@@ -56,6 +61,147 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         continuousButton = addRenderableWidget(Button.builder(Component.empty(),
                 b -> press(AutoCraftingBenchMenu.BUTTON_CONTINUOUS))
             .bounds(x + 132, y + 186, 94, 16).build());
+        targetEdit = new EditBox(this.font, x + 68, y + 167, 40, 14,
+            Component.translatable("linepipes.bench.target"));
+        targetEdit.setBordered(false);
+        targetEdit.setTextColor(TITLE_COLOR);
+        targetEdit.setTextColorUneditable(TITLE_COLOR);
+        targetEdit.setMaxLength(10);
+        targetEdit.setFilter(text -> text.isEmpty() || text.matches("\\d{1,10}"));
+        targetEdit.setValue(Integer.toString(menu.target()));
+        targetEdit.setResponder(text -> centerTargetEdit());
+        addRenderableWidget(targetEdit);
+        centerTargetEdit();
+    }
+
+    /** Centra el numero del objetivo dentro de la caja entre los botones -10/-1/+1/+10. */
+    private void centerTargetEdit() {
+        if (targetEdit == null) {
+            return;
+        }
+        int center = leftPos + 92;
+        String value = targetEdit.getValue();
+        int width = Math.max(10, font.width(value) + 2);
+        targetEdit.setX(center - width / 2);
+        targetEdit.setY(topPos + 167);
+        targetEdit.setWidth(width);
+    }
+
+    private void focusTargetEdit() {
+        if (targetEdit == null) {
+            return;
+        }
+        pendingTarget = -1;
+        setFocused(targetEdit);
+        targetEdit.setFocused(true);
+        targetEdit.moveCursorToEnd();
+    }
+
+    private int clampTargetText(String raw) {
+        long parsed;
+        try {
+            parsed = Long.parseLong(raw.trim());
+        } catch (NumberFormatException overflow) {
+            return AutoCraftingBenchBlockEntity.TARGET_MAX;
+        }
+        if (parsed < AutoCraftingBenchBlockEntity.TARGET_MIN) {
+            return AutoCraftingBenchBlockEntity.TARGET_MIN;
+        }
+        if (parsed > AutoCraftingBenchBlockEntity.TARGET_MAX) {
+            return AutoCraftingBenchBlockEntity.TARGET_MAX;
+        }
+        return (int) parsed;
+    }
+
+    /** Manda el objetivo por el mismo paquete de boton que -10/-1/+1/+10. */
+    private void sendTargetValue(int value) {
+        if (this.minecraft == null || this.minecraft.gameMode == null) {
+            return;
+        }
+        int container = this.menu.containerId;
+        if (value <= AutoCraftingBenchMenu.BUTTON_TARGET_DIRECT_MAX) {
+            this.minecraft.gameMode.handleInventoryButtonClick(container, -value);
+            return;
+        }
+        this.minecraft.gameMode.handleInventoryButtonClick(container,
+            AutoCraftingBenchMenu.BUTTON_TARGET_TEXT_BEGIN);
+        for (char digit : Integer.toString(value).toCharArray()) {
+            this.minecraft.gameMode.handleInventoryButtonClick(container,
+                AutoCraftingBenchMenu.BUTTON_TARGET_TEXT_DIGIT_BASE + (digit - '0'));
+        }
+        this.minecraft.gameMode.handleInventoryButtonClick(container,
+            AutoCraftingBenchMenu.BUTTON_TARGET_TEXT_COMMIT);
+    }
+
+    private void confirmTargetText() {
+        if (targetEdit == null) {
+            return;
+        }
+        String raw = targetEdit.getValue().trim();
+        int value = raw.isEmpty() ? menu.target() : clampTargetText(raw);
+        if (!raw.isEmpty()) {
+            sendTargetValue(value);
+            pendingTarget = value;
+            pendingSince = System.currentTimeMillis();
+        }
+        targetEdit.setValue(Integer.toString(value));
+        setFocused(null);
+        targetEdit.setFocused(false);
+        centerTargetEdit();
+    }
+
+    private void cancelTargetText() {
+        if (targetEdit == null) {
+            return;
+        }
+        targetEdit.setValue(Integer.toString(menu.target()));
+        setFocused(null);
+        targetEdit.setFocused(false);
+        centerTargetEdit();
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (targetEdit != null && targetEdit.isFocused()) {
+            if (keyCode == 256) { // Esc cancela y restaura
+                cancelTargetText();
+                return true;
+            }
+            if (keyCode == 257 || keyCode == 335) { // Enter confirma
+                confirmTargetText();
+                return true;
+            }
+            // Mientras el campo tiene foco ninguna tecla cierra la GUI (E), mueve al
+            // jugador, cambia la hotbar ni suelta el item bajo el cursor.
+            targetEdit.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (targetEdit != null && targetEdit.isFocused()) {
+            targetEdit.charTyped(codePoint, modifiers);
+            return true;
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (targetEdit != null) {
+            boolean inside = mouseX >= leftPos + 65 && mouseX <= leftPos + 120
+                && mouseY >= topPos + 164 && mouseY <= topPos + 184;
+            if (inside) {
+                focusTargetEdit();
+                return true;
+            }
+            if (targetEdit.isFocused()) {
+                confirmTargetText();
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     private void updateButtons() {
@@ -65,6 +211,23 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         }
         if (redstoneButton != null) {
             redstoneButton.setMessage(this.menu.redstoneMode().label());
+        }
+        if (targetEdit != null && !targetEdit.isFocused()) {
+            int shown = menu.target();
+            if (pendingTarget >= 0) {
+                if (shown == pendingTarget) {
+                    pendingTarget = -1;
+                } else if (System.currentTimeMillis() - pendingSince > 1500L) {
+                    pendingTarget = -1;
+                } else {
+                    shown = pendingTarget;
+                }
+            }
+            String wanted = Integer.toString(shown);
+            if (!wanted.equals(targetEdit.getValue())) {
+                targetEdit.setValue(wanted);
+            }
+            centerTargetEdit();
         }
     }
 
@@ -97,7 +260,7 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
 
         graphics.drawString(font, Component.translatable("linepipes.bench.pattern"),
             x + AutoCraftingBenchMenu.PATTERN_X,
-            y + AutoCraftingBenchMenu.PATTERN_Y + 3 * 18 + 1, LABEL_COLOR, false);
+            y + AutoCraftingBenchMenu.PATTERN_Y + 3 * 18 + 4, LABEL_COLOR, false);
         graphics.drawString(font, Component.translatable("linepipes.bench.input"),
             x + AutoCraftingBenchMenu.INPUT_X, y + AutoCraftingBenchMenu.INPUT_Y - 11,
             LABEL_COLOR, false);
@@ -108,12 +271,14 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
         graphics.drawString(font, Component.literal(">"),
             x + 82, y + 41, TITLE_COLOR, false);
 
-        // Estado y barra de progreso arriba a la derecha.
-        int sx = x + 122;
-        int sy = y + 18;
+        // Estado y barra de progreso arriba a la derecha, debajo del titulo.
+        // La columna empieza en x=136 para no solapar las etiquetas largas de
+        // la izquierda (patron/entrada/salida) en ningun idioma.
+        int sx = x + 136;
+        int sy = y + 30;
         BenchStatus status = menu.status();
         String statusText = status.label().getString();
-        int maxWidth = imageWidth - 122 - 8;
+        int maxWidth = imageWidth - 136 - 8;
         if (font.width(statusText) > maxWidth) {
             statusText = font.plainSubstrByWidth(statusText, maxWidth - 3) + "...";
         }
@@ -123,7 +288,7 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
 
         int barX = sx;
         int barY = sy + 16;
-        int barW = imageWidth - 122 - 12;
+        int barW = imageWidth - 136 - 12;
         int barH = 7;
         graphics.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, 0xFF373737);
         graphics.fill(barX, barY, barX + barW, barY + barH, 0xFF5A5A5A);
@@ -154,13 +319,11 @@ public class AutoCraftingBenchScreen extends AbstractContainerScreen<AutoCraftin
 
         graphics.drawString(font, this.menu.redstoneMode().label(), sx, infoY + 22,
             LABEL_COLOR, false);
-        // Caja del objetivo entre los botones -/+ del objetivo.
+        // Caja del objetivo entre los botones -/+ del objetivo (el numero es un EditBox).
         int targetX = x + 68;
         int targetY = y + 166;
         graphics.fill(targetX - 1, targetY - 1, targetX + 49, targetY + 17, 0xFF373737);
         graphics.fill(targetX, targetY, targetX + 48, targetY + 16, 0xFF8B8B8B);
-        graphics.drawCenteredString(font, Component.literal(Integer.toString(menu.target())),
-            targetX + 24, targetY + 4, 0xFF1F4E8C);
 
         for (Slot slot : this.menu.slots) {
             int slotX = x + slot.x;

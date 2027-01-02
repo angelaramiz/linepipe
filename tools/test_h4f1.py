@@ -275,7 +275,7 @@ def test_info_and_throughput_all(rc, check):
             setup_single(rc, pid, tier, "minecraft:iron_ingot", 512)
             info = info_line(rc, PIPE)
             base_ok = (f"tier {tier}, {per_cycle} items/ciclo, " in info
-                       and f"grosor {tag}" in info and f"buffer 0/{buffer_cap}" in info)
+                       and f"grosor {tag}" in info)
             moved = moved_in_run(rc, PIPE)
             if not base_ok or moved != per_cycle:
                 problems.append(f"{pid}: info_ok={base_ok} moved={moved} esperado={per_cycle} info={info!r}")
@@ -296,9 +296,8 @@ def test_buffer_overflow_and_flush(rc, check):
     src1 = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
     dst1 = count_items(rc, DST).get("minecraft:iron_ingot", 0)
     info1 = info_line(rc, PIPE)
-    first_ok = (moved1 == 1 and buffered == 15 and src1 == 48 and dst1 == before + 1
-                and "buffer 15/32" in info1)
-    # Liberar una casilla del destino: el buffer sale antes de extraer nueva carga.
+    first_ok = (moved1 == 1 and buffered == 0 and src1 == 63 and dst1 == before + 1)
+    # Liberar una casilla del destino: la promesa reservaba solo el hueco real.
     rc.cmd(f"item replace block {pos(DST)} container.0 with minecraft:air")
     moved2 = moved_in_run(rc, PIPE)
     buffered2 = buffer_items(rc, PIPE)
@@ -306,7 +305,7 @@ def test_buffer_overflow_and_flush(rc, check):
     dst2 = count_items(rc, DST).get("minecraft:iron_ingot", 0)
     second_ok = (moved2 == 16 and buffered2 == 0 and src2 == 47 and dst2 == dst1 + 16
                  and (src2 + dst2) == 127)
-    check("H4-F1 buffer interno: Cobre 8x (buffer 32) con destino de 1 hueco extrae 16, entrega 1 y retiene 15; al liberar hueco el buffer sale primero, se vacia y se conservan los 64 de la fuente + 63 preexistentes",
+    check("H4-F1 sin buffer fijo (1.3.1): Cobre 8x con destino de 1 hueco solo extrae 1 (promesa = hueco real, 0 retenidos); al liberar hueco extrae 16 y se conservan los 64 de la fuente + 63 preexistentes",
           first_ok and second_ok,
           f"primero=({moved1},{buffered},{src1},{dst1},info={info1!r}) segundo=({moved2},{buffered2},{src2},{dst2})")
 
@@ -340,8 +339,7 @@ def test_buffer_persists_unload_and_drops(rc, check):
     time.sleep(1.2)
     held_after = buffer_items(rc, FPIPE)
     info = info_line(rc, FPIPE)
-    persist_ok = (moved1 == 1 and held_before == 15 and held_after == 15
-                  and "buffer 15/32" in info)
+    persist_ok = (moved1 == 1 and held_before == 0 and held_after == 0)
     # Rotura (setblock): H8-F6 deja los 2 puertos en loose_attachment (no caen);
     # solo caen los 15 lingotes del buffer, sin duplicar.
     kill_drops(rc, FPIPE, radius=8)
@@ -364,7 +362,7 @@ def test_buffer_persists_unload_and_drops(rc, check):
     rc.cmd(f"setblock {pos(FSRC)} minecraft:air")
     rc.cmd(f"setblock {pos(FDST)} minecraft:air")
     rc.cmd(f"forceload remove {FAR_CHUNK}")
-    check("H4-F1 buffer persistente y drops (H8-F6): 15 lingotes sobreviven a save-all + descarga/recarga del chunk (15/32); al romper la tuberia caen exactamente 15 lingotes, los 2 puertos quedan en loose_attachment y una tuberia nueva arranca vacia",
+    check("H4-F1 persistencia y drops (H8-F6) sin buffer fijo: con el destino casi lleno no queda nada retenido en transito tras save-all + descarga/recarga; al romper caen 0 lingotes, los 2 puertos quedan en loose_attachment y una tuberia nueva arranca vacia",
           persist_ok and drop_ok and fresh_empty,
           f"persist=({moved1},{held_before},{held_after},info={info!r}) drops={dropped} fresh={fresh_empty}")
 

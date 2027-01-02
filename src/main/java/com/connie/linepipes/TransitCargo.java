@@ -85,6 +85,50 @@ final class TransitCargo {
     /** Version de topologia en la que se bloqueo por limite de saltos. */
     long blockedEpoch = Long.MIN_VALUE;
 
+    /* Promesa de entrega (1.3.1): contrato puerto extraccion -> puerto insercion concreto. */
+    @Nullable
+    UUID promiseId;
+    @Nullable
+    BlockPos promiseDestPos;
+    @Nullable
+    String promiseDestDimension;
+    int promiseDestFace = -1;
+    @Nullable
+    BlockPos promiseOriginPos;
+    @Nullable
+    String promiseOriginDimension;
+    int promiseOriginFace = -1;
+    long promiseCreatedTick;
+
+    boolean hasPromise() {
+        return promiseId != null && promiseDestPos != null && promiseDestDimension != null
+            && promiseDestFace >= 0;
+    }
+
+    void clearPromise() {
+        promiseId = null;
+        promiseDestPos = null;
+        promiseDestDimension = null;
+        promiseDestFace = -1;
+        promiseCreatedTick = 0L;
+        // Se conserva el origen (puerto de extraccion) para la siguiente promesa.
+    }
+
+    void copyPromiseFrom(TransitCargo source, boolean freshId, long now) {
+        if (!source.hasPromise()) {
+            clearPromise();
+            return;
+        }
+        promiseId = freshId ? UUID.randomUUID() : source.promiseId;
+        promiseDestPos = source.promiseDestPos == null ? null : source.promiseDestPos.immutable();
+        promiseDestDimension = source.promiseDestDimension;
+        promiseDestFace = source.promiseDestFace;
+        promiseOriginPos = source.promiseOriginPos == null ? null : source.promiseOriginPos.immutable();
+        promiseOriginDimension = source.promiseOriginDimension;
+        promiseOriginFace = source.promiseOriginFace;
+        promiseCreatedTick = freshId ? now : source.promiseCreatedTick;
+    }
+
     TransitCargo(UUID id, ItemStack stack, State state) {
         this.id = id;
         this.stack = stack;
@@ -114,6 +158,14 @@ final class TransitCargo {
         other.arrivedFromDimension = arrivedFromDimension;
         other.retryTick = retryTick;
         other.blockedEpoch = blockedEpoch;
+        other.promiseId = promiseId;
+        other.promiseDestPos = promiseDestPos;
+        other.promiseDestDimension = promiseDestDimension;
+        other.promiseDestFace = promiseDestFace;
+        other.promiseOriginPos = promiseOriginPos;
+        other.promiseOriginDimension = promiseOriginDimension;
+        other.promiseOriginFace = promiseOriginFace;
+        other.promiseCreatedTick = promiseCreatedTick;
         return other;
     }
 
@@ -153,6 +205,20 @@ final class TransitCargo {
         }
         tag.putLong("RetryTick", retryTick);
         tag.putLong("BlockedEpoch", blockedEpoch);
+        if (hasPromise()) {
+            CompoundTag promise = new CompoundTag();
+            promise.putUUID("Id", promiseId);
+            promise.putLong("DestPos", promiseDestPos.asLong());
+            promise.putString("DestDim", promiseDestDimension);
+            promise.putInt("DestFace", promiseDestFace);
+            if (promiseOriginPos != null) {
+                promise.putLong("OriginPos", promiseOriginPos.asLong());
+                promise.putString("OriginDim", promiseOriginDimension == null ? "" : promiseOriginDimension);
+                promise.putInt("OriginFace", promiseOriginFace);
+            }
+            promise.putLong("CreatedTick", promiseCreatedTick);
+            tag.put("Promise", promise);
+        }
         return tag;
     }
 
@@ -194,6 +260,25 @@ final class TransitCargo {
         cargo.retryTick = tag.getLong("RetryTick");
         cargo.blockedEpoch = tag.contains("BlockedEpoch", CompoundTag.TAG_LONG)
             ? tag.getLong("BlockedEpoch") : Long.MIN_VALUE;
+        if (tag.contains("Promise", CompoundTag.TAG_COMPOUND)) {
+            CompoundTag promise = tag.getCompound("Promise");
+            if (promise.hasUUID("Id") && promise.contains("DestPos", CompoundTag.TAG_LONG)
+                && promise.contains("DestDim", CompoundTag.TAG_STRING)) {
+                cargo.promiseId = promise.getUUID("Id");
+                cargo.promiseDestPos = BlockPos.of(promise.getLong("DestPos"));
+                cargo.promiseDestDimension = promise.getString("DestDim");
+                cargo.promiseDestFace = promise.getInt("DestFace");
+                if (promise.contains("OriginPos", CompoundTag.TAG_LONG)) {
+                    cargo.promiseOriginPos = BlockPos.of(promise.getLong("OriginPos"));
+                    cargo.promiseOriginDimension = promise.getString("OriginDim");
+                    cargo.promiseOriginFace = promise.getInt("OriginFace");
+                }
+                cargo.promiseCreatedTick = promise.getLong("CreatedTick");
+                if (!cargo.hasPromise()) {
+                    cargo.clearPromise();
+                }
+            }
+        }
         return cargo;
     }
 }

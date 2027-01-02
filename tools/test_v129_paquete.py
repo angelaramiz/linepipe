@@ -49,18 +49,16 @@ def read(path):
 def test_static_docs(check):
     trans = read(os.path.join(JAVA_DIR, "PipeTransit.java"))
     problems = []
-    for needle in ("splitForThinnerPipe", "bufferCapacity()", "TransitCargo remainder",
-                   "remainder.retryTick = now + 1L", "copyWithCount(count - limit)",
-                   "countable.add(remainder.id)"):
+    for needle in ("splitForThinnerPipe", "sin buffer fijo", "TransitPromises.setPromise"):
         if needle not in trans:
             problems.append(f"PipeTransit sin {needle}")
     docs = read(README) + read(DISENO) + read(CHANGELOG)
     low = docs.lower()
-    if "parte" not in low or "buffer" not in low or "4/8/16/32" not in docs:
-        problems.append("documentacion sin regla de particion por capacidad destino (4/8/16/32)")
-    if "sin perder ni duplicar" not in low and "sin perdida ni duplicado" not in low:
+    if "sin buffer fijo" not in low and "sin tope artificial" not in low:
+        problems.append("documentacion sin regla 1.3.1 sin buffer fijo por tramo")
+    if "sin perder ni duplicar" not in low and "sin perdida ni duplicado" not in low and "sin pérdida ni duplicado" not in low:
         problems.append("documentacion sin garantia sin perder ni duplicar")
-    check("v1.2.9-3 estatico/docs: paquete mayor que la capacidad del tubo destino se parte en trozos <= bufferCapacity (4/8/16/32) con resto HELD y sin perdida ni duplicado",
+    check("v1.3.1-3 estatico/docs: sin buffer fijo por tramo; la carga viaja entera con promesa al espacio real reservado, sin perder ni duplicar",
           not problems, "; ".join(problems[:6]))
 
 
@@ -110,23 +108,20 @@ def test_adapter_flow(rc, check):
     dst1 = count_items(rc, dst).get("minecraft:iron_ingot", 0)
     body1, held1, total1 = transit_summary(rc, A)
     src1 = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
-    split_ok = (src1 == 0 and dst1 == 4 and total1 == 28 and held1 == 28
-                and "held" in body1 and "Count: 28b" in body1)
-    seq = [first]
-    for _ in range(7):
-        seq.append(run_force(rc, A))
+    # 1.3.1: sin buffer ni particion fija; los 32 viajan enteros con su promesa.
+    whole_ok = (src1 == 0 and dst1 == 32 and total1 == 0 and held1 == 0)
+    for _ in range(2):
+        run_force(rc, A)
         time.sleep(0.06)
     dst_final = count_items(rc, dst).get("minecraft:iron_ingot", 0)
     src_final = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
     body_end, held_end, total_end = transit_summary(rc, A)
-    # No debe quedar nada retenido ni duplicado en A/B; 4+4*7=32 entregados.
-    ok = (net_ok and split_ok and seq[0] == 4 and all(x == 4 for x in seq)
-          and dst_final == 32 and src_final == 0 and total_end == 0
-          and count_items(rc, (2, 100, 0)).get("minecraft:iron_ingot", 0) == 0
+    ok = (net_ok and whole_ok and first >= 32 and dst_final == 32 and src_final == 0
+          and total_end == 0 and count_items(rc, (2, 100, 0)).get("minecraft:iron_ingot", 0) == 0
           and count_items(rc, b_pipe).get("minecraft:iron_ingot", 0) == 0)
-    check("v1.2.9-3 Adaptador Netherita 8x -> 1x: paquete de 32 se parte en trozos de 4 (buffer 1x); 1er pulso entrega 4 y retiene 28 HELD en origen; 8 pulsos entregan 32/32 sin perder ni duplicar",
+    check("v1.3.1-3 Adaptador Netherita 8x -> 1x sin buffer fijo: los 32 lingotes viajan enteros con promesa y se entregan 32/32 sin perder ni duplicar",
           ok, f"net={net_ok} info={info.splitlines()[:2]} first={first} dst1={dst1} src1={src1} "
-              f"A1=held{held1}/total{total1} seq={seq} final={dst_final} src={src_final} "
+              f"A1=held{held1}/total{total1} final={dst_final} src={src_final} "
               f"Afin=held{held_end}/total{total_end} body={body1[:240]!r}")
 
 
@@ -147,21 +142,19 @@ def test_coupling_flow(rc, bot, check):
     dst1 = count_items(rc, dst).get("minecraft:iron_ingot", 0)
     body1, held1, total1 = transit_summary(rc, A)
     src1 = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
-    split_ok = (src1 == 0 and dst1 == 4 and total1 == 28 and held1 == 28
-                and "held" in body1 and "Count: 28b" in body1)
-    seq = [first]
-    for _ in range(7):
-        seq.append(run_force(rc, A))
+    whole_ok = (src1 == 0 and dst1 == 32 and total1 == 0 and held1 == 0)
+    for _ in range(2):
+        run_force(rc, A)
         time.sleep(0.06)
     dst_final = count_items(rc, dst).get("minecraft:iron_ingot", 0)
     src_final = count_items(rc, SRC).get("minecraft:iron_ingot", 0)
     body_end, held_end, total_end = transit_summary(rc, A)
-    ok = (net_ok and split_ok and seq[0] == 4 and all(x == 4 for x in seq)
-          and dst_final == 32 and src_final == 0 and total_end == 0)
-    check("v1.2.9-3 Acople T3 Netherita 8x -> Netherita 1x: paquete de 32 se parte en trozos de 4; 1er pulso entrega 4 y retiene 28 HELD; 8 pulsos entregan 32/32 sin perder ni duplicar",
+    ok = (net_ok and whole_ok and first >= 32 and dst_final == 32 and src_final == 0
+          and total_end == 0)
+    check("v1.3.1-3 Acople T3 Netherita 8x -> Netherita 1x sin buffer fijo: los 32 lingotes viajan enteros con promesa y se entregan 32/32 sin perder ni duplicar",
           ok, f"net={net_ok} coupl={coupling_bytes(rc, A)}/{coupling_bytes(rc, b_pipe)} "
               f"info={info.splitlines()[:2]} first={first} dst1={dst1} src1={src1} "
-              f"A1=held{held1}/total{total1} seq={seq} final={dst_final} src={src_final} "
+              f"A1=held{held1}/total{total1} final={dst_final} src={src_final} "
               f"Afin=held{held_end}/total{total_end} body={body1[:240]!r}")
 
 

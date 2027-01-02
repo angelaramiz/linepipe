@@ -227,7 +227,7 @@
             16,
             16
           ],
-          "rotation": 90
+          "rotation": 270
         },
         "east": {
           "texture": "#inner",
@@ -270,7 +270,7 @@
             16,
             16
           ],
-          "rotation": 270
+          "rotation": 90
         },
         "west": {
           "texture": "#inner",

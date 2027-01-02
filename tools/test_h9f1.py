@@ -135,7 +135,7 @@ def craft_wait(rc, p=BENCH, count=1):
 def static_checks(check):
     problems = []
     definition = read("AutoCraftingBenchDefinition.java")
-    for needle in ('new AutoCraftingBenchDefinition(\n        "base", 10, 9, 9, 64, 18, 1)',
+    for needle in ('new AutoCraftingBenchDefinition(\n        "base", 10, 9, 4, 64, 2, 1)',
                    "craftTicks", "ingredientCapacity", "outputSlots"):
         if needle not in definition:
             problems.append(f"AutoCraftingBenchDefinition sin {needle[:30]}")
@@ -146,7 +146,7 @@ def static_checks(check):
         problems.append("LinePipes tiene variantes por tier de banca")
     for needle in ("AUTO_CRAFTING_BENCH", "AUTO_CRAFTING_BENCH_ITEM", "AUTO_CRAFTING_BENCH_ENTITY",
                    "AUTO_CRAFTING_BENCH_MENU", "output.accept(AUTO_CRAFTING_BENCH_ITEM.get())",
-                   "LinePipes 1.3.0 listo"):
+                   "LinePipes 1.3.1 listo"):
         if needle not in lp:
             problems.append(f"LinePipes sin {needle}")
     be = read("AutoCraftingBenchBlockEntity.java")
@@ -155,7 +155,8 @@ def static_checks(check):
                    "RecipeManager", "isSpecial()", "instanceof CustomRecipe",
                    "getRemainingItems(craftInput)", "ItemStack.isSameItemSameTags",
                    "insertInputSlot", "extractItem", "input.size() + output.size()",
-                   "canAcceptOutputs", "setPatternSlot", "acceptsIngredient"):
+                   "canAcceptOutputs", "setPatternSlot", "acceptsIngredient",
+                   "PendingDrops", "StorageVersion", "migrateLegacy", "takePendingDrops"):
         if needle not in be and needle != "Es propio producto":
             problems.append(f"AutoCraftingBenchBlockEntity sin {needle}")
     menu = read("AutoCraftingBenchMenu.java")
@@ -171,8 +172,8 @@ def static_checks(check):
         if needle not in block:
             problems.append(f"AutoCraftingBenchBlock sin {needle}")
     props = open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8").read()
-    if "mod_version=1.3.0" not in props:
-        problems.append("gradle.properties sin mod_version=1.3.0")
+    if "mod_version=1.3.1" not in props:
+        problems.append("gradle.properties sin mod_version=1.3.1")
     toml = open(os.path.join(ROOT, "src", "main", "resources", "META-INF", "mods.toml"),
                 encoding="utf-8").read().lower()
     if "banca autom" not in toml and "crafting bench" not in toml:
@@ -184,8 +185,8 @@ def static_checks(check):
     out = (result.stdout or "") + (result.stderr or "")
     if result.returncode != 0 or "OK:" not in out:
         problems.append("check_models fallo: " + out[-240:])
-    check("H9-F1 estatico: una sola banca (sin tiers), definicion base 10 ticks/9 entrada/64 por ingrediente/18 salida, "
-          "cuadricula fantasma 3x3, separacion entrada/salida, RecipeManager, CheckType fantasma, version 1.3.0, check_models OK",
+    check("H9-F1 estatico: una sola banca (sin tiers), definicion base 10 ticks/4 entrada/64 por ingrediente/2 salida, "
+          "cuadricula fantasma 3x3, separacion entrada/salida, RecipeManager, CheckType fantasma, migracion 1.3.0, version 1.3.1, check_models OK",
           not problems, "; ".join(problems[:8]))
 
 
@@ -216,7 +217,7 @@ def test_recipes_status_and_datapack(rc, check):
                  and nbt_items(rc, BENCH, "Input") == {}
                  and pat.get("minecraft:oak_planks", 0) == 2
                  and shaped_info.get("receta") == "minecraft:stick"
-                 and shaped_info.get("salidas") == "18" and shaped_info.get("entradas") == "9")
+                 and shaped_info.get("salidas") == "2" and shaped_info.get("entradas") == "4")
     # Receta sin forma (tronco -> tablones) y resultado multiple 4.
     reset_bench(rc)
     ignore_redstone(rc)
@@ -229,7 +230,8 @@ def test_recipes_status_and_datapack(rc, check):
                     and shapeless_info.get("receta") == "minecraft:oak_planks"
                     and nbt_items(rc, BENCH, "Input") == {})
     # Receta de datapack + /reload; luego se quita y se revalida.
-    dp = "/var/tmp/opencode/server/world/datapacks/h9f1test"
+    server_dir = os.environ.get("LINEPIPES_SERVER_DIR", "/var/tmp/opencode/server")
+    dp = os.path.join(server_dir, "world", "datapacks", "h9f1test")
     recipe_dir = os.path.join(dp, "data", "h9f1test", "recipes")
     os.makedirs(recipe_dir, exist_ok=True)
     with open(os.path.join(recipe_dir, "two_emeralds.json"), "w", encoding="utf-8") as handle:
@@ -289,7 +291,7 @@ def test_atomic_limits_and_remainders(rc, check):
     reset_bench(rc)
     ignore_redstone(rc)
     set_pattern(rc, {0: "minecraft:oak_planks", 3: "minecraft:oak_planks"})
-    out_full = [(0, "minecraft:stick", 62)] + [(i, "minecraft:cobblestone", 64) for i in range(1, 18)]
+    out_full = [(0, "minecraft:stick", 62), (1, "minecraft:cobblestone", 64)]
     set_output(rc, out_full)
     set_input(rc, [(0, "minecraft:oak_planks", 4)])
     time.sleep(0.8)
@@ -302,23 +304,22 @@ def test_atomic_limits_and_remainders(rc, check):
     partial_out = nbt_items(rc, BENCH, "Output")
     partial_ok = (partial_out.get("minecraft:stick", 0) == 70
                   and nbt_items(rc, BENCH, "Input") == {})
-    # Pastel: resultado no apilable + 3 cubetas restantes como contenedores.
+    # Restos contenedores: bloque de miel (4 botellas en 2x2 -> 1 bloque de miel +
+    # 4 botellas de cristal restantes) ocupan exactamente las 2 casillas de salida.
     reset_bench(rc)
     ignore_redstone(rc)
-    pattern = {0: "minecraft:milk_bucket", 1: "minecraft:milk_bucket", 2: "minecraft:milk_bucket",
-               3: "minecraft:sugar", 4: "minecraft:egg", 5: "minecraft:sugar",
-               6: "minecraft:wheat", 7: "minecraft:wheat", 8: "minecraft:wheat"}
+    pattern = {0: "minecraft:honey_bottle", 1: "minecraft:honey_bottle",
+               3: "minecraft:honey_bottle", 4: "minecraft:honey_bottle"}
     set_pattern(rc, pattern)
-    set_input(rc, [(0, "minecraft:milk_bucket", 1), (1, "minecraft:milk_bucket", 1),
-                   (2, "minecraft:milk_bucket", 1), (3, "minecraft:sugar", 2),
-                   (4, "minecraft:egg", 1), (5, "minecraft:wheat", 3)])
-    wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:cake", 0) == 1, 4.0)
+    set_input(rc, [(0, "minecraft:honey_bottle", 4)])
+    wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:honey_block", 0) == 1, 4.0)
     cake_out = nbt_items(rc, BENCH, "Output")
-    cake_ok = (cake_out.get("minecraft:cake", 0) == 1 and cake_out.get("minecraft:bucket", 0) == 3
+    cake_ok = (cake_out.get("minecraft:honey_block", 0) == 1
+               and cake_out.get("minecraft:glass_bottle", 0) == 4
                and nbt_items(rc, BENCH, "Input") == {})
     ok = missing_ok and resume_ok and full_ok and partial_ok and cake_ok
     check("H9-F1 atomico: faltan ingredientes espera y reanuda; salida llena con espacio parcial no consume ni duplica; "
-          "al liberar espacio caben los 4 palos exactos (70 total); pastel no apilable + 3 cubetas restantes salen por la salida",
+          "al liberar espacio caben los 4 palos exactos (70 total); bloque de miel + 4 botellas de cristal restantes salen por las 2 casillas",
           ok, f"missing={missing_ok} resume={resume_ok} full={full_ok} partial={partial_ok}/{partial_out} cake={cake_ok}/{cake_out}")
 
 
@@ -518,19 +519,19 @@ def test_gui_ghost_manual(rc, check):
         baseline = player_items(rc)
         opened = bot.cmd(f"OPEN {pos(BENCH)} 1")
         slots0 = bot.cmd("STATE").get("slots") or {}
-        count_ok = opened.get("ok") and opened.get("slotCount") == 73
+        count_ok = opened.get("ok") and opened.get("slotCount") == 52
         preview_ok = slots0.get("9") == "stick x4"
         # PICKUP con cursor (diamante) sobre fantasma 0: copia 1 y no toca inventario.
-        r1 = bot.cmd("CLICK_AT 37 0")  # main slot 0 = diamantes
+        r1 = bot.cmd("CLICK_AT 16 0")  # main slot 0 = diamantes (menu 16)
         r2 = bot.cmd("CLICK_MODE 0 0 0")  # fantasma 0
-        r3 = bot.cmd("CLICK_AT 37 0")  # devolver cursor
+        r3 = bot.cmd("CLICK_AT 16 0")  # devolver cursor
         pat1 = nbt_items(rc, BENCH, "Pattern")
         inv1 = player_items(rc)
         pickup_ok = pat1.get("minecraft:diamond", 0) == 1 and inv1 == baseline
         # Clic derecho con cursor sobre otra casilla tambien copia 1.
-        bot.cmd("CLICK_AT 38 0")
+        bot.cmd("CLICK_AT 17 0")
         bot.cmd("CLICK_MODE 4 1 0")
-        bot.cmd("CLICK_AT 38 0")
+        bot.cmd("CLICK_AT 17 0")
         pat2 = pattern_slots(rc)
         right_ok = pat2.get(4) == ("minecraft:oak_planks", 1) and player_items(rc) == baseline
         # QUICK_MOVE sobre fantasma lo borra sin tocar inventario.
@@ -547,7 +548,7 @@ def test_gui_ghost_manual(rc, check):
             noops[name] = (pattern_slots(rc).get(4) == ("minecraft:oak_planks", 1)
                            and player_items(rc) == baseline)
         # Shift-clic jugador -> entrada real (tablones) y vuelta.
-        shift_in = bot.cmd("SHIFT_AT 38")
+        shift_in = bot.cmd("SHIFT_AT 17")
         wait_for(lambda: player_items(rc).get("minecraft:oak_planks", 0) == 0
                  and nbt_items(rc, BENCH, "Input").get("minecraft:oak_planks", 0) == 8, 2.5)
         inv_after_shift = player_items(rc)
@@ -557,16 +558,16 @@ def test_gui_ghost_manual(rc, check):
         inv_back = player_items(rc)
         input_back = nbt_items(rc, BENCH, "Input")
         # Rechazo de ajeno desde GUI: dirt nunca entra a la entrada.
-        bot.cmd("CLICK_AT 39 0")
+        bot.cmd("CLICK_AT 18 0")
         bot.cmd("CLICK_AT 10 0")
-        bot.cmd("CLICK_AT 39 0")
+        bot.cmd("CLICK_AT 18 0")
         wait_for(lambda: nbt_items(rc, BENCH, "Input") == {} and player_items(rc) == baseline, 2.0)
         foreign_gui = (nbt_items(rc, BENCH, "Input") == {} and player_items(rc) == baseline)
         # Retirar producto a mano de la salida.
         set_output(rc, [(0, "minecraft:stick", 8)])
         wait_for(lambda: nbt_items(rc, BENCH, "Output").get("minecraft:stick", 0) == 8, 1.5)
-        bot.cmd("CLICK_AT 19 0")
-        bot.cmd("CLICK_AT 41 0")
+        bot.cmd("CLICK_AT 14 0")
+        bot.cmd("CLICK_AT 20 0")
         wait_for(lambda: nbt_items(rc, BENCH, "Output") == {}
                  and player_items(rc).get("minecraft:stick", 0) == 8, 2.5)
         inv_take = player_items(rc)
@@ -577,7 +578,7 @@ def test_gui_ghost_manual(rc, check):
         set_input(rc, [(0, "minecraft:oak_planks", 4)])
         time.sleep(0.25)
         bot.cmd("CLICK_AT 10 0")
-        bot.cmd("CLICK_AT 42 0")
+        bot.cmd("CLICK_AT 21 0")
         wait_for(lambda: nbt_items(rc, BENCH, "Input") == {}
                  and player_items(rc).get("minecraft:oak_planks", 0) == 12, 2.5)
         inv_left = player_items(rc)
@@ -592,7 +593,7 @@ def test_gui_ghost_manual(rc, check):
               and input_after_shift.get("minecraft:oak_planks", 0) == 8
               and inv_back == baseline and input_back == {}
               and foreign_gui and take_ok and change_ok and ground == {})
-        check("H9-F1 GUI: 73 casillas, vista previa; fantasmas PICKUP izq/der copia 1, QUICK_MOVE borra, SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT no-op, inventario intacto; "
+        check("H9-F1 GUI: 52 casillas (4 entrada, 2 salida), vista previa; fantasmas PICKUP izq/der copia 1, QUICK_MOVE borra, SWAP/CLONE/THROW/PICKUP_ALL/QUICK_CRAFT no-op, inventario intacto; "
               "shift-clic a entrada y vuelta, rechazo de ajenos, retiro manual de salida, cambio de receta con sobrantes recuperables, sin drops",
               ok, f"open={count_ok}/{opened.get('slotCount')} preview={preview_ok} pickup={pickup_ok} right={right_ok} quick={quick_ok} "
                   f"noops={noops} shift={inv_after_shift}/{input_after_shift} back={inv_back}/{input_back} foreign={foreign_gui} "

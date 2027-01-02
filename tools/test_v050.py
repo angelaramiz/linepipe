@@ -135,9 +135,10 @@ def bot_available():
 class PortBot:
     """Cliente de pruebas que abre la pantalla del puerto y pulsa sus controles."""
 
-    def __init__(self):
+    def __init__(self, name=BOT_NAME):
+        self.name = name
         self.proc = subprocess.Popen(
-            ["node", BOT_SCRIPT, "127.0.0.1", "25565", BOT_NAME],
+            ["node", BOT_SCRIPT, "127.0.0.1", "25565", name],
             cwd=BOT_DIR, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
         line = self._read(15000)

@@ -130,6 +130,29 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         return currentIcon;
     }
 
+    private static void addTransitLines(ITooltip tooltip, CompoundTag data) {
+        int held = data.getInt(PipeDisplayData.TRANSIT_HELD);
+        if (held > 0) {
+            int count = data.getInt(PipeDisplayData.TRANSIT_HELD_ITEM_COUNT);
+            if (count <= 0) {
+                count = held;
+            }
+            String itemId = data.getString(PipeDisplayData.TRANSIT_HELD_ITEM);
+            Component itemName = Component.empty();
+            ResourceLocation key = ResourceLocation.tryParse(itemId);
+            if (key != null) {
+                itemName = new ItemStack(BuiltInRegistries.ITEM.get(key)).getHoverName();
+            }
+            tooltip.add(Component.translatable("linepipes.jade.held", count, itemName)
+                .withStyle(ChatFormatting.GOLD));
+        }
+        int blocked = data.getInt(PipeDisplayData.TRANSIT_BLOCKED);
+        if (blocked > 0) {
+            tooltip.add(Component.translatable("linepipes.jade.blocked", blocked)
+                .withStyle(ChatFormatting.RED));
+        }
+    }
+
     @Override
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         CompoundTag data = accessor.getServerData();
@@ -280,17 +303,7 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                         outPeers, reason).withStyle(ChatFormatting.GOLD));
                 }
             }
-            tooltip.add(Component.translatable("linepipes.jade.buffer",
-                data.getInt(PipeDisplayData.BUFFER_COUNT),
-                data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));
-            if (data.getInt(PipeDisplayData.TRANSIT_COUNT) > 0) {
-                tooltip.add(Component.translatable("linepipes.jade.transit",
-                    data.getInt(PipeDisplayData.TRANSIT_COUNT),
-                    data.getInt(PipeDisplayData.TRANSIT_HELD),
-                    data.getInt(PipeDisplayData.TRANSIT_BLOCKED)).withStyle(
-                    data.getInt(PipeDisplayData.TRANSIT_BLOCKED) > 0
-                        ? ChatFormatting.RED : ChatFormatting.AQUA));
-            }
+            addTransitLines(tooltip, data);
             for (Component line : PipeDisplayData.couplingLines(data)) {
                 tooltip.add(line);
             }
@@ -339,17 +352,7 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             tooltip.add(Component.translatable("linepipes.jade.state_active",
                 data.getInt(PipeDisplayData.PORTS)).withStyle(ChatFormatting.GRAY));
         }
-        tooltip.add(Component.translatable("linepipes.jade.buffer",
-            data.getInt(PipeDisplayData.BUFFER_COUNT),
-            data.getInt(PipeDisplayData.BUFFER_CAPACITY)).withStyle(ChatFormatting.AQUA));
-        if (data.getInt(PipeDisplayData.TRANSIT_COUNT) > 0) {
-            tooltip.add(Component.translatable("linepipes.jade.transit",
-                data.getInt(PipeDisplayData.TRANSIT_COUNT),
-                data.getInt(PipeDisplayData.TRANSIT_HELD),
-                data.getInt(PipeDisplayData.TRANSIT_BLOCKED)).withStyle(
-                data.getInt(PipeDisplayData.TRANSIT_BLOCKED) > 0
-                    ? ChatFormatting.RED : ChatFormatting.AQUA));
-        }
+        addTransitLines(tooltip, data);
         for (Component line : PipeDisplayData.couplingLines(data)) {
             tooltip.add(line);
         }

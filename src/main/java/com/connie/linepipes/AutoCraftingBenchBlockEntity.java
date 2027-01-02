@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.StackedContents;
 import net.minecraft.world.inventory.CraftingContainer;
@@ -60,6 +61,11 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
     public static final int DATA_CONTINUOUS = 7;
     public static final int DATA_REDSTONE_POWERED = 8;
     public static final int DATA_COUNT = 9;
+    /** Version NBT con 4 entrada / 2 salida y PendingDrops (1.3.1). */
+    private static final int STORAGE_VERSION = 2;
+    /** Rango valido del objetivo de existencias (sincronizado como short). */
+    public static final int TARGET_MIN = 1;
+    public static final int TARGET_MAX = 32767;
 
     private final AutoCraftingBenchDefinition definition = AutoCraftingBenchDefinition.BASE;
     private final BenchPattern pattern;
@@ -68,6 +74,8 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
     private final BenchItemHandler handler = new BenchItemHandler();
     private final LazyOptional<IItemHandler> itemCapability = LazyOptional.of(() -> handler);
     private final PatternCraftingInput craftInput = new PatternCraftingInput();
+    /** 1.3.0: sobrantes de la migracion a 4/2 que aun no se han soltado al suelo. */
+    private final List<ItemStack> pendingDrops = new ArrayList<>();
 
     @Nullable
     private Recipe<CraftingContainer> recipe;
@@ -482,6 +490,7 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
     }
 
     private void tick(ServerLevel level, BlockPos pos) {
+        dropPending(level, pos);
         ensureRecipe(level);
         boolean powered = level.getBestNeighborSignal(pos) > 0;
         boolean working = false;
@@ -616,13 +625,19 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
     // --- Ajustes --------------------------------------------------------------
 
     public boolean setTarget(int value) {
-        if (value < 1) {
+        if (value < TARGET_MIN || value > TARGET_MAX) {
             return false;
         }
         target = value;
         invalidateStockCache();
         markChanged();
         return true;
+    }
+
+    /** Ajusta al rango valido en lugar de rechazar (campo de texto de la GUI). */
+    public boolean setTargetClamped(int value) {
+        int clamped = Math.max(TARGET_MIN, Math.min(TARGET_MAX, value));
+        return setTarget(clamped);
     }
 
     public void cycleRedstoneMode() {
@@ -906,6 +921,7 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
         for (int i = 0; i < output.size(); i++) {
             output.set(i, ItemStack.EMPTY);
         }
+        pendingDrops.clear();
         invalidateStockCache();
         markChanged();
     }
@@ -1059,7 +1075,136 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
         }
     }
 
-    // --- NBT ---------------------------------------------------------------
+    // --- NBT y migracion 1.3.0 (9/18 -> 4/2) -------------------------------
+
+    private record SlotStack(int slot, ItemStack stack) {
+    }
+
+    private static int stackLimit(ItemStack stack) {
+        return Math.max(1, Math.min(64, stack.getMaxStackSize()));
+    }
+
+    /** Agrega una pila agrupando por tipo+NBT hasta el tope real de cada item. */
+    private static void addMerged(List<ItemStack> out, ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return;
+        }
+        ItemStack remaining = stack.copy();
+        for (ItemStack existing : out) {
+            if (remaining.isEmpty()) {
+                break;
+            }
+            if (ItemStack.isSameItemSameTags(existing, remaining)) {
+                int room = stackLimit(existing) - existing.getCount();
+                if (room > 0) {
+                    int move = Math.min(room, remaining.getCount());
+                    existing.grow(move);
+                    remaining.shrink(move);
+                }
+            }
+        }
+        while (!remaining.isEmpty()) {
+            int take = Math.min(stackLimit(remaining), remaining.getCount());
+            out.add(remaining.copyWithCount(take));
+            remaining.shrink(take);
+        }
+    }
+
+    private static List<ItemStack> collapse(List<SlotStack> entries) {
+        List<SlotStack> sorted = new ArrayList<>(entries);
+        sorted.sort(Comparator.comparingInt(SlotStack::slot));
+        List<ItemStack> merged = new ArrayList<>();
+        for (SlotStack entry : sorted) {
+            addMerged(merged, entry.stack());
+        }
+        return merged;
+    }
+
+    /** Coloca en las ranuras agrupando con lo compatible; devuelve lo que no cupo. */
+    private static ItemStack placeInSlots(NonNullList<ItemStack> slots, ItemStack stack) {
+        ItemStack remaining = stack.copy();
+        for (int i = 0; i < slots.size() && !remaining.isEmpty(); i++) {
+            ItemStack current = slots.get(i);
+            if (!current.isEmpty() && ItemStack.isSameItemSameTags(current, remaining)) {
+                int room = stackLimit(current) - current.getCount();
+                if (room > 0) {
+                    int move = Math.min(room, remaining.getCount());
+                    current.grow(move);
+                    remaining.shrink(move);
+                }
+            }
+        }
+        for (int i = 0; i < slots.size() && !remaining.isEmpty(); i++) {
+            if (slots.get(i).isEmpty()) {
+                int move = Math.min(stackLimit(remaining), remaining.getCount());
+                slots.set(i, remaining.copyWithCount(move));
+                remaining.shrink(move);
+            }
+        }
+        return remaining;
+    }
+
+    private static List<SlotStack> readEntries(CompoundTag parent, String key) {
+        List<SlotStack> entries = new ArrayList<>();
+        if (parent == null || !parent.contains(key, Tag.TAG_LIST)) {
+            return entries;
+        }
+        ListTag list = parent.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            int slot = entry.contains("Slot", Tag.TAG_BYTE) ? entry.getByte("Slot") & 0xFF : i;
+            ItemStack stack = ItemStack.of(entry);
+            if (!stack.isEmpty()) {
+                entries.add(new SlotStack(slot, stack));
+            }
+        }
+        return entries;
+    }
+
+    private void migrateLegacy(List<SlotStack> rawInput, List<SlotStack> rawOutput,
+                               List<ItemStack> overflow) {
+        for (int i = 0; i < input.size(); i++) {
+            input.set(i, ItemStack.EMPTY);
+        }
+        for (int i = 0; i < output.size(); i++) {
+            output.set(i, ItemStack.EMPTY);
+        }
+        // Entrada: agrupa por tipo+NBT y respeta el tope de 64 por ingrediente y el de pila.
+        for (ItemStack stack : collapse(rawInput)) {
+            int total = countInput(stack);
+            int allowed = Math.max(0, Math.min(stack.getCount(),
+                definition.ingredientCapacity() - total));
+            ItemStack left = stack;
+            if (allowed > 0) {
+                left = placeInSlots(input, stack.copyWithCount(allowed));
+            }
+            addMerged(overflow, left);
+        }
+        // Salida: agrupa por tipo+NBT en sus 2 ranuras; el resto queda pendiente.
+        for (ItemStack stack : collapse(rawOutput)) {
+            ItemStack left = placeInSlots(output, stack);
+            addMerged(overflow, left);
+        }
+    }
+
+    private void loadDirect(List<SlotStack> rawInput, List<SlotStack> rawOutput) {
+        for (int i = 0; i < input.size(); i++) {
+            input.set(i, ItemStack.EMPTY);
+        }
+        for (int i = 0; i < output.size(); i++) {
+            output.set(i, ItemStack.EMPTY);
+        }
+        for (SlotStack entry : rawInput) {
+            if (entry.slot() >= 0 && entry.slot() < input.size()) {
+                input.set(entry.slot(), entry.stack().copy());
+            }
+        }
+        for (SlotStack entry : rawOutput) {
+            if (entry.slot() >= 0 && entry.slot() < output.size()) {
+                output.set(entry.slot(), entry.stack().copy());
+            }
+        }
+    }
 
     private static ListTag saveStacks(NonNullList<ItemStack> stacks) {
         ListTag list = new ListTag();
@@ -1075,26 +1220,58 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
         return list;
     }
 
-    private static void loadStacks(CompoundTag parent, String key, NonNullList<ItemStack> stacks) {
-        for (int i = 0; i < stacks.size(); i++) {
-            stacks.set(i, ItemStack.EMPTY);
+    private static ListTag saveStackList(List<ItemStack> stacks) {
+        ListTag list = new ListTag();
+        for (ItemStack stack : stacks) {
+            if (stack != null && !stack.isEmpty()) {
+                list.add(stack.copy().save(new CompoundTag()));
+            }
         }
+        return list;
+    }
+
+    private static List<ItemStack> readStackList(CompoundTag parent, String key) {
+        List<ItemStack> out = new ArrayList<>();
         if (parent == null || !parent.contains(key, Tag.TAG_LIST)) {
-            return;
+            return out;
         }
         ListTag list = parent.getList(key, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            int slot = entry.contains("Slot", Tag.TAG_BYTE)
-                ? entry.getByte("Slot") & 0xFF : i;
-            if (slot < 0 || slot >= stacks.size()) {
-                continue;
-            }
-            ItemStack stack = ItemStack.of(entry);
+            ItemStack stack = ItemStack.of(list.getCompound(i));
             if (!stack.isEmpty()) {
-                stacks.set(slot, stack);
+                out.add(stack);
             }
         }
+        return out;
+    }
+
+    /** Suelta al suelo los sobrantes pendientes (solo servidor, una sola vez). */
+    private void dropPending(ServerLevel level, BlockPos pos) {
+        if (pendingDrops.isEmpty()) {
+            return;
+        }
+        List<ItemStack> drops = takePendingDrops();
+        for (ItemStack stack : drops) {
+            Containers.dropItemStack(level, pos.getX() + 0.5, pos.getY() + 0.5,
+                pos.getZ() + 0.5, stack);
+        }
+        markChanged();
+    }
+
+    /** Copia y vacia los pendientes; usado por tick y al romper la banca. */
+    public List<ItemStack> takePendingDrops() {
+        List<ItemStack> drops = new ArrayList<>(pendingDrops.size());
+        for (ItemStack stack : pendingDrops) {
+            if (stack != null && !stack.isEmpty()) {
+                drops.add(stack.copy());
+            }
+        }
+        pendingDrops.clear();
+        return drops;
+    }
+
+    public boolean hasPendingDrops() {
+        return !pendingDrops.isEmpty();
     }
 
     @Override
@@ -1103,6 +1280,8 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
         tag.put("Pattern", pattern.save());
         tag.put("Input", saveStacks(input));
         tag.put("Output", saveStacks(output));
+        tag.put("PendingDrops", saveStackList(pendingDrops));
+        tag.putInt("StorageVersion", STORAGE_VERSION);
         tag.putInt("Progress", progress);
         tag.putInt("Target", target);
         tag.putBoolean("Continuous", continuous);
@@ -1114,16 +1293,47 @@ public class AutoCraftingBenchBlockEntity extends BlockEntity {
         super.load(tag);
         pattern.load(tag.contains("Pattern", Tag.TAG_COMPOUND)
             ? tag.getCompound("Pattern") : null);
-        loadStacks(tag, "Input", input);
-        loadStacks(tag, "Output", output);
+        List<SlotStack> rawInput = readEntries(tag, "Input");
+        List<SlotStack> rawOutput = readEntries(tag, "Output");
+        boolean legacy = tag.getInt("StorageVersion") < STORAGE_VERSION;
+        boolean needsOverflow = false;
+        for (SlotStack entry : rawInput) {
+            if (entry.slot() < 0 || entry.slot() >= input.size()
+                || entry.stack().getCount() > stackLimit(entry.stack())) {
+                needsOverflow = true;
+            }
+        }
+        for (SlotStack entry : rawOutput) {
+            if (entry.slot() < 0 || entry.slot() >= output.size()
+                || entry.stack().getCount() > stackLimit(entry.stack())) {
+                needsOverflow = true;
+            }
+        }
+        List<ItemStack> overflow = new ArrayList<>();
+        if (legacy || needsOverflow) {
+            migrateLegacy(rawInput, rawOutput, overflow);
+        } else {
+            loadDirect(rawInput, rawOutput);
+        }
+        pendingDrops.clear();
+        for (ItemStack stack : overflow) {
+            addMerged(pendingDrops, stack);
+        }
+        for (ItemStack stack : readStackList(tag, "PendingDrops")) {
+            addMerged(pendingDrops, stack);
+        }
         progress = Math.max(0, Math.min(definition.craftTicks() - 1, tag.getInt("Progress")));
-        target = Math.max(1, tag.contains("Target", Tag.TAG_INT) ? tag.getInt("Target") : 64);
+        target = Math.max(TARGET_MIN, Math.min(TARGET_MAX,
+            tag.contains("Target", Tag.TAG_INT) ? tag.getInt("Target") : 64));
         continuous = tag.getBoolean("Continuous");
         BenchRedstoneMode mode = BenchRedstoneMode.byName(tag.getString("RedstoneMode"));
         redstoneMode = mode == null ? BenchRedstoneMode.REQUIRE_ON : mode;
         patternDirty = true;
         recipeDirty = true;
         invalidateStockCache();
+        if (legacy || needsOverflow || !pendingDrops.isEmpty()) {
+            markChanged();
+        }
     }
 
     @Override

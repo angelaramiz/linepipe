@@ -10,16 +10,17 @@ package com.connie.linepipes;
  * <p>Valores elegidos para la única banca:
  * <ul>
  *   <li>cuadrícula fantasma: 9 casillas (3x3);</li>
- *   <li>entrada real: 9 ranuras, 64 ítems por ingrediente distinto;</li>
- *   <li>salida real: 18 ranuras de hasta 64 ítems (resultado y contenedores
- *       restantes de una receta);</li>
+ *   <li>entrada real: 4 ranuras de hasta 64 ítems (respetando límites menores
+ *       de cada ítem) y como máximo 64 por ingrediente distinto;</li>
+ *   <li>salida real: 2 ranuras de hasta 64 ítems (resultado y contenedores
+ *       restantes de una receta, agrupados por tipo);</li>
  *   <li>tiempo de fabricación: 10 ticks (0,5 s) por crafteo;</li>
  *   <li>recetas simultáneas: 1 por banca (un paso de fabricación cada vez).</li>
  * </ul>
  */
 public final class AutoCraftingBenchDefinition {
     public static final AutoCraftingBenchDefinition BASE = new AutoCraftingBenchDefinition(
-        "base", 10, 9, 9, 64, 18, 1);
+        "base", 10, 9, 4, 64, 2, 1);
 
     private final String id;
     private final int craftTicks;

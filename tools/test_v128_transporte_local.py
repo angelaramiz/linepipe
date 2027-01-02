@@ -89,8 +89,9 @@ def static_checks(check):
                    "ItemDisplayContext.FIXED", "TO_CENTER", "TO_EXIT"):
         if needle not in renderer:
             problems.append(f"TransitItemRenderer sin {needle}")
-    if "0.50F * Math.max" not in renderer:
-        problems.append("TransitItemRenderer con escala demasiado pequena para verse en el vidrio")
+    if "itemScale(pipe.thickness())" not in renderer or "INNER_MARGIN" not in renderer \
+            or "FIXED_ITEM_SIZE" not in renderer:
+        problems.append("TransitItemRenderer sin escala por abertura interior (1.3.1)")
     port = read("PipePortRenderer.java")
     if "TransitItemRenderer.render(" not in port:
         problems.append("PipePortRenderer no llama TransitItemRenderer.render")

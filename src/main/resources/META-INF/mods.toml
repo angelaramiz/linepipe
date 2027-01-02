@@ -17,10 +17,12 @@ conexion instalable, filtros por tier, prioridad, orden y GUI. La llave gira la
 flecha y cambia entre extraccion e insercion; sin un puerto instalado no hay
 brazo ni conexion hacia un contenedor. Cobre se oxida y se encera con panal,
 Hierro reparte en round-robin, Oro impulsa la velocidad y Netherita resiste
-explosiones. Cada bloque tiene un buffer interno tipo tolva sin GUI (4/8/16/32
-items segun grosor, persistente y con drops). Integracion opcional con Jade
-para ver metal, grosor, estado y buffer, y Adaptador universal que conecta
-grosores distintos del mismo metal limitado por el tramo mas lento.
+explosiones. El transito usa promesas puerto de extraccion -> puerto de insercion concreto
+con reserva real por slot y sin buffer fijo por tramo; el sobrante se reanuda o
+queda retenido y los items nunca se pierden. Integracion opcional con Jade
+para ver metal, grosor, estado, Retenido/Bloqueados y Esperando entrega, y
+Adaptador universal que conecta grosores distintos del mismo metal limitado
+por el tramo mas lento.
 Tuberias inalambricas con Perla de Ender en 5 tiers de alcance (T1 mismo chunk,
 T2 3x3 chunks, T3 5x5 chunks, T4 toda la dimension y T5 interdimensional), que
 solo transfieren cuando los chunks de ambos extremos estan cargados, respetan
@@ -33,10 +35,13 @@ efectivos al grosor minimo, puertos y filtros de fluido, integracion nativa
 Forge FLUID_HANDLER, tanque de prueba y HUD opcional de Jade con canales,
 fluidos y mB. Sin puerto instalado, una tuberia de liquidos no se conecta a
 tanques ni contenedores de fluidos.
-Banca automatica 3x3 (1.3.0, H9): bloque fisico con receta fija marcada con
-casillas fantasma, entrada real de ingredientes y salida real de resultados,
-receta por RecipeManager con forma/sin forma/datapack, objetivo de existencias,
-redstone vanilla y lineas encadenadas solo con puertos y tuberias LinePipes.
+Banca automatica 3x3 (1.3.1, H9): bloque fisico sin tiers con receta fija
+marcada con casillas fantasma, 4 casillas de entrada y 2 de salida de hasta 64
+items, receta por RecipeManager con forma/sin forma/datapack, objetivo de
+existencias editable con teclado, redstone vanilla, migracion de mundos 1.3.0
+y lineas encadenadas solo con puertos y tuberias LinePipes. Flechas de puertos,
+tuberias y acoples con el sentido correcto en las 6 direcciones y el item en
+transito ajustado al hueco interior real de cada grosor.
 '''
 
 [[dependencies.linepipes]]

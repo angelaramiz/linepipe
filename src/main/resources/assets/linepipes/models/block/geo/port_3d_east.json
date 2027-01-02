@@ -229,7 +229,7 @@
             16,
             16
           ],
-          "rotation": 90
+          "rotation": 270
         },
         "up": {
           "texture": "#inner",

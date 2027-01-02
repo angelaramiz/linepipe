@@ -314,6 +314,21 @@ public final class LineNetwork {
         return componentAt(new Node(level, origin)).controller.pos();
     }
 
+    /** Todas las tuberias cargadas de la componente (en todas las dimensiones). */
+    static List<GlobalPos> allLoadedPipesInNetwork(ServerLevel level, BlockPos origin) {
+        Component component = componentAt(new Node(level, origin));
+        List<GlobalPos> out = new ArrayList<>();
+        if (component.tooLarge) {
+            return out;
+        }
+        for (Node node : component.pipes) {
+            if (node.level().isLoaded(node.pos())) {
+                out.add(GlobalPos.of(node.level().dimension(), node.pos()));
+            }
+        }
+        return out;
+    }
+
     /** Ticked every cycle by every loaded pipe; only the component controller dispatches. */
     /** Forces one manual extraction pulse and settles local transit. Used by /linepipes run. */
     public static int force(ServerLevel level, BlockPos origin) {

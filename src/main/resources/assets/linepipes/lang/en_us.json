@@ -298,5 +298,8 @@
   "linepipes.message.bench_redstone_invalid": "Invalid redstone mode: ignore, on or off.",
   "linepipes.message.bench_target_set": "Bench target set to %s.",
   "linepipes.message.bench_redstone_set": "Bench redstone mode: %s.",
-  "linepipes.message.bench_continuous_set": "Bench continuous mode: %s."
+  "linepipes.message.bench_continuous_set": "Bench continuous mode: %s.",
+  "linepipes.jade.held": "Held: %s× %s (destination full)",
+  "linepipes.jade.blocked": "Blocked: %s",
+  "linepipes.jade.port.waiting": "Waiting for delivery (%s in transit)"
 }

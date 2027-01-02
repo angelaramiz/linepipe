@@ -297,7 +297,14 @@ final class DynamicPipeBakedModel implements IDynamicBakedModel {
         TextureAtlasSprite newSprite = sprite(target);
         int[] source = quad.getVertices();
         int[] vertices = source.clone();
-        boolean flip = in && "side".equals(slot);
+        // 1.3.1: las plantillas usan el orden de vertices de PipeGeoModels
+        // (west/east con Z invertida). El horno vanilla de modelos usa FaceInfo
+        // con el orden opuesto en esas dos caras; se compensa con 180 grados en
+        // las caras laterales west/east de los brazos (las unicas #side que
+        // caen en esos planos; los brazos E/W no tienen #side en west/east).
+        boolean geoFlip = "side".equals(slot)
+            && (quad.getDirection() == Direction.WEST || quad.getDirection() == Direction.EAST);
+        boolean flip = (in && "side".equals(slot)) ^ geoFlip;
         boolean projectPlate = liquidUv != null && "frame".equals(slot);
         for (int vertex = 0; vertex < 4; vertex++) {
             int uv = vertex * 8 + 4;
