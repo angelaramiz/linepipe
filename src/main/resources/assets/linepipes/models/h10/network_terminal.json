@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "linepipes:block/network_terminal_top",
+    "front": "linepipes:block/network_terminal_front",
+    "side": "linepipes:block/network_terminal_side"
+  }
+}

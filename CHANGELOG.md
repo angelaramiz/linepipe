@@ -45,6 +45,14 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f5.py` (7/7: estatico, N=5 exacto/detencion/retoma, rechazo de otros items, cofre lleno y liberacion de hueco, red insuficiente 1+2=3, Jade, off y persistencia NBT al recargar chunk).
 
 
+### H10-F6 (H9-F6) - Terminal de red de solo lectura con buscador
+
+- Bloque/item `linepipes:network_terminal` con 3 texturas 16x16 propias, modelo orientable en `models/h10/`, blockstate de 4 caras, receta, loot, tag de pico y traducciones. No tiene BlockEntity ni inventario: una tolva encima no puede mover nada.
+- `TerminalScanner` recorre la red de tuberias cargada desde cualquier tuberia adyacente a la terminal (incluye enlaces Ender/cargadas por dimension) y suma el contenido de cada inventario tocado por un puerto instalado, deduplicando cofres dobles (`ChestBlock`/`ChestType`, mitad canonica) y el mismo inventario alcanzado por varios puertos (`visitedInventories`). No modifica inventarios ni carga chunks. El comando `/linepipes terminal <pos>` imprime tipos, total y lineas `id xN (nombre)`.
+- `TerminalMenu` tiene cero casillas (`clicked` no-op, `quickMoveStack` vacio, `stillValid` sobre el bloque) y `TerminalScreen` dibuja el snapshot enviado por el servidor con `EditBox` de busqueda (filtra por nombre o id), rueda de desplazamiento y 12 filas con icono, nombre y cantidad; nada se puede sacar, meter ni mover.
+- Pruebas: `tools/test_h10f6.py` (7/7: estatico + check_models, recursos, listado de dos cofres, dos puertos al mismo cofre cuentan una vez, cofre doble 20+7=27 una vez, terminal sin tuberia vacia y sin BE con tolva encima, GUI real con bot sin casillas y clics sin mover items).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

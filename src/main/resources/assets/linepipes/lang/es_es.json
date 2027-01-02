@@ -357,5 +357,14 @@
   "item.linepipes.signal_cable": "Cable de señal",
   "linepipes.tooltip.signal_cable": "Compuertas Netherita: lleva la señal lógica entre compuertas; al romperlo se corta el enlace.",
   "linepipes.gate.condition.item_below": "Cantidad del ítem < %s",
-  "linepipes.jade.port.requester": "Solicitante: mantener %s × %s"
+  "linepipes.jade.port.requester": "Solicitante: mantener %s × %s",
+  "block.linepipes.network_terminal": "Terminal de red",
+  "item.linepipes.network_terminal": "Terminal de red",
+  "container.linepipes.network_terminal": "Terminal de red",
+  "linepipes.terminal.title": "Terminal de red",
+  "linepipes.terminal.readonly": "Solo lectura",
+  "linepipes.terminal.search": "Buscar ítem...",
+  "linepipes.terminal.empty": "Sin inventarios conectados",
+  "linepipes.terminal.no_results": "Sin resultados",
+  "linepipes.terminal.total": "%s tipos · %s ítems"
 }

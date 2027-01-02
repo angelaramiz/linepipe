@@ -102,6 +102,8 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Id de item invalido."));
     private static final SimpleCommandExceptionType BAD_REQUESTER_COUNT =
         new SimpleCommandExceptionType(Component.literal("Cantidad invalida para el puerto solicitante: usa 1..1000000."));
+    private static final SimpleCommandExceptionType NOT_TERMINAL =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una terminal de red (linepipes:network_terminal)."));
 
     private LinePipesCommand() {
     }
@@ -197,6 +199,10 @@ public final class LinePipesCommand {
                                 .executes(context -> gateFilter(context,
                                     ResourceLocationArgument.getId(context, "item").toString()
                                         + "#" + IntegerArgumentType.getInteger(context, "slot")))))))));
+
+        root.then(Commands.literal("terminal")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .executes(LinePipesCommand::terminalInfo)));
 
         root.then(Commands.literal("requester")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1776,6 +1782,32 @@ public final class LinePipesCommand {
         String line = "Solicitante cara " + target.face().getName() + ": " + config.describe();
         context.getSource().sendSuccess(() -> Component.literal(line), false);
         return 1;
+    }
+
+    // --- Terminal de red H10-F6 ---------------------------------------------
+
+    private static int terminalInfo(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockState(pos).getBlock() instanceof NetworkTerminalBlock)) {
+            throw NOT_TERMINAL.create();
+        }
+        java.util.List<TerminalScanner.Entry> entries = TerminalScanner.scan(level, pos);
+        int total = 0;
+        for (TerminalScanner.Entry entry : entries) {
+            total += entry.count();
+        }
+        final int totalRef = total;
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Terminal " + pos.toShortString() + ": " + entries.size() + " tipos, " + totalRef + " items."), false);
+        for (TerminalScanner.Entry entry : entries) {
+            String id = BuiltInRegistries.ITEM.getKey(entry.stack().getItem()).toString();
+            String name = entry.stack().getHoverName().getString();
+            context.getSource().sendSuccess(() -> Component.literal(
+                "  - " + id + " x" + entry.count() + " (" + name + ")"), false);
+        }
+        return entries.size();
     }
 
 }

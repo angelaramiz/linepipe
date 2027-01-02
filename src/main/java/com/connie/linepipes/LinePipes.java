@@ -172,6 +172,13 @@ public final class LinePipes {
     public static final RegistryObject<Item> SIGNAL_CABLE_ITEM = ITEMS.register("signal_cable",
         () -> new BlockItem(SIGNAL_CABLE.get(), new Item.Properties()));
 
+    /** Terminal de red de solo lectura H10-F6 (H9-F6). */
+    public static final RegistryObject<Block> NETWORK_TERMINAL = BLOCKS.register("network_terminal",
+        () -> new NetworkTerminalBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> NETWORK_TERMINAL_ITEM = ITEMS.register("network_terminal",
+        () -> new BlockItem(NETWORK_TERMINAL.get(), new Item.Properties()));
+
     // --- Acoples de items H8-F1: T1 hasta 2x, T2 hasta 4x, T3 hasta 8x ------
     public static final RegistryObject<Item> ITEM_COUPLING_T1 = ITEMS.register("item_coupling_t1",
         () -> new CouplingItem(new Item.Properties(), false, 1));
@@ -386,6 +393,9 @@ public final class LinePipes {
     public static final RegistryObject<MenuType<GateMenu>> GATE_MENU =
         MENUS.register("gate", () -> IForgeMenuType.create(GateMenu::new));
 
+    public static final RegistryObject<MenuType<TerminalMenu>> TERMINAL_MENU =
+        MENUS.register("terminal", () -> IForgeMenuType.create(TerminalMenu::new));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("linepipes",
         () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.linepipes"))
@@ -423,6 +433,7 @@ public final class LinePipes {
                     output.accept(gateItemFor(gateTier));
                 }
                 output.accept(SIGNAL_CABLE_ITEM.get());
+                output.accept(NETWORK_TERMINAL_ITEM.get());
             })
             .build());
 
@@ -762,6 +773,7 @@ public final class LinePipes {
                 event.accept(gateItemFor(gateTier));
             }
             event.accept(SIGNAL_CABLE_ITEM.get());
+            event.accept(NETWORK_TERMINAL_ITEM.get());
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));

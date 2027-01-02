@@ -171,10 +171,82 @@ def gen_f3():
 
 
 
+
+def gen_f6():
+    metal = (120, 128, 140, 255)
+    metal_d = (66, 72, 84, 255)
+    metal_l = (184, 194, 206, 255)
+    screen = (18, 32, 44, 255)
+    glow = (86, 224, 210, 255)
+    def base_metal(accent=False):
+        g = [[metal for _ in range(16)] for _ in range(16)]
+        for i in range(16):
+            g[0][i] = metal_d; g[15][i] = metal_d; g[i][0] = metal_d; g[i][15] = metal_d
+            g[1][i] = metal_l if i not in (0, 15) else metal_d
+            g[i][1] = metal_l if i not in (0, 15) else metal_d
+        for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+            g[y][x] = metal_l
+        if accent:
+            for x in range(3, 13):
+                g[7][x] = glow if x % 2 else screen
+                g[9][x] = glow if x % 3 else screen
+        return g
+    png(os.path.join(ASSETS, "textures", "block", "network_terminal_top.png"), base_metal())
+    png(os.path.join(ASSETS, "textures", "block", "network_terminal_side.png"), base_metal())
+    front = base_metal()
+    for y in range(3, 13):
+        for x in range(2, 14):
+            front[y][x] = screen
+    for y, x0, x1 in ((5, 4, 11), (7, 4, 13), (9, 4, 9), (11, 4, 12)):
+        for x in range(x0, x1 + 1):
+            front[y][x] = glow
+    png(os.path.join(ASSETS, "textures", "block", "network_terminal_front.png"), front)
+    write_json(os.path.join(ASSETS, "models", "h10", "network_terminal.json"), {
+        "parent": "minecraft:block/orientable",
+        "textures": {
+            "top": "linepipes:block/network_terminal_top",
+            "front": "linepipes:block/network_terminal_front",
+            "side": "linepipes:block/network_terminal_side",
+        },
+    })
+    variants = {}
+    for facing, yrot in (("north", 0), ("east", 90), ("south", 180), ("west", 270)):
+        v = {"model": "linepipes:h10/network_terminal"}
+        if yrot:
+            v["y"] = yrot
+        variants[f"facing={facing}"] = v
+    write_json(os.path.join(ASSETS, "blockstates", "network_terminal.json"), {"variants": variants})
+    write_json(os.path.join(ASSETS, "models", "item", "network_terminal.json"),
+               {"parent": "linepipes:h10/network_terminal"})
+    write_json(os.path.join(DATA, "recipes", "network_terminal.json"), {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [" I ", "GRG", " I "],
+        "key": {
+            "I": {"item": "minecraft:iron_ingot"},
+            "G": {"item": "minecraft:glass"},
+            "R": {"item": "minecraft:redstone"},
+        },
+        "result": {"item": "linepipes:network_terminal", "count": 1},
+    })
+    write_json(os.path.join(DATA, "loot_tables", "blocks", "network_terminal.json"), {
+        "type": "minecraft:block",
+        "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "linepipes:network_terminal"}],
+                   "conditions": [{"condition": "minecraft:survives_explosion"}]}],
+    })
+    tag_path = os.path.join(ROOT, "src", "main", "resources", "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json")
+    tag = json.load(open(tag_path, encoding="utf-8"))
+    if "linepipes:network_terminal" not in tag["values"]:
+        tag["values"].append("linepipes:network_terminal")
+        write_json(tag_path, tag)
+
+
+
 if __name__ == "__main__":
     part = sys.argv[1] if len(sys.argv) > 1 else "todos"
     if part in ("f1", "todos"):
         gen_f1()
     if part in ("f3", "todos"):
         gen_f3()
+    if part in ("f6", "todos"):
+        gen_f6()
     print("gen_h10:", part, "listo")

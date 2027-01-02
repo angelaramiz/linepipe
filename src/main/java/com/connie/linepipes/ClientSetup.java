@@ -22,6 +22,7 @@ public final class ClientSetup {
             MenuScreens.register(LinePipes.ENDER_MENU.get(), EnderScreen::new);
             MenuScreens.register(LinePipes.AUTO_CRAFTING_BENCH_MENU.get(), AutoCraftingBenchScreen::new);
             MenuScreens.register(LinePipes.GATE_MENU.get(), GateScreen::new);
+            MenuScreens.register(LinePipes.TERMINAL_MENU.get(), TerminalScreen::new);
         });
     }
 

@@ -13,6 +13,7 @@ Versión actual: **1.3.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 - **H10-F3 (H9-F3) redstone y cables de señal:** item/bloque `signal_cable` con textura y modelo propios, condición `cable_signal` solo Netherita, propagación por BFS con visitados y tope de 4096 nodos (ciclos no bloquean), corte al romper un cable y reevaluación en cambios; emisión de redstone vanilla comprobada con lámpara (`tools/test_h10f3.py`, 6/6).
 - **H10-F4 (H9-F4) condición de nivel por ítem/líquido:** `item_above`/`item_below` y `tank_above`/`tank_below` con frontera estricta, filtros fantasma de referencia de la compuerta (sin consumir ítems) y respaldo en los filtros del puerto; umbral editable desde la GUI y comandos (`tools/test_h10f4.py`, 5/5).
 - **H10-F5 (H9-F5) puerto solicitante:** configuración por cara (`Requesters` en NBT, `/linepipes requester`) que mantiene N unidades de un ítem en el cofre destino usando solo el hueco faltante (`requesterRoom` en `PipeTransit`), con promesas en camino descontadas, sin aceptar otros ítems ni perder/duplicar con cofre lleno o red insuficiente; línea en Jade (`tools/test_h10f5.py`, 7/7).
+- **H10-F6 (H9-F6) terminal de red de solo lectura:** bloque `network_terminal` sin inventario ni BlockEntity, comando `/linepipes terminal <pos>` y GUI con buscador (`EditBox`) sobre una instantánea del contenido de los cofres conectados por puertos, deduplicando cofres dobles y puertos repetidos; cero casillas, solo lectura (`tools/test_h10f6.py`, 7/7).
 
 ## Parche 1.3.2 (2 ene 2027) – prioridad en los puertos de extracción
 

@@ -357,5 +357,14 @@
   "item.linepipes.signal_cable": "Signal Cable",
   "linepipes.tooltip.signal_cable": "Netherite gates: carries the logic signal between gates; breaking it cuts the link.",
   "linepipes.gate.condition.item_below": "Item count < %s",
-  "linepipes.jade.port.requester": "Requester: keep %s × %s"
+  "linepipes.jade.port.requester": "Requester: keep %s × %s",
+  "block.linepipes.network_terminal": "Network Terminal",
+  "item.linepipes.network_terminal": "Network Terminal",
+  "container.linepipes.network_terminal": "Network Terminal",
+  "linepipes.terminal.title": "Network terminal",
+  "linepipes.terminal.readonly": "Read-only",
+  "linepipes.terminal.search": "Search item...",
+  "linepipes.terminal.empty": "No inventories connected",
+  "linepipes.terminal.no_results": "No results",
+  "linepipes.terminal.total": "%s types · %s items"
 }

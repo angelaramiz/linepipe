@@ -324,8 +324,11 @@ def test_static_contract(check):
     bench_state = load(os.path.join(state_dir, "auto_crafting_bench.json"))
     bench_refs = sum(len(v) if isinstance(v, list) else 1
                      for v in bench_state.get("variants", {}).values())
-    expected_blocks = len(bindings.get("blocks", {})) + 4
-    expected_refs = expected_blocks - 1 + bench_refs
+    terminal_state = load(os.path.join(state_dir, "network_terminal.json"))
+    terminal_refs = sum(len(v) if isinstance(v, list) else 1
+                        for v in terminal_state.get("variants", {}).values())
+    expected_blocks = len(bindings.get("blocks", {})) + 5
+    expected_refs = expected_blocks - 2 + bench_refs + terminal_refs
     if len(state_files) != expected_blocks or state_refs != expected_refs or state_refs > 1516:
         problems.append(f"blockstates={len(state_files)} refs={state_refs} (esperados {expected_blocks}/{expected_refs}, limite <=1516)")
     if len(bindings.get("blocks", {})) != 42:

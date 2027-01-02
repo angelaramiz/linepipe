@@ -44,6 +44,7 @@
     "linepipes:wireless_line_pipe_t3",
     "linepipes:wireless_line_pipe_t4",
     "linepipes:wireless_line_pipe_t5",
-    "linepipes:signal_cable"
+    "linepipes:signal_cable",
+    "linepipes:network_terminal"
   ]
 }
