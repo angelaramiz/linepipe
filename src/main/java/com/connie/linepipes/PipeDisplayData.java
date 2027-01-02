@@ -126,6 +126,8 @@ public final class PipeDisplayData {
     public static final String GATE_ACTIVE = "GateActive";
     public static final String GATE_OUTPUT = "GateOutput";
     public static final String GATE_DESCRIPTION = "GateDescription";
+    public static final String PORT_REQUESTER_ITEM = "PortRequesterItem";
+    public static final String PORT_REQUESTER_COUNT = "PortRequesterCount";
 
 
 
@@ -706,6 +708,11 @@ public final class PipeDisplayData {
             }
         }
         data.putInt(PORT_WAITING, waiting);
+        RequesterConfig requester = pipe.requester(face);
+        if (requester.enabled()) {
+            data.putString(PORT_REQUESTER_ITEM, requester.itemId());
+            data.putInt(PORT_REQUESTER_COUNT, requester.target());
+        }
         return data;
     }
 
@@ -1123,6 +1130,18 @@ public final class PipeDisplayData {
         if (waiting > 0) {
             lines.add(Component.translatable("linepipes.jade.port.waiting", waiting)
                 .withStyle(ChatFormatting.YELLOW));
+        }
+        if (data.contains(PORT_REQUESTER_ITEM)) {
+            ResourceLocation requesterKey = ResourceLocation.tryParse(data.getString(PORT_REQUESTER_ITEM));
+            Component requesterName = Component.literal(data.getString(PORT_REQUESTER_ITEM));
+            if (requesterKey != null) {
+                Item requested = BuiltInRegistries.ITEM.get(requesterKey);
+                if (requested != null) {
+                    requesterName = new ItemStack(requested).getHoverName();
+                }
+            }
+            lines.add(Component.translatable("linepipes.jade.port.requester",
+                requesterName, data.getInt(PORT_REQUESTER_COUNT)).withStyle(ChatFormatting.AQUA));
         }
         String kind = data.getString(PORT_PIPE_KIND);
         PipeTier pipeTier = PipeTier.byName(data.getString(PORT_PIPE_TIER));

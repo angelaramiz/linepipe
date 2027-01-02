@@ -356,5 +356,6 @@
   "block.linepipes.signal_cable": "Signal Cable",
   "item.linepipes.signal_cable": "Signal Cable",
   "linepipes.tooltip.signal_cable": "Netherite gates: carries the logic signal between gates; breaking it cuts the link.",
-  "linepipes.gate.condition.item_below": "Item count < %s"
+  "linepipes.gate.condition.item_below": "Item count < %s",
+  "linepipes.jade.port.requester": "Requester: keep %s × %s"
 }

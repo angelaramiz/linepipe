@@ -38,6 +38,13 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f4.py` (5/5: estatico, traducciones, item_above/item_below con frontera y conservacion, respaldo de filtro de puerto, nivel de tanque al 50 % y GUI con bot: filtro fantasma con 5 diamantes intactos y botones + 40->45->50).
 
 
+### H10-F5 (H9-F5) - Puerto solicitante
+
+- Configuracion por cara `RequesterConfig` (habilitado, item, cantidad N 1..1,000,000) persistida en `PipeBlockEntity.Requesters` y gestionada con `/linepipes requester <pos> <cara> <item> <N>|off|info` (exige puerto instalado en la cara). Jade del puerto muestra `Solicitante: mantener <item> × N`.
+- `PipeTransit.requesterRoom` limita el espacio prometible y real del puerto de insercion a `N - existencias - promesas en camino` (excluyendo la propia promesa que llega), aplicado en `sinkRoom`/`bestDownstreamSink`/`collectExitCandidates`/`extractFromPort`/`applyHigherPriorityClaims`/`isSinkPort`/`reachable`. Solo acepta el item solicitado; al llegar a N deja de pedir, al bajar vuelve a pedir lo faltante, con cofre lleno o red insuficiente no pierde ni duplica nada.
+- Pruebas: `tools/test_h10f5.py` (7/7: estatico, N=5 exacto/detencion/retoma, rechazo de otros items, cofre lleno y liberacion de hueco, red insuficiente 1+2=3, Jade, off y persistencia NBT al recargar chunk).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

@@ -794,7 +794,7 @@ final class PipeTransit {
                     continue;
                 }
                 TransitPromises.PortKey portKey = TransitPromises.PortKey.of(curLevel, curPos, face);
-                if (TransitPromises.promisableSpace(handler, stack, reservations, portKey,
+                if (sinkRoom(curLevel, curPos, face, handler, stack, reservations, portKey,
                     excludePromiseId) <= 0) {
                     continue;
                 }
@@ -1194,7 +1194,7 @@ final class PipeTransit {
             IItemHandler handler = sinkHandler(level, pos, pipe, state, face);
             if (handler != null && isSinkPort(level, pos, pipe, face, stack, cargo)) {
                 TransitPromises.PortKey key = TransitPromises.PortKey.of(level, pos, face);
-                if (TransitPromises.promisableSpace(handler, stack, reservations, key,
+                if (sinkRoom(level, pos, face, handler, stack, reservations, key,
                     excludePromiseId) > 0) {
                     SinkTarget sink = new SinkTarget(level, pos.immutable(), face, handler,
                         portScore(pipe, face, handler, stack, cargo.hops),
@@ -1441,6 +1441,64 @@ final class PipeTransit {
         return handlerFor(level, pos, face) != null;
     }
 
+    /**
+     * Remaining units a requester port still accepts for this stack: target
+     * minus what the destination already holds minus active promises toward
+     * this insertion port. Integer.MAX_VALUE when no requester is configured.
+     */
+    static int requesterRoom(ServerLevel level, BlockPos pipePos, Direction face, ItemStack stack,
+                             @Nullable Map<TransitPromises.PortKey,
+                                 List<TransitPromises.Reservation>> reservations,
+                             @Nullable java.util.UUID excludePromiseId) {
+        if (stack == null || stack.isEmpty()
+            || !(level.getBlockEntity(pipePos) instanceof PipeBlockEntity pipe)) {
+            return Integer.MAX_VALUE;
+        }
+        RequesterConfig requester = pipe.requester(face);
+        if (!requester.enabled()) {
+            return Integer.MAX_VALUE;
+        }
+        if (!requester.matches(stack)) {
+            return 0;
+        }
+        IItemHandler handler = handlerFor(level, pipePos, face);
+        if (handler == null) {
+            return 0;
+        }
+        int have = requester.countIn(handler);
+        int incoming = 0;
+        if (reservations != null) {
+            List<TransitPromises.Reservation> list = reservations.get(
+                TransitPromises.PortKey.of(level, pipePos, face));
+            if (list != null) {
+                for (TransitPromises.Reservation reservation : list) {
+                    if (excludePromiseId != null && excludePromiseId.equals(reservation.id())) {
+                        continue;
+                    }
+                    if (ItemStack.isSameItemSameTags(reservation.stack(), stack)) {
+                        incoming += reservation.stack().getCount();
+                    }
+                }
+            }
+        }
+        return Math.max(0, requester.target() - have - incoming);
+    }
+
+    private static int sinkRoom(ServerLevel level, BlockPos pos, Direction face, IItemHandler handler,
+                                ItemStack stack,
+                                @Nullable Map<TransitPromises.PortKey,
+                                    List<TransitPromises.Reservation>> reservations,
+                                TransitPromises.PortKey key,
+                                @Nullable java.util.UUID excludePromiseId) {
+        int space = TransitPromises.promisableSpace(handler, stack, reservations, key,
+            excludePromiseId);
+        if (space <= 0) {
+            return 0;
+        }
+        int requester = requesterRoom(level, pos, face, stack, reservations, excludePromiseId);
+        return Math.min(space, requester);
+    }
+
     private static boolean isSinkPort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                       Direction face, ItemStack stack, TransitCargo cargo) {
         BlockState state = level.getBlockState(pos);
@@ -1462,7 +1520,12 @@ final class PipeTransit {
             return false;
         }
         IItemHandler handler = handlerFor(level, pos, face);
-        return handler != null && freeSpaceFor(handler, stack) > 0;
+        if (handler == null || freeSpaceFor(handler, stack) <= 0) {
+            return false;
+        }
+        java.util.UUID exclude = cargo != null && cargo.hasPromise() ? cargo.promiseId : null;
+        return requesterRoom(level, pos, face, stack, TransitPromises.reservations(level, pos),
+            exclude) > 0;
     }
 
     static boolean canExitToPipe(ServerLevel level, BlockPos pos, BlockState state,
@@ -1815,7 +1878,8 @@ final class PipeTransit {
                 }
                 TransitPromises.PortKey key = TransitPromises.PortKey.of(sink.level(), sink.pos(),
                     sink.face());
-                int room = TransitPromises.promisableSpace(sink.handler(), stack, local, key, null);
+                int room = sinkRoom(sink.level(), sink.pos(), sink.face(), sink.handler(), stack,
+                    local, key, null);
                 if (room <= 0) {
                     break;
                 }
@@ -1884,8 +1948,10 @@ final class PipeTransit {
                 }
                 TransitPromises.PortKey key = TransitPromises.PortKey.of(sink.level(), sink.pos(),
                     sink.face());
-                int room = TransitPromises.promisableSpace(sink.handler(), stack, local, key, null);
+                int room = sinkRoom(sink.level(), sink.pos(), sink.face(), sink.handler(), stack,
+                    local, key, null);
                 if (room <= 0) {
+                    blockLocalSink(local, key, stack);
                     break;
                 }
                 int sinkPortCap = Integer.MAX_VALUE;
@@ -2112,7 +2178,9 @@ final class PipeTransit {
                 if (!pipe.allows(face, probe) || !pipe.insertFilter(face).allows(probe)) {
                     continue;
                 }
-                if (freeSpaceFor(handler, probe) > 0) {
+                if (freeSpaceFor(handler, probe) > 0
+                    && requesterRoom(curLevel, pos, face, probe,
+                        TransitPromises.reservations(curLevel, pos), null) > 0) {
                     return true;
                 }
             }

@@ -100,6 +100,8 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Argumento invalido para la compuerta."));
     private static final SimpleCommandExceptionType BAD_ITEM_ID =
         new SimpleCommandExceptionType(Component.literal("Id de item invalido."));
+    private static final SimpleCommandExceptionType BAD_REQUESTER_COUNT =
+        new SimpleCommandExceptionType(Component.literal("Cantidad invalida para el puerto solicitante: usa 1..1000000."));
 
     private LinePipesCommand() {
     }
@@ -195,6 +197,16 @@ public final class LinePipesCommand {
                                 .executes(context -> gateFilter(context,
                                     ResourceLocationArgument.getId(context, "item").toString()
                                         + "#" + IntegerArgumentType.getInteger(context, "slot")))))))));
+
+        root.then(Commands.literal("requester")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.argument("face", StringArgumentType.word())
+                    .suggests(LinePipesCommand::suggestFaces)
+                    .then(Commands.literal("off").executes(LinePipesCommand::requesterOff))
+                    .then(Commands.literal("info").executes(LinePipesCommand::requesterInfo))
+                    .then(Commands.argument("item", ResourceLocationArgument.id())
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 1_000_000))
+                            .executes(LinePipesCommand::requesterSet))))));
 
         root.then(Commands.literal("run")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1713,6 +1725,56 @@ public final class LinePipesCommand {
         GateEngine.evaluateNow(target.pipe(), target.face());
         context.getSource().sendSuccess(() -> Component.literal(
             "Compuerta cara " + target.face().getName() + ": filtro fantasma actualizado."), false);
+        return 1;
+    }
+
+    // --- Puerto solicitante H10-F5 ------------------------------------------
+
+    private static int requesterSet(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        if (!target.pipe().hasPort(target.face())) {
+            throw NO_INSTALLED_PORT.create();
+        }
+        ResourceLocation key = ResourceLocationArgument.getId(context, "item");
+        if (!BuiltInRegistries.ITEM.containsKey(key)) {
+            throw BAD_ITEM_ID.create();
+        }
+        net.minecraft.world.item.Item item = BuiltInRegistries.ITEM.get(key);
+        if (item == net.minecraft.world.item.Items.AIR) {
+            throw BAD_ITEM_ID.create();
+        }
+        int count = IntegerArgumentType.getInteger(context, "count");
+        if (count < 1 || count > RequesterConfig.MAX_TARGET) {
+            throw BAD_REQUESTER_COUNT.create();
+        }
+        RequesterConfig config = target.pipe().requester(target.face());
+        config.configure(key.toString(), count);
+        target.pipe().setChanged();
+        target.pipe().syncGateState();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Puerto solicitante cara " + target.face().getName() + ": mantener " + count
+                + " de " + key + "."), false);
+        return 1;
+    }
+
+    private static int requesterOff(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        target.pipe().requester(target.face()).disable();
+        target.pipe().setChanged();
+        target.pipe().syncGateState();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Puerto solicitante cara " + target.face().getName() + ": desactivado."), false);
+        return 1;
+    }
+
+    private static int requesterInfo(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        GateTarget target = gateTarget(context);
+        RequesterConfig config = target.pipe().requester(target.face());
+        String line = "Solicitante cara " + target.face().getName() + ": " + config.describe();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
         return 1;
     }
 

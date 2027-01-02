@@ -12,6 +12,7 @@ Versión actual: **1.3.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 - **H10-F2 (H9-F2) motor de condiciones y acciones:** condiciones inventario lleno/vacío, nivel de tanque %, redstone de entrada e ítems pasando; acciones emitir redstone, activar/desactivar tubería (sin perder ni duplicar ítems) y cambiar modo del puerto; AND/OR, temporizador, latch y NOT según tier, con persistencia y Jade (`tools/test_h10f2.py`, 14/14).
 - **H10-F3 (H9-F3) redstone y cables de señal:** item/bloque `signal_cable` con textura y modelo propios, condición `cable_signal` solo Netherita, propagación por BFS con visitados y tope de 4096 nodos (ciclos no bloquean), corte al romper un cable y reevaluación en cambios; emisión de redstone vanilla comprobada con lámpara (`tools/test_h10f3.py`, 6/6).
 - **H10-F4 (H9-F4) condición de nivel por ítem/líquido:** `item_above`/`item_below` y `tank_above`/`tank_below` con frontera estricta, filtros fantasma de referencia de la compuerta (sin consumir ítems) y respaldo en los filtros del puerto; umbral editable desde la GUI y comandos (`tools/test_h10f4.py`, 5/5).
+- **H10-F5 (H9-F5) puerto solicitante:** configuración por cara (`Requesters` en NBT, `/linepipes requester`) que mantiene N unidades de un ítem en el cofre destino usando solo el hueco faltante (`requesterRoom` en `PipeTransit`), con promesas en camino descontadas, sin aceptar otros ítems ni perder/duplicar con cofre lleno o red insuficiente; línea en Jade (`tools/test_h10f5.py`, 7/7).
 
 ## Parche 1.3.2 (2 ene 2027) – prioridad en los puertos de extracción
 

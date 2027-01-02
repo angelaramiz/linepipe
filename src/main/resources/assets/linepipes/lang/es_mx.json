@@ -356,5 +356,6 @@
   "block.linepipes.signal_cable": "Cable de señal",
   "item.linepipes.signal_cable": "Cable de señal",
   "linepipes.tooltip.signal_cable": "Compuertas Netherita: lleva la señal lógica entre compuertas; al romperlo se corta el enlace.",
-  "linepipes.gate.condition.item_below": "Cantidad del ítem < %s"
+  "linepipes.gate.condition.item_below": "Cantidad del ítem < %s",
+  "linepipes.jade.port.requester": "Solicitante: mantener %s × %s"
 }
