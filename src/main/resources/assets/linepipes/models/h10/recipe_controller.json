@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "linepipes:block/recipe_controller_side",
+    "down": "linepipes:block/recipe_controller_side",
+    "up": "linepipes:block/recipe_controller_top",
+    "north": "linepipes:block/recipe_controller_front",
+    "south": "linepipes:block/recipe_controller_side",
+    "east": "linepipes:block/recipe_controller_side",
+    "west": "linepipes:block/recipe_controller_side"
+  }
+}

@@ -104,6 +104,10 @@ public final class LinePipesCommand {
         new SimpleCommandExceptionType(Component.literal("Cantidad invalida para el puerto solicitante: usa 1..1000000."));
     private static final SimpleCommandExceptionType NOT_TERMINAL =
         new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene una terminal de red (linepipes:network_terminal)."));
+    private static final SimpleCommandExceptionType NOT_CONTROLLER =
+        new SimpleCommandExceptionType(Component.literal("Esa posicion no tiene un controlador de recetas (linepipes:recipe_controller)."));
+    private static final SimpleCommandExceptionType BAD_RECIPE_TYPE =
+        new SimpleCommandExceptionType(Component.literal("Tipo de receta invalido: usa namespace:path."));
 
     private LinePipesCommand() {
     }
@@ -199,6 +203,15 @@ public final class LinePipesCommand {
                                 .executes(context -> gateFilter(context,
                                     ResourceLocationArgument.getId(context, "item").toString()
                                         + "#" + IntegerArgumentType.getInteger(context, "slot")))))))));
+
+        root.then(Commands.literal("controller")
+            .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                .then(Commands.literal("info").executes(LinePipesCommand::controllerInfo))
+                .then(Commands.literal("refresh").executes(LinePipesCommand::controllerRefresh))
+                .then(Commands.literal("cleartype").executes(LinePipesCommand::controllerClearType))
+                .then(Commands.literal("settype")
+                    .then(Commands.argument("type", ResourceLocationArgument.id())
+                        .executes(LinePipesCommand::controllerSetType)))));
 
         root.then(Commands.literal("terminal")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -1808,6 +1821,69 @@ public final class LinePipesCommand {
                 "  - " + id + " x" + entry.count() + " (" + name + ")"), false);
         }
         return entries.size();
+    }
+
+    // --- Controlador de recetas H10-F7 --------------------------------------
+
+    private static RecipeControllerBlockEntity controllerAt(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(context, "pos");
+        if (!(level.getBlockEntity(pos) instanceof RecipeControllerBlockEntity controller)) {
+            throw NOT_CONTROLLER.create();
+        }
+        return controller;
+    }
+
+    private static int controllerInfo(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        RecipeControllerBlockEntity controller = controllerAt(context);
+        String line = "Controlador " + controller.getBlockPos().toShortString() + ": "
+            + controller.describe();
+        context.getSource().sendSuccess(() -> Component.literal(line), false);
+        for (ControllerSlot slot : controller.slots()) {
+            ItemStack stack = controller.displayStack(slot);
+            String item = stack.isEmpty() ? "-"
+                : BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount();
+            String slotLine = "  " + slot.describe() + " item=" + item
+                + " label=" + slot.key();
+            context.getSource().sendSuccess(() -> Component.literal(slotLine), false);
+        }
+        return 1;
+    }
+
+    private static int controllerRefresh(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        RecipeControllerBlockEntity controller = controllerAt(context);
+        controller.refreshDetection();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Controlador " + controller.getBlockPos().toShortString() + ": " + controller.describe()), false);
+        return 1;
+    }
+
+    private static int controllerSetType(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        RecipeControllerBlockEntity controller = controllerAt(context);
+        ResourceLocation type = ResourceLocationArgument.getId(context, "type");
+        if (type == null || type.getPath().isEmpty()) {
+            throw BAD_RECIPE_TYPE.create();
+        }
+        controller.setManualRecipeType(type.toString());
+        controller.refreshDetection();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Controlador " + controller.getBlockPos().toShortString() + ": tipo manual "
+                + type + " -> " + controller.describe()), false);
+        return 1;
+    }
+
+    private static int controllerClearType(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        RecipeControllerBlockEntity controller = controllerAt(context);
+        controller.setManualRecipeType("");
+        controller.refreshDetection();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Controlador " + controller.getBlockPos().toShortString() + ": " + controller.describe()), false);
+        return 1;
     }
 
 }

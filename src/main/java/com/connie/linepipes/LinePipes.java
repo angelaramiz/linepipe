@@ -179,6 +179,13 @@ public final class LinePipes {
     public static final RegistryObject<Item> NETWORK_TERMINAL_ITEM = ITEMS.register("network_terminal",
         () -> new BlockItem(NETWORK_TERMINAL.get(), new Item.Properties()));
 
+    /** Puerto controlador de recetas H10-F7. */
+    public static final RegistryObject<Block> RECIPE_CONTROLLER = BLOCKS.register("recipe_controller",
+        () -> new RecipeControllerBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.METAL).strength(2.0F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> RECIPE_CONTROLLER_ITEM = ITEMS.register("recipe_controller",
+        () -> new RecipeControllerItem(RECIPE_CONTROLLER.get(), new Item.Properties()));
+
     // --- Acoples de items H8-F1: T1 hasta 2x, T2 hasta 4x, T3 hasta 8x ------
     public static final RegistryObject<Item> ITEM_COUPLING_T1 = ITEMS.register("item_coupling_t1",
         () -> new CouplingItem(new Item.Properties(), false, 1));
@@ -366,6 +373,10 @@ public final class LinePipes {
         BLOCK_ENTITIES.register("auto_crafting_bench", () -> BlockEntityType.Builder
             .of(AutoCraftingBenchBlockEntity::new, AUTO_CRAFTING_BENCH.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<RecipeControllerBlockEntity>> RECIPE_CONTROLLER_ENTITY =
+        BLOCK_ENTITIES.register("recipe_controller", () -> BlockEntityType.Builder
+            .of(RecipeControllerBlockEntity::new, RECIPE_CONTROLLER.get()).build(null));
+
     public static final RegistryObject<BlockEntityType<PipeBlockEntity>> PIPE_ENTITY =
         BLOCK_ENTITIES.register("line_pipe", () -> BlockEntityType.Builder
             .of(PipeBlockEntity::new, LINE_PIPE.get(), IRON_LINE_PIPE.get(),
@@ -434,6 +445,7 @@ public final class LinePipes {
                 }
                 output.accept(SIGNAL_CABLE_ITEM.get());
                 output.accept(NETWORK_TERMINAL_ITEM.get());
+                output.accept(RECIPE_CONTROLLER_ITEM.get());
             })
             .build());
 
@@ -774,6 +786,7 @@ public final class LinePipes {
             }
             event.accept(SIGNAL_CABLE_ITEM.get());
             event.accept(NETWORK_TERMINAL_ITEM.get());
+            event.accept(RECIPE_CONTROLLER_ITEM.get());
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));

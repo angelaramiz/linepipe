@@ -293,14 +293,14 @@ def check_model_budget(check):
                         for value in state.get("variants", {}).values())
     dynamic_blocks = bindings().get("blocks", {})
     check(len(state_files) <= 58, f"presupuesto: como maximo 58 blockstates y hay {len(state_files)}")
-    extra_states = {"test_tank", "loose_attachment", "auto_crafting_bench", "signal_cable", "network_terminal"}
+    extra_states = {"test_tank", "loose_attachment", "auto_crafting_bench", "signal_cable", "network_terminal", "recipe_controller"}
     check(len(state_files) == len(dynamic_blocks) + len(extra_states),
           f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + {sorted(extra_states)}")
     check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | extra_states,
           f"presupuesto: los blockstates no coinciden con los bloques enlazados + {sorted(extra_states)}")
     check(refs <= 1516, f"presupuesto: {refs} referencias de blockstate (limite <=1516)")
-    check(refs == len(state_files) + 10,
-          f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) + 7 de la banca + 3 de la terminal y hay {refs}")
+    check(refs == len(state_files) + 15,
+          f"presupuesto: se esperaba 1 referencia por blockstate ({len(state_files)}) + 7 banca + 3 terminal + 5 controlador y hay {refs}")
     check(len(dynamic_blocks) <= 57,
           f"presupuesto: como maximo 57 bloques dinamicos enlazados y hay {len(dynamic_blocks)}")
     for block_id in dynamic_blocks:

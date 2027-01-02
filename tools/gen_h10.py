@@ -241,6 +241,84 @@ def gen_f6():
 
 
 
+
+def gen_f7():
+    metal = (138, 148, 162, 255)
+    dark = (70, 78, 92, 255)
+    light = (198, 208, 220, 255)
+    screen = (20, 40, 46, 255)
+    glow = (120, 232, 150, 255)
+    def plate():
+        g = [[metal for _ in range(16)] for _ in range(16)]
+        for i in range(16):
+            g[0][i] = dark; g[15][i] = dark; g[i][0] = dark; g[i][15] = dark
+            g[1][i] = light if i not in (0, 15) else dark
+            g[i][1] = light if i not in (0, 15) else dark
+        for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+            g[y][x] = light
+        return g
+    top = plate()
+    side = plate()
+    front = plate()
+    for y in range(3, 13):
+        for x in range(2, 14):
+            front[y][x] = screen
+    # 3x3 recipe grid icon + output arrow
+    for gy in (4, 7, 10):
+        for gx in (4, 7):
+            front[gy][gx] = glow
+            front[gy][gx + 1] = glow
+    for y in range(5, 11):
+        if y in (6, 8):
+            front[y][12] = glow
+    png(os.path.join(ASSETS, "textures", "block", "recipe_controller_top.png"), top)
+    png(os.path.join(ASSETS, "textures", "block", "recipe_controller_side.png"), side)
+    png(os.path.join(ASSETS, "textures", "block", "recipe_controller_front.png"), front)
+    write_json(os.path.join(ASSETS, "models", "h10", "recipe_controller.json"), {
+        "parent": "minecraft:block/cube",
+        "textures": {
+            "particle": "linepipes:block/recipe_controller_side",
+            "down": "linepipes:block/recipe_controller_side",
+            "up": "linepipes:block/recipe_controller_top",
+            "north": "linepipes:block/recipe_controller_front",
+            "south": "linepipes:block/recipe_controller_side",
+            "east": "linepipes:block/recipe_controller_side",
+            "west": "linepipes:block/recipe_controller_side",
+        },
+    })
+    variants = {}
+    variants["facing=north"] = {"model": "linepipes:h10/recipe_controller"}
+    variants["facing=east"] = {"model": "linepipes:h10/recipe_controller", "y": 90}
+    variants["facing=south"] = {"model": "linepipes:h10/recipe_controller", "y": 180}
+    variants["facing=west"] = {"model": "linepipes:h10/recipe_controller", "y": 270}
+    variants["facing=up"] = {"model": "linepipes:h10/recipe_controller", "x": 90}
+    variants["facing=down"] = {"model": "linepipes:h10/recipe_controller", "x": 270}
+    write_json(os.path.join(ASSETS, "blockstates", "recipe_controller.json"), {"variants": variants})
+    write_json(os.path.join(ASSETS, "models", "item", "recipe_controller.json"),
+               {"parent": "linepipes:h10/recipe_controller"})
+    write_json(os.path.join(DATA, "recipes", "recipe_controller.json"), {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [" C ", "GRG", " C "],
+        "key": {
+            "C": {"item": "minecraft:copper_ingot"},
+            "G": {"item": "minecraft:glass"},
+            "R": {"item": "minecraft:redstone"},
+        },
+        "result": {"item": "linepipes:recipe_controller", "count": 1},
+    })
+    write_json(os.path.join(DATA, "loot_tables", "blocks", "recipe_controller.json"), {
+        "type": "minecraft:block",
+        "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "linepipes:recipe_controller"}],
+                   "conditions": [{"condition": "minecraft:survives_explosion"}]}],
+    })
+    tag_path = os.path.join(ROOT, "src", "main", "resources", "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json")
+    tag = json.load(open(tag_path, encoding="utf-8"))
+    if "linepipes:recipe_controller" not in tag["values"]:
+        tag["values"].append("linepipes:recipe_controller")
+        write_json(tag_path, tag)
+
+
+
 if __name__ == "__main__":
     part = sys.argv[1] if len(sys.argv) > 1 else "todos"
     if part in ("f1", "todos"):
@@ -249,4 +327,6 @@ if __name__ == "__main__":
         gen_f3()
     if part in ("f6", "todos"):
         gen_f6()
+    if part in ("f7", "todos"):
+        gen_f7()
     print("gen_h10:", part, "listo")

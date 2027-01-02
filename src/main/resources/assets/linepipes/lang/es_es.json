@@ -366,5 +366,9 @@
   "linepipes.terminal.search": "Buscar ítem...",
   "linepipes.terminal.empty": "Sin inventarios conectados",
   "linepipes.terminal.no_results": "Sin resultados",
-  "linepipes.terminal.total": "%s tipos · %s ítems"
+  "linepipes.terminal.total": "%s tipos · %s ítems",
+  "block.linepipes.recipe_controller": "Controlador de recetas",
+  "item.linepipes.recipe_controller": "Controlador de recetas",
+  "linepipes.message.controller_placed": "Controlador de recetas pegado a %s.",
+  "linepipes.tooltip.recipe_controller": "Colocar pegado a una cara de máquina; detecta bloque, RecipeType y casillas reales."
 }

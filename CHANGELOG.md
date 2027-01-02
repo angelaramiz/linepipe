@@ -53,6 +53,14 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f6.py` (7/7: estatico + check_models, recursos, listado de dos cofres, dos puertos al mismo cofre cuentan una vez, cofre doble 20+7=27 una vez, terminal sin tuberia vacia y sin BE con tolva encima, GUI real con bot sin casillas y clics sin mover items).
 
 
+### H10-F7 - Puerto controlador de recetas
+
+- Bloque/item `linepipes:recipe_controller` (`RecipeControllerBlock`, `RecipeControllerItem`, `RecipeControllerBlockEntity`) con 3 texturas 16x16 propias, modelo/blockstate de 6 caras, receta, loot, tag de pico y traducciones. El item se coloca con clic derecho (agachado si la maquina consume el clic, p. ej. horno) sobre una cara de la maquina: el controlador queda pegado a esa cara con `facing` hacia la maquina y gasta 1 item en supervivencia (tambien admite colocacion normal con `facing` al bloque pulsado).
+- `RecipeControllerBlockEntity.refreshDetection()` (al colocar, en `setLevel`, `neighborChanged` y por comando) detecta el bloque y su RecipeType: banca automatica -> `bench`/`minecraft:crafting`; horno/alto horno/ahumador -> `furnace`/`smelting`/`blasting`/`smoking`; cortapiedras -> `stonecutter`/`stonecutting`; mesa de herreria -> `smithing`/`smithing`; otros mods -> `other` (heuristica por `ForgeRegistries.RECIPE_TYPES` o tipo manual con `/linepipes controller <pos> settype <ns:path>`); bloque no reconocido -> `custom` con `linepipes:custom`; sin maquina -> `invalid`.
+- Expone casillas reales (`ControllerSlot`: index, role INPUT/FUEL/OUTPUT/CUSTOM, `machineSide`, `handlerSlot`, key) y lee/escribe el `IItemHandler` real de la maquina con la cara adecuada: horno entrada `UP` casilla 0, combustible lado `NORTH` casilla 0, salida `DOWN` casilla 0; banca 4 entradas reales (handler 0..3) + 2 salidas (4..5) mas patron fantasma 3x3 y resultado; cortapiedras/herreria/custom usan inventario interno virtual. Comando `/linepipes controller <pos> info|refresh|settype <type>|cleartype`.
+- Pruebas: `tools/test_h10f7.py` (10/10: estatico + check_models, recursos, horno con smelting y casillas reales con items, alto horno/ahumador, cortapiedras/herreria, banca con patron/resultado/4+2, barril -> custom, tipo manual de otro mod -> other -> custom, sin maquina -> invalid, colocacion con el item sobre horno con bot).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

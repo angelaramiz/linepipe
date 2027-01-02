@@ -366,5 +366,9 @@
   "linepipes.terminal.search": "Search item...",
   "linepipes.terminal.empty": "No inventories connected",
   "linepipes.terminal.no_results": "No results",
-  "linepipes.terminal.total": "%s types · %s items"
+  "linepipes.terminal.total": "%s types · %s items",
+  "block.linepipes.recipe_controller": "Recipe Controller",
+  "item.linepipes.recipe_controller": "Recipe Controller",
+  "linepipes.message.controller_placed": "Recipe controller attached to %s.",
+  "linepipes.tooltip.recipe_controller": "Place against a machine face; detects block, RecipeType and real slots."
 }
