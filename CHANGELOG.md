@@ -15,6 +15,14 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - `GateState` persiste tier, condiciones, logica, accion, temporizador, latch, filtro fantasma de referencia (no consume items) y estado; `GateMenu`/`GateScreen` muestran y editan la configuracion con botones y 4 casillas fantasma; `/linepipes gate ... condition|threshold|toggle|negate|logic|action|timer|latch|filter|info` permiten configurar y probar.
 - Pruebas: `tools/test_h10f1.py` (11/11: estatico, recursos, instalacion por comando en 4 tiers, limites, rechazo de segunda compuerta, retiro sin duplicar, rotura, instalacion/retiro con item y GUI con bot, persistencia de configuracion al descargar/recargar chunk).
 
+### H10-F2 (H9-F2) - Motor de condiciones y acciones
+
+- `GateEngine` evalúa condiciones reales (inventario lleno/vacío, nivel de tanque por porcentaje, entrada de redstone, ítems pasando por la tubería) y ejecuta acciones (emitir redstone por `PipeBlock.getSignal/getDirectSignal`, desactivar/activar la tubería y cambiar el modo del puerto con restauración). Respeta el límite de condiciones y capacidades del tier (AND/OR desde Hierro, temporizador/latch desde Oro, NOT desde Netherita).
+- La tubería desactivada queda `gateBlocked`: `PipeTransit` pausa su tick, no extrae ni acepta en sus puertos, no sale hacia ella y `naturalPulse` no pulsa; las cargas existentes se conservan y reanudan al activarse sin pérdida ni duplicado.
+- Temporizador (retrasa la reevaluación N ticks), latch persistente con reinicio y NOT funcionan y se guardan en NBT; Jade (`/linepipes jade`) muestra título, estado, salida y configuración de la compuerta apuntada.
+- Pruebas: `tools/test_h10f2.py` (14/14: estático, inventario lleno/vacío + lámpara de redstone, tanque >40 %, items_passing, AND/OR y rechazo de NOT en Hierro, NOT en Netherita, disable/enable conservando 16 ítems, set_port_mode con restauración, latch, temporizador 40 ticks, persistencia de latch/timer/NOT y Jade).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

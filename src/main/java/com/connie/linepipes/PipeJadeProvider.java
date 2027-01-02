@@ -1,6 +1,7 @@
 package com.connie.linepipes;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.DyeColor;
@@ -82,13 +83,21 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             || !(accessor.getBlockEntity() instanceof PipeBlockEntity pipe)) {
             return;
         }
+        Direction pointedFace = pointed != null && pointed.direction() != null
+            ? pointed.direction() : (hit != null ? hit.getDirection() : null);
         if (pointed != null && pointed.isPort()) {
             CompoundTag port = PipeDisplayData.buildPort(pipe, accessor.getBlockState(),
                 pointed.direction());
             if (port.getBoolean(PipeDisplayData.PORT_POINTED)) {
                 data.merge(port);
+                if (pointedFace != null && pipe.hasGate(pointedFace)) {
+                    data.merge(PipeDisplayData.buildGate(pipe, accessor.getBlockState(), pointedFace));
+                }
                 return;
             }
+        }
+        if (pointedFace != null && pipe.hasGate(pointedFace)) {
+            data.merge(PipeDisplayData.buildGate(pipe, accessor.getBlockState(), pointedFace));
         }
         data.merge(PipeDisplayData.build(pipe, accessor.getBlockState()));
     }
@@ -120,6 +129,12 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
             PipeTier tier = PipeTier.byName(data.getString(PipeDisplayData.PORT_TIER));
             if (tier != null) {
                 return IElementHelper.get().item(new ItemStack(LinePipes.portItemFor(tier)));
+            }
+        }
+        if (data.getBoolean(PipeDisplayData.GATE_PRESENT)) {
+            GateTier gateTier = GateTier.byName(data.getString(PipeDisplayData.GATE_TIER));
+            if (gateTier != null) {
+                return IElementHelper.get().item(new ItemStack(LinePipes.gateItemFor(gateTier)));
             }
         }
         if (data.contains(PipeDisplayData.LOOSE_COUPLING_TIER)) {
@@ -166,6 +181,23 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 tooltip.add(0, lines.get(0), Identifiers.CORE_OBJECT_NAME);
                 for (int i = 1; i < lines.size(); i++) {
                     tooltip.add(lines.get(i));
+                }
+            }
+            if (data.getBoolean(PipeDisplayData.GATE_PRESENT)) {
+                java.util.List<Component> gateLines = PipeDisplayData.gateTooltip(data);
+                for (int i = 1; i < gateLines.size(); i++) {
+                    tooltip.add(gateLines.get(i));
+                }
+            }
+            return;
+        }
+        if (data.getBoolean(PipeDisplayData.GATE_PRESENT)) {
+            java.util.List<Component> gateLines = PipeDisplayData.gateTooltip(data);
+            if (!gateLines.isEmpty()) {
+                tooltip.remove(Identifiers.CORE_OBJECT_NAME);
+                tooltip.add(0, gateLines.get(0), Identifiers.CORE_OBJECT_NAME);
+                for (int i = 1; i < gateLines.size(); i++) {
+                    tooltip.add(gateLines.get(i));
                 }
             }
             return;

@@ -32,6 +32,9 @@ public final class GateState {
     private boolean lastConditionResult;
     private long lastEvalTick = Long.MIN_VALUE;
     private long timerAnchorTick = Long.MIN_VALUE;
+    /** Transient/persisted bookkeeping for SET_PORT_MODE restore. */
+    private boolean modeActionApplied;
+    private String modeBeforeAction = "";
     private final PortFilter filter;
 
     public GateState(GateTier tier) {
@@ -183,6 +186,22 @@ public final class GateState {
         this.timerAnchorTick = tick;
     }
 
+    public boolean modeActionApplied() {
+        return modeActionApplied;
+    }
+
+    public void setModeActionApplied(boolean applied) {
+        this.modeActionApplied = applied;
+    }
+
+    public String modeBeforeAction() {
+        return modeBeforeAction == null ? "" : modeBeforeAction;
+    }
+
+    public void setModeBeforeAction(String mode) {
+        this.modeBeforeAction = mode == null ? "" : mode;
+    }
+
     public PortFilter filter() {
         return filter;
     }
@@ -235,6 +254,8 @@ public final class GateState {
         tag.putInt("Output", output);
         tag.putBoolean("Active", active);
         tag.putBoolean("LastCondition", lastConditionResult);
+        tag.putBoolean("ModeActionApplied", modeActionApplied);
+        tag.putString("ModeBeforeAction", modeBeforeAction());
         tag.put("Filter", filter.save());
         return tag;
     }
@@ -263,6 +284,8 @@ public final class GateState {
         state.output = Math.max(0, Math.min(15, tag.getInt("Output")));
         state.active = tag.getBoolean("Active");
         state.lastConditionResult = tag.getBoolean("LastCondition");
+        state.modeActionApplied = tag.getBoolean("ModeActionApplied");
+        state.modeBeforeAction = tag.getString("ModeBeforeAction");
         if (tag.contains("Filter", Tag.TAG_COMPOUND)) {
             state.filter.load(tag.getCompound("Filter"));
         }

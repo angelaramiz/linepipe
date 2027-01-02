@@ -184,6 +184,21 @@ public class PipeBlock extends BaseEntityBlock {
         return RenderShape.MODEL;
     }
 
+    @Override
+    public boolean isSignalSource(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return level.getBlockEntity(pos) instanceof PipeBlockEntity pipe ? pipe.gateRedstonePower() : 0;
+    }
+
+    @Override
+    public int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+        return getSignal(state, level, pos, direction);
+    }
+
     /**
      * New pipes are born pointing the way the line is being laid: the face
      * against the block that was clicked starts as IN when it touches a
@@ -280,6 +295,9 @@ public class PipeBlock extends BaseEntityBlock {
             return;
         }
         LineNetwork.invalidate(level);
+        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof PipeBlockEntity gatePipe) {
+            GateEngine.onNeighborChanged(server, pos, gatePipe);
+        }
         if (level instanceof ServerLevel server && PortMarks.get(server).pruneAt(fromPos)) {
             refreshVisualsAround(server, fromPos);
         }

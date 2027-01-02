@@ -120,6 +120,13 @@ public final class PipeDisplayData {
     public static final String PORT_KIND_ENDER = "ender";
     public static final String PORT_KIND_LIQUID = "liquid";
 
+    public static final String GATE_PRESENT = "GatePresent";
+    public static final String GATE_TIER = "GateTier";
+    public static final String GATE_FACE = "GateFace";
+    public static final String GATE_ACTIVE = "GateActive";
+    public static final String GATE_OUTPUT = "GateOutput";
+    public static final String GATE_DESCRIPTION = "GateDescription";
+
 
 
     /** Construye el NBT de presentacion de una tuberia de liquidos (H6-F1). */
@@ -702,6 +709,49 @@ public final class PipeDisplayData {
         return data;
     }
 
+    /** Construye el NBT de presentacion de una compuerta instalada (H10-F1/F2). */
+    public static CompoundTag buildGate(PipeBlockEntity pipe, BlockState state, Direction face) {
+        CompoundTag data = new CompoundTag();
+        GateState gate = pipe.gate(face);
+        if (gate == null) {
+            return data;
+        }
+        data.putBoolean(GATE_PRESENT, true);
+        data.putString(GATE_TIER, gate.tier().id());
+        data.putString(GATE_FACE, face.getName());
+        data.putBoolean(GATE_ACTIVE, gate.active());
+        data.putInt(GATE_OUTPUT, gate.output());
+        data.putString(GATE_DESCRIPTION, gate.describe());
+        return data;
+    }
+
+    /** Lineas Jade de una compuerta instalada. */
+    public static List<Component> gateTooltip(CompoundTag data) {
+        List<Component> lines = new ArrayList<>();
+        if (!data.getBoolean(GATE_PRESENT)) {
+            return lines;
+        }
+        GateTier tier = GateTier.byName(data.getString(GATE_TIER));
+        Direction face = Direction.byName(data.getString(GATE_FACE));
+        Component tierLabel = tier == null ? Component.literal(data.getString(GATE_TIER))
+            : Component.translatable("linepipes.gate_tier." + tier.id());
+        Component faceLabel = face == null ? Component.literal("?")
+            : Component.translatable("linepipes.face." + face.getName());
+        lines.add(Component.translatable("linepipes.jade.gate.title", tierLabel, faceLabel)
+            .withStyle(ChatFormatting.GOLD));
+        lines.add(Component.translatable(data.getBoolean(GATE_ACTIVE)
+                ? "linepipes.jade.gate.active" : "linepipes.jade.gate.idle")
+            .withStyle(data.getBoolean(GATE_ACTIVE) ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        lines.add(Component.translatable("linepipes.jade.gate.output", data.getInt(GATE_OUTPUT))
+            .withStyle(ChatFormatting.GRAY));
+        String description = data.getString(GATE_DESCRIPTION);
+        if (!description.isEmpty()) {
+            lines.add(Component.translatable("linepipes.jade.gate.config", description)
+                .withStyle(ChatFormatting.DARK_GRAY));
+        }
+        return lines;
+    }
+
     /** Construye el NBT de presentacion de un puerto de liquidos apuntado. */
     public static CompoundTag buildPort(LiquidPipeBlockEntity pipe, BlockState state, Direction face) {
         CompoundTag data = new CompoundTag();
@@ -917,6 +967,27 @@ public final class PipeDisplayData {
     public static String summaryAt(PipeBlockEntity pipe, BlockState state, Level level,
                                    BlockPos pos, Vec3 hitLocation, Direction hitFace, boolean jadeLoaded) {
         PipeHitTest.Hit pointed = PipeHitTest.test(state, level, pos, hitLocation, hitFace);
+        Direction pointedFace = pointed.direction() != null ? pointed.direction() : hitFace;
+        GateState gate = pointedFace == null ? null : pipe.gate(pointedFace);
+        if (gate != null) {
+            CompoundTag gateData = buildGate(pipe, state, pointedFace);
+            List<Component> gateLines = gateTooltip(gateData);
+            if (pointed.isPort() && pipe.hasPort(pointedFace)) {
+                CompoundTag portData = buildPort(pipe, state, pointedFace);
+                if (portData.getBoolean(PORT_POINTED)) {
+                    StringBuilder both = new StringBuilder(portSummary(portData, jadeLoaded));
+                    for (int i = 1; i < gateLines.size(); i++) {
+                        both.append('\n').append(gateLines.get(i).getString());
+                    }
+                    return both.toString();
+                }
+            }
+            StringBuilder out = new StringBuilder("Jade cargado: ").append(jadeLoaded ? "si" : "no");
+            for (Component line : gateLines) {
+                out.append('\n').append(line.getString());
+            }
+            return out.toString();
+        }
         if (pointed.isPort()) {
             CompoundTag portData = buildPort(pipe, state, pointed.direction());
             if (portData.getBoolean(PORT_POINTED)) {

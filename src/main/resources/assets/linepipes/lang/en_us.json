@@ -350,5 +350,7 @@
   "linepipes.gate.condition.redstone_in": "Redstone input >=",
   "linepipes.gate.condition.items_passing": "Items passing >=",
   "linepipes.gate.condition.item_above": "Item count >",
-  "linepipes.gate.condition.cable_signal": "Cable signal >="
+  "linepipes.gate.condition.cable_signal": "Cable signal >=",
+  "linepipes.jade.gate.idle": "State: Idle (off)",
+  "linepipes.jade.gate.config": "Config: %s"
 }

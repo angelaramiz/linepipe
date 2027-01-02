@@ -9,6 +9,7 @@ Versión actual: **1.3.2** (historial en [CHANGELOG.md](CHANGELOG.md)).
 ## Hito 10 (v1.3.3, en progreso) – compuertas lógicas, controlador de recetas y autocrafter
 
 - **H10-F1 (H9-F1) compuertas instalables en 4 tiers:** items `copper_gate`, `iron_gate`, `gold_gate` y `netherite_gate` (Cobre 1 condición; Hierro 2 con AND/OR; Oro 4 + temporizador y latch; Netherita 8 + NOT y cables de señal). Se instalan con clic derecho en una cara de tubería/puerto, se abren con mano vacía y se retiran con Shift (o `/linepipes gate ... remove`) devolviendo su item sin duplicar. Configuración persistente en `Gates` (NBT) y GUI `GateMenu`/`GateScreen` con casillas fantasma de referencia.
+- **H10-F2 (H9-F2) motor de condiciones y acciones:** condiciones inventario lleno/vacío, nivel de tanque %, redstone de entrada e ítems pasando; acciones emitir redstone, activar/desactivar tubería (sin perder ni duplicar ítems) y cambiar modo del puerto; AND/OR, temporizador, latch y NOT según tier, con persistencia y Jade (`tools/test_h10f2.py`, 14/14).
 
 ## Parche 1.3.2 (2 ene 2027) – prioridad en los puertos de extracción
 

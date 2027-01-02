@@ -55,6 +55,8 @@ public class PipeBlockEntity extends BlockEntity {
     private final GateState[] gates = new GateState[6];
     /** Per-face requester configuration (H10-F5). */
     private final RequesterConfig[] requesters = new RequesterConfig[6];
+    /** True while an active DISABLE_PIPE gate pauses the whole pipe (H10-F2). */
+    private boolean gateBlocked;
     /** Buffer legado tipo tolva; se migra una vez a cargas retenidas (R11/paso 6). */
     private final PipeBuffer buffer = new PipeBuffer();
     /** Cargas reales en transito/retenidas; cada una pertenece solo a esta tuberia. */
@@ -216,6 +218,40 @@ public class PipeBlockEntity extends BlockEntity {
         }
     }
 
+    /** True while a gate action keeps the pipe paused; no item or fluid is lost. */
+    public boolean isGateBlocked() {
+        return gateBlocked;
+    }
+
+    void setGateBlocked(boolean blocked) {
+        if (this.gateBlocked != blocked) {
+            this.gateBlocked = blocked;
+            if (level instanceof ServerLevel server) {
+                LineNetwork.invalidate(server);
+            }
+        }
+    }
+
+    /** Redstone power emitted by gates of this pipe (0..15). */
+    public int gateRedstonePower() {
+        int power = 0;
+        for (GateState gate : gates) {
+            if (gate != null && gate.output() > power) {
+                power = gate.output();
+            }
+        }
+        return power;
+    }
+
+    public boolean hasGates() {
+        for (GateState gate : gates) {
+            if (gate != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public RequesterConfig requester(Direction direction) {
         int index = direction.ordinal();
         if (requesters[index] == null) {
@@ -241,6 +277,7 @@ public class PipeBlockEntity extends BlockEntity {
             pipe.visualDirty = false;
             pipe.refreshVisualState();
         }
+        GateEngine.tick(server, pos, pipe);
         pipe.tickOxidation(server, pos);
         long time = level.getGameTime();
         // R1/R4: cada tuberia cargada actualiza su transito y sus pulsos de

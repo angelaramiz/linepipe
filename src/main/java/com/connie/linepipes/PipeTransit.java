@@ -177,7 +177,7 @@ final class PipeTransit {
                     @Nullable Set<java.util.UUID> frozen,
                     @Nullable Set<java.util.UUID> countable,
                     int maxDeliver) {
-        if (pipe.transitCargoCount() == 0) {
+        if (pipe.transitCargoCount() == 0 || pipe.isGateBlocked()) {
             return 0;
         }
         int delivered = 0;
@@ -1427,7 +1427,7 @@ final class PipeTransit {
 
     static boolean isSourcePort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                 BlockState state, Direction face) {
-        if (!pipe.hasPort(face) || pipe.isDisconnected(face)) {
+        if (!pipe.hasPort(face) || pipe.isDisconnected(face) || pipe.isGateBlocked()) {
             return false;
         }
         FlowArrow arrow = state.getValue(PipeBlock.ARROWS.get(face));
@@ -1444,7 +1444,7 @@ final class PipeTransit {
     private static boolean isSinkPort(ServerLevel level, BlockPos pos, PipeBlockEntity pipe,
                                       Direction face, ItemStack stack, TransitCargo cargo) {
         BlockState state = level.getBlockState(pos);
-        if (!pipe.hasPort(face) || pipe.isDisconnected(face)
+        if (!pipe.hasPort(face) || pipe.isDisconnected(face) || pipe.isGateBlocked()
             || !state.getValue(PipeBlock.CONNECTIONS.get(face))) {
             return false;
         }
@@ -1480,6 +1480,9 @@ final class PipeTransit {
         }
         PipeBlock ownPipe = state.getBlock() instanceof PipeBlock p ? p : null;
         if (ownPipe == null) {
+            return false;
+        }
+        if (level.getBlockEntity(nextPos) instanceof PipeBlockEntity nextBe && nextBe.isGateBlocked()) {
             return false;
         }
         boolean coupled = PipeCouplings.itemCoupled(level, pos, face);
@@ -2518,7 +2521,7 @@ final class PipeTransit {
     /** Extraccion natural por pulso de los puertos fuente de una tuberia. */
     static int naturalPulse(ServerLevel level, BlockPos pos, PipeBlockEntity pipe, long now) {
         BlockState state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof PipeBlock)) {
+        if (!(state.getBlock() instanceof PipeBlock) || pipe.isGateBlocked()) {
             return 0;
         }
         double interval = Math.max(1.0D, LineNetwork.naturalInterval(level, pos));
