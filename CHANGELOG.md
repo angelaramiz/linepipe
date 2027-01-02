@@ -70,6 +70,15 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f8.py` (10/10: estatico + check_models, recursos, tiers/limites, lados y rechazo en frente/atras, entrada real por tolva en lateral INPUT, receta de horno, sincronizacion de banca 3x3 con 3 recetas, custom, GUI con bot y colocacion con el item sobre el controlador).
 
 
+### H10-F9 - Motor de recetas con promesas
+
+- `AutoCrafterEngine` + `CraftBatch` + `CraftPromises` + `CraftReservations`: por receta, meta de stock en un puerto de insercion destino (o bufer propio si no hay destino) con reserva previa de huecos fisicos del resultado (`CraftReservations` visible tambien para `TransitPromises`, sin que otra autocrafter o tuberia los llene). Los ingredientes se reservan primero en la red del canal de extraccion del frente, respetando la prioridad de extraccion v1.3.2, de forma todo-o-nada (`reserveDemands` hace rollback si falta cualquier ingrediente) y se extraen por lotes al bufer de entrada dentro del trafico del tier. Se insertan en la maquina real via controlador (banca/horno), se fabrica (horno asistido con `furnaceSpeed` configurable por defecto 40; banca automatica; modos virtuales para custom/stonecutter/smithing/other) y cada resultado entra en las casillas reservadas del destino con promesa por casilla.
+- Si el destino se llena o invalida a mitad: se intenta cualquier hueco libre, luego el bufer de salida propio y, si no, cae junto al tubo; si falla una fuente en extraccion se reubica la reserva en otra fuente valida y, si no hay, se cancela el lote soltando lo extraido en el bufer junto al bloque. Nunca se borran items.
+- Estados/Jade y GUI: `missing_ingredient` («Falta: X»), `no_space_result` («Sin espacio para el resultado»), `waiting_delivery` («Esperando entrega (N en camino)»), `crafting` («Fabricando a/b»), `idle` («En reposo») y demas, expuestos en `AutoCrafterMenu`/`AutoCrafterScreen`, `/linepipes javade`/`/linepipes jade` y `/linepipes autocrafter info` (con detalle de lote/demandas/reservas).
+- Rendimiento: con metas cumplidas el bloque vuelve a `active=false` y el ticker retorna sin tocar el motor ni inventarios (`ticks=0 scans=0` medidos); `AutoCrafterEvents` despierta por eventos (cambios de bloque/vecino, promesas cumplidas/invalidadas, recetas/condiciones, cola diferida) con sondeo lento de respaldo `idlePollTicks` (100 ticks por defecto). Lote persistente en NBT `ActiveBatch` con reservas de origen y destino que se restauran al recargar el chunk.
+- Pruebas: `tools/test_h10f9.py` (10/10: estatico + check_models, traducciones, horno meta 64 exacta con conservacion 36/64/12 y sin huerfanos, todo-o-nada sin carbon y Falta: Coal, sin espacio no consume, Jade waiting/crafting/idle en vivo, dos autocrafters sobre fuente/destino compartidos sin duplicar, guardar/recargar a mitad de tanda en chunk lejano, invalidacion de destino a mitad con reenrutado sin perdida, reposo real con ticks/scans 0 y sondeo lento que repone y vuelve a reposar).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

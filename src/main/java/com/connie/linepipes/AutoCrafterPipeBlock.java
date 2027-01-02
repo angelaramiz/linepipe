@@ -101,9 +101,13 @@ public class AutoCrafterPipeBlock extends BaseEntityBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
                                                                  BlockEntityType<T> type) {
-        if (level.isClientSide || !state.hasProperty(ACTIVE) || !state.getValue(ACTIVE)) {
+        if (level.isClientSide) {
             return null;
         }
+        // The ticker is a single cheap guard when resting (ACTIVE=false): it
+        // returns immediately without touching inventories or engine state.
+        // Keeping the ticker installed also guarantees wake works when the
+        // blockstate flips ACTIVE=true after a command/event.
         return (tickLevel, pos, tickState, entity) -> {
             if (entity instanceof AutoCrafterPipeBlockEntity be && tickState.hasProperty(ACTIVE)
                 && tickState.getValue(ACTIVE)) {
@@ -116,13 +120,19 @@ public class AutoCrafterPipeBlock extends BaseEntityBlock {
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState,
                         boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
+        // Only when the block itself is placed, never on ACTIVE true<->false
+        // toggles (otherwise sleep would immediately wake itself every tick).
         if (!level.isClientSide && level instanceof ServerLevel server
+            && !oldState.is(state.getBlock())
             && level.getBlockEntity(pos) instanceof AutoCrafterPipeBlockEntity be) {
             RecipeControllerBlockEntity controller = be.controller();
             if (controller != null) {
                 controller.refreshDetection();
             }
-            be.wake(server, "place");
+            // Never call setBlock/wake inside onPlace: LevelChunk overwrites
+            // the BlockEntity cached state after onPlace, desyncing it from
+            // the world state. Defer to the next server tick instead.
+            AutoCrafterEvents.requestWake(server, pos);
         }
     }
 

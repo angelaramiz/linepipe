@@ -412,5 +412,6 @@
   "linepipes.controller.slot.bench_output": "Salida",
   "linepipes.controller.slot.custom_input": "Entrada personalizada",
   "linepipes.controller.slot.custom_output": "Salida personalizada",
-  "linepipes.controller.slot.real": "Casilla de máquina"
+  "linepipes.controller.slot.real": "Casilla de máquina",
+  "linepipes.autocrafter.fuel": "combustible"
 }

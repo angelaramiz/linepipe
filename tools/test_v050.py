@@ -138,7 +138,7 @@ class PortBot:
     def __init__(self, name=BOT_NAME):
         self.name = name
         self.proc = subprocess.Popen(
-            ["node", BOT_SCRIPT, "127.0.0.1", "25565", name],
+            ["node", BOT_SCRIPT, "127.0.0.1", os.environ.get("LINEPIPES_GAME_PORT", "25565"), name],
             cwd=BOT_DIR, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
         line = self._read(15000)

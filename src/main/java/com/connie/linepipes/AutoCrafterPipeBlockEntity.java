@@ -110,6 +110,13 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
     private long inventoryScans;
     private long lastWakeTick = Long.MIN_VALUE;
     private boolean dropping;
+    long trafficCycleStart = -1L;
+    int trafficMoved;
+    long wakeCount;
+    long sleepCount;
+    String lastWakeReason = "";
+    @Nullable
+    private CraftBatch activeBatch;
 
     // F9/F10 engine state lives in AutoCrafterEngine; these counters are diagnostics.
     public AutoCrafterPipeBlockEntity(BlockPos pos, BlockState state) {
@@ -130,6 +137,20 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
 
     public AutoCrafterTier tier() {
         return tier;
+    }
+
+    @Nullable
+    public CraftBatch activeBatch() {
+        return activeBatch;
+    }
+
+    public void setActiveBatch(@Nullable CraftBatch batch) {
+        this.activeBatch = batch;
+        setChanged();
+    }
+
+    public void markBatchDirty() {
+        setChanged();
     }
 
     public Direction facing() {
@@ -573,13 +594,25 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
         inventoryScans = 0;
     }
 
+    public long wakeCount() {
+        return wakeCount;
+    }
+
+    public long sleepCount() {
+        return sleepCount;
+    }
+
+    public String lastWakeReason() {
+        return lastWakeReason;
+    }
+
     public void setStatus(String id, String detail) {
         String normalizedId = id == null ? "idle" : id;
         String normalizedDetail = detail == null ? "" : detail;
         if (!normalizedId.equals(statusId) || !normalizedDetail.equals(statusDetail)) {
             statusId = normalizedId;
             statusDetail = normalizedDetail;
-            sync();
+            setChanged();
         }
     }
 
@@ -588,7 +621,7 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
             progressA = a;
             progressB = b;
             waitingCount = waiting;
-            sync();
+            setChanged();
         }
     }
 
@@ -610,7 +643,10 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
             return;
         }
         lastWakeTick = server.getGameTime();
+        AutoCrafterEvents.unregister(server, worldPosition);
         if (!isAwake()) {
+            wakeCount++;
+            lastWakeReason = reason == null ? "" : reason;
             BlockState state = getBlockState();
             if (state.getBlock() instanceof AutoCrafterPipeBlock) {
                 server.setBlock(worldPosition, state.setValue(AutoCrafterPipeBlock.ACTIVE, Boolean.TRUE),
@@ -624,12 +660,14 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
             return;
         }
         if (isAwake()) {
+            sleepCount++;
             BlockState state = getBlockState();
             if (state.getBlock() instanceof AutoCrafterPipeBlock) {
                 server.setBlock(worldPosition, state.setValue(AutoCrafterPipeBlock.ACTIVE, Boolean.FALSE),
                     Block.UPDATE_ALL);
             }
         }
+        AutoCrafterEvents.registerSleeping(server, worldPosition);
     }
 
     public long lastWakeTick() {
@@ -638,6 +676,11 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, AutoCrafterPipeBlockEntity be) {
         if (!(level instanceof ServerLevel server)) {
+            return;
+        }
+        // Forge may hand a ticker the state captured at registration time;
+        // always check the live blockstate so resting blocks do no work.
+        if (!be.isAwake()) {
             return;
         }
         be.ticksActive++;
@@ -660,6 +703,7 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
         }
         dropping = true;
         try {
+            AutoCrafterEngine.onBlockRemoved(server, worldPosition, this);
             for (ItemStack stack : inputBuffer) {
                 if (!stack.isEmpty()) {
                     Containers.dropItemStack(server, worldPosition.getX() + 0.5,
@@ -672,7 +716,6 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
                         worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, stack.copy());
                 }
             }
-            AutoCrafterEngine.onBlockRemoved(server, worldPosition, this);
             for (int i = 0; i < BUFFER_SLOTS; i++) {
                 inputBuffer.set(i, ItemStack.EMPTY);
                 outputBuffer.set(i, ItemStack.EMPTY);
@@ -707,6 +750,9 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
         tag.put("Output", saveBuffer(outputBuffer));
         tag.putString("Status", statusId);
         tag.putString("StatusDetail", statusDetail);
+        if (activeBatch != null) {
+            tag.put("ActiveBatch", activeBatch.save());
+        }
     }
 
     private static ListTag saveBuffer(NonNullList<ItemStack> buffer) {
@@ -767,6 +813,8 @@ public class AutoCrafterPipeBlockEntity extends BlockEntity {
         loadBuffer(outputBuffer, tag.getList("Output", Tag.TAG_COMPOUND));
         statusId = tag.contains("Status", Tag.TAG_STRING) ? tag.getString("Status") : "idle";
         statusDetail = tag.getString("StatusDetail");
+        activeBatch = tag.contains("ActiveBatch", Tag.TAG_COMPOUND)
+            ? CraftBatch.load(tag.getCompound("ActiveBatch")) : null;
         AutoCrafterEngine.onBlockLoaded(this);
     }
 

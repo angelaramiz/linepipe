@@ -22,6 +22,7 @@ public final class JadePlugin implements IWailaPlugin {
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, PipeBlockEntity.class);
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, LiquidPipeBlockEntity.class);
         registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, LooseAttachmentBlockEntity.class);
+        registration.registerBlockDataProvider(PipeJadeProvider.INSTANCE, AutoCrafterPipeBlockEntity.class);
     }
 
     @Override
@@ -35,5 +36,7 @@ public final class JadePlugin implements IWailaPlugin {
         registration.registerBlockIcon(PipeJadeProvider.INSTANCE, LiquidPipeBlock.class);
         registration.registerBlockComponent(PipeJadeProvider.INSTANCE, LooseAttachmentBlock.class);
         registration.registerBlockIcon(PipeJadeProvider.INSTANCE, LooseAttachmentBlock.class);
+        registration.registerBlockComponent(PipeJadeProvider.INSTANCE, AutoCrafterPipeBlock.class);
+        registration.registerBlockIcon(PipeJadeProvider.INSTANCE, AutoCrafterPipeBlock.class);
     }
 }

@@ -4,6 +4,7 @@ Uso: python tools\\test_linepipes.py
 Requiere el servidor encendido con RCON en 127.0.0.1:25575 y password prueba123.
 """
 
+import os
 import re
 import socket
 import struct
@@ -11,7 +12,7 @@ import sys
 import time
 
 HOST = "127.0.0.1"
-PORT = 25575
+PORT = int(os.environ.get("LINEPIPES_RCON_PORT", "25575"))
 PASSWORD = "prueba123"
 
 

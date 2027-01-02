@@ -31,6 +31,10 @@ final class TransitPromises {
         static PortKey of(ServerLevel level, BlockPos pos, Direction face) {
             return new PortKey(level.dimension().location().toString(), pos.asLong(), face.ordinal());
         }
+
+        static PortKey of(String dim, long pos, int face) {
+            return new PortKey(dim, pos, face);
+        }
     }
 
     record Reservation(UUID id, ItemStack stack) {
@@ -44,6 +48,7 @@ final class TransitPromises {
     /** Invalida la reserva agregada tras crear, cambiar o liberar una promesa. */
     static void bump() {
         version++;
+        AutoCrafterEvents.signalPromiseChanged();
     }
 
     private static Map<PortKey, List<Reservation>> collectComponent(ServerLevel level, BlockPos origin) {
@@ -67,6 +72,7 @@ final class TransitPromises {
                     .add(new Reservation(cargo.promiseId, cargo.stack.copy()));
             }
         }
+        CraftReservations.appendTo(out);
         return out;
     }
 

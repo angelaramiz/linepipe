@@ -126,6 +126,17 @@ public final class PipeDisplayData {
     public static final String GATE_ACTIVE = "GateActive";
     public static final String GATE_OUTPUT = "GateOutput";
     public static final String GATE_DESCRIPTION = "GateDescription";
+    public static final String AUTOCRAFTER_PRESENT = "AutoCrafterPresent";
+    public static final String AUTOCRAFTER_TIER = "AutoCrafterTier";
+    public static final String AUTOCRAFTER_STATUS = "AutoCrafterStatus";
+    public static final String AUTOCRAFTER_DETAIL = "AutoCrafterDetail";
+    public static final String AUTOCRAFTER_PROGRESS_A = "AutoCrafterProgressA";
+    public static final String AUTOCRAFTER_PROGRESS_B = "AutoCrafterProgressB";
+    public static final String AUTOCRAFTER_WAITING = "AutoCrafterWaiting";
+    public static final String AUTOCRAFTER_RECIPES = "AutoCrafterRecipes";
+    public static final String AUTOCRAFTER_LIMIT = "AutoCrafterLimit";
+    public static final String AUTOCRAFTER_FACING = "AutoCrafterFacing";
+
     public static final String PORT_REQUESTER_ITEM = "PortRequesterItem";
     public static final String PORT_REQUESTER_COUNT = "PortRequesterCount";
 
@@ -714,6 +725,85 @@ public final class PipeDisplayData {
             data.putInt(PORT_REQUESTER_COUNT, requester.target());
         }
         return data;
+    }
+
+    /** Construye el NBT Jade de una tuberia autocrafter (H10-F9). */
+    public static CompoundTag buildAutoCrafter(AutoCrafterPipeBlockEntity be) {
+        CompoundTag data = new CompoundTag();
+        data.putBoolean(AUTOCRAFTER_PRESENT, true);
+        data.putString(AUTOCRAFTER_TIER, be.tier().id());
+        data.putString(AUTOCRAFTER_STATUS, be.statusId());
+        data.putString(AUTOCRAFTER_DETAIL, be.statusDetail());
+        data.putInt(AUTOCRAFTER_PROGRESS_A, be.progressA());
+        data.putInt(AUTOCRAFTER_PROGRESS_B, be.progressB());
+        data.putInt(AUTOCRAFTER_WAITING, be.waitingCount());
+        data.putInt(AUTOCRAFTER_RECIPES, be.configuredRecipeCount());
+        data.putInt(AUTOCRAFTER_LIMIT, be.recipeLimit());
+        data.putString(AUTOCRAFTER_FACING, be.facing().getName());
+        return data;
+    }
+
+    private static Component autoCrafterDetailComponent(String detail) {
+        if (detail == null || detail.isEmpty()) {
+            return Component.literal("?");
+        }
+        if (detail.equals("fuel")) {
+            return Component.translatable("linepipes.autocrafter.fuel");
+        }
+        ResourceLocation key = ResourceLocation.tryParse(detail);
+        if (key != null) {
+            Item item = BuiltInRegistries.ITEM.get(key);
+            if (item != null && item != net.minecraft.world.item.Items.AIR) {
+                return new ItemStack(item).getHoverName();
+            }
+        }
+        return Component.literal(detail);
+    }
+
+    public static List<Component> autoCrafterTooltip(CompoundTag data) {
+        List<Component> lines = new ArrayList<>();
+        if (!data.getBoolean(AUTOCRAFTER_PRESENT)) {
+            return lines;
+        }
+        AutoCrafterTier tier = AutoCrafterTier.byName(data.getString(AUTOCRAFTER_TIER));
+        Component tierLabel = tier == null ? Component.literal(data.getString(AUTOCRAFTER_TIER))
+            : tier.label();
+        lines.add(Component.translatable("linepipes.autocrafter.title", tierLabel)
+            .withStyle(ChatFormatting.GOLD));
+        String status = data.getString(AUTOCRAFTER_STATUS);
+        if (status == null || status.isEmpty()) {
+            status = "idle";
+        }
+        String detail = data.getString(AUTOCRAFTER_DETAIL);
+        Component statusText = switch (status) {
+            case "missing_ingredient" -> Component.translatable(
+                "linepipes.autocrafter.status.missing_ingredient", autoCrafterDetailComponent(detail));
+            case "waiting_delivery" -> Component.translatable(
+                "linepipes.autocrafter.status.waiting_delivery", data.getInt(AUTOCRAFTER_WAITING));
+            case "crafting" -> Component.translatable("linepipes.autocrafter.status.crafting",
+                data.getInt(AUTOCRAFTER_PROGRESS_A), data.getInt(AUTOCRAFTER_PROGRESS_B));
+            default -> Component.translatable("linepipes.autocrafter.status." + status);
+        };
+        ChatFormatting color = switch (status) {
+            case "crafting", "idle" -> ChatFormatting.GREEN;
+            case "missing_ingredient", "no_space_result", "waiting_delivery",
+                 "condition_false", "timer_wait" -> ChatFormatting.YELLOW;
+            default -> ChatFormatting.RED;
+        };
+        lines.add(statusText.copy().withStyle(color));
+        lines.add(Component.translatable("linepipes.autocrafter.recipes",
+            data.getInt(AUTOCRAFTER_RECIPES), data.getInt(AUTOCRAFTER_LIMIT))
+            .withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    /** Resumen textual del autocrafter para /linepipes jade. */
+    public static String summaryAutoCrafter(AutoCrafterPipeBlockEntity be, boolean jadeLoaded) {
+        StringBuilder out = new StringBuilder("Jade cargado: ").append(jadeLoaded ? "si" : "no");
+        for (Component line : autoCrafterTooltip(buildAutoCrafter(be))) {
+            out.append('\n').append(line.getString());
+        }
+        return out.toString();
     }
 
     /** Construye el NBT de presentacion de una compuerta instalada (H10-F1/F2). */

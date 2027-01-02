@@ -412,5 +412,6 @@
   "linepipes.controller.slot.bench_output": "Output",
   "linepipes.controller.slot.custom_input": "Custom input",
   "linepipes.controller.slot.custom_output": "Custom output",
-  "linepipes.controller.slot.real": "Machine slot"
+  "linepipes.controller.slot.real": "Machine slot",
+  "linepipes.autocrafter.fuel": "fuel"
 }

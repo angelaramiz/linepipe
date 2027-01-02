@@ -47,6 +47,10 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
         PipeHitTest.Hit pointed = hit == null ? null
             : PipeHitTest.test(accessor.getBlockState(), accessor.getLevel(),
                 accessor.getPosition(), hit);
+        if (accessor.getBlockEntity() instanceof AutoCrafterPipeBlockEntity autoCrafter) {
+            data.merge(PipeDisplayData.buildAutoCrafter(autoCrafter));
+            return;
+        }
         if (accessor.getBlockEntity() instanceof LooseAttachmentBlockEntity loose) {
             if (hit != null) {
                 PipeHitTest.Hit point = loose.hitAt(hit.getLocation(), hit.getDirection());
@@ -137,6 +141,12 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
                 return IElementHelper.get().item(new ItemStack(LinePipes.gateItemFor(gateTier)));
             }
         }
+        if (data.getBoolean(PipeDisplayData.AUTOCRAFTER_PRESENT)) {
+            AutoCrafterTier tier = AutoCrafterTier.byName(data.getString(PipeDisplayData.AUTOCRAFTER_TIER));
+            if (tier != null) {
+                return IElementHelper.get().item(new ItemStack(LinePipes.autoCrafterItemFor(tier)));
+            }
+        }
         if (data.contains(PipeDisplayData.LOOSE_COUPLING_TIER)) {
             int tier = data.getInt(PipeDisplayData.LOOSE_COUPLING_TIER);
             return IElementHelper.get().item(new ItemStack(data.getBoolean(PipeDisplayData.LOOSE_COUPLING_LIQUID)
@@ -171,6 +181,17 @@ public enum PipeJadeProvider implements IBlockComponentProvider, IServerDataProv
     @Override
     public void appendTooltip(ITooltip tooltip, BlockAccessor accessor, IPluginConfig config) {
         CompoundTag data = accessor.getServerData();
+        if (data.getBoolean(PipeDisplayData.AUTOCRAFTER_PRESENT)) {
+            java.util.List<Component> lines = PipeDisplayData.autoCrafterTooltip(data);
+            if (!lines.isEmpty()) {
+                tooltip.remove(Identifiers.CORE_OBJECT_NAME);
+                tooltip.add(0, lines.get(0), Identifiers.CORE_OBJECT_NAME);
+                for (int i = 1; i < lines.size(); i++) {
+                    tooltip.add(lines.get(i));
+                }
+            }
+            return;
+        }
         if (data.getBoolean(PipeDisplayData.PORT_POINTED)) {
             java.util.List<Component> lines = PipeDisplayData.portTooltip(data);
             if (!lines.isEmpty()) {

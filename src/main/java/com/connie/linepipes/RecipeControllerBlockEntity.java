@@ -436,6 +436,106 @@ public class RecipeControllerBlockEntity extends BlockEntity {
         return removed;
     }
 
+    /** Virtual custom inventory helpers used by the autocrafter engine for custom-like machines. */
+    public ItemStack insertVirtual(ItemStack stack, boolean simulate) {
+        if (stack == null || stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        ItemStack remaining = stack.copy();
+        int limit = Math.max(1, Math.min(64, remaining.getMaxStackSize()));
+        for (int i = 0; i < CUSTOM_SLOTS && !remaining.isEmpty(); i++) {
+            ItemStack current = customItems.get(i);
+            if (!current.isEmpty() && ItemStack.isSameItemSameTags(current, remaining)) {
+                int room = limit - current.getCount();
+                if (room > 0) {
+                    int move = Math.min(room, remaining.getCount());
+                    if (!simulate) {
+                        current.grow(move);
+                    }
+                    remaining.shrink(move);
+                }
+            }
+        }
+        for (int i = 0; i < CUSTOM_SLOTS && !remaining.isEmpty(); i++) {
+            if (customItems.get(i).isEmpty()) {
+                int move = Math.min(limit, remaining.getCount());
+                if (!simulate) {
+                    customItems.set(i, remaining.copyWithCount(move));
+                }
+                remaining.shrink(move);
+            }
+        }
+        if (!simulate) {
+            setChanged();
+        }
+        return remaining;
+    }
+
+    public int countVirtual(ItemStack key) {
+        if (key == null || key.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (ItemStack stack : customItems) {
+            if (!stack.isEmpty() && ItemStack.isSameItemSameTags(stack, key)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public ItemStack extractVirtual(ItemStack key, int amount, boolean simulate) {
+        if (key == null || key.isEmpty() || amount <= 0) {
+            return ItemStack.EMPTY;
+        }
+        int left = amount;
+        ItemStack out = ItemStack.EMPTY;
+        for (int i = 0; i < CUSTOM_SLOTS && left > 0; i++) {
+            ItemStack current = customItems.get(i);
+            if (current.isEmpty() || !ItemStack.isSameItemSameTags(current, key)) {
+                continue;
+            }
+            int take = Math.min(left, current.getCount());
+            if (take <= 0) {
+                continue;
+            }
+            if (simulate) {
+                if (out.isEmpty()) {
+                    out = current.copyWithCount(take);
+                } else {
+                    out.grow(take);
+                }
+            } else {
+                ItemStack piece = current.split(take);
+                if (current.isEmpty()) {
+                    customItems.set(i, ItemStack.EMPTY);
+                }
+                if (out.isEmpty()) {
+                    out = piece;
+                } else {
+                    out.grow(piece.getCount());
+                }
+            }
+            left -= take;
+        }
+        if (!simulate && !out.isEmpty()) {
+            setChanged();
+        }
+        return out;
+    }
+
+    /** Drops virtual custom inventory contents once (block removed). */
+    public void dropCustomContents(Level level, BlockPos pos) {
+        for (int i = 0; i < CUSTOM_SLOTS; i++) {
+            ItemStack stack = customItems.get(i);
+            if (!stack.isEmpty()) {
+                net.minecraft.world.Containers.dropItemStack(level, pos.getX() + 0.5,
+                    pos.getY() + 0.5, pos.getZ() + 0.5, stack.copy());
+                customItems.set(i, ItemStack.EMPTY);
+            }
+        }
+    }
+
     /** Pattern ghost items of the bench machine (9 slots, 3x3), or empty list. */
     public List<ItemStack> pattern() {
         List<ItemStack> out = new ArrayList<>();
@@ -506,8 +606,10 @@ public class RecipeControllerBlockEntity extends BlockEntity {
     @Override
     public void setLevel(Level level) {
         super.setLevel(level);
-        if (level instanceof ServerLevel) {
-            refreshDetection();
+        if (level instanceof ServerLevel server) {
+            // Never query neighbours synchronously while a chunk is loading
+            // (would wait on the chunk future from the server thread).
+            AutoCrafterEvents.requestControllerRefresh(server, worldPosition);
         }
     }
 

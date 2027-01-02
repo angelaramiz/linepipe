@@ -32,6 +32,8 @@ public final class LinePipesConfig {
     public static final int HOT_FLUID_WEAR_MULTIPLIER = 4;
     public static final int MAX_HOPS = 16384;
     public static final int MAX_NODES = 131072;
+    public static final int DEFAULT_AUTOCRAFTER_IDLE_POLL_TICKS = 100;
+    public static final int DEFAULT_AUTOCRAFTER_FURNACE_SPEED = 40;
 
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.IntValue MAX_TRANSIT_HOPS;
@@ -41,6 +43,8 @@ public final class LinePipesConfig {
     public static final ForgeConfigSpec.IntValue IRON_OXIDATION_TICKS;
     public static final ForgeConfigSpec.IntValue GOLD_ITEMS_PER_STAGE;
     public static final ForgeConfigSpec.IntValue GOLD_FLUID_PER_STAGE;
+    public static final ForgeConfigSpec.IntValue AUTOCRAFTER_IDLE_POLL_TICKS;
+    public static final ForgeConfigSpec.IntValue AUTOCRAFTER_FURNACE_SPEED;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -80,6 +84,17 @@ public final class LinePipesConfig {
             .comment("mB transportados por etapa base (se multiplica por 1/2/4/8/16 segun grosor).",
                 "Por defecto 1000000. Los fluidos calientes (>= 1000 K) cuentan x4.")
             .defineInRange("fluidMbPerStage", DEFAULT_GOLD_FLUID_PER_STAGE, 1, Integer.MAX_VALUE);
+        builder.pop();
+        builder.comment("Autocrafter H10: sondeo lento de respaldo y velocidad de horno asistido.")
+            .push("autocrafter");
+        AUTOCRAFTER_IDLE_POLL_TICKS = builder
+            .comment("Ticks entre el sondeo lento de respaldo de autocrafters en reposo (0 desactiva).",
+                "Por defecto 100 ticks (5 s). En reposo el bloque no tiene ticker; solo este sondeo lo revisa.")
+            .defineInRange("idlePollTicks", DEFAULT_AUTOCRAFTER_IDLE_POLL_TICKS, 0, 12000);
+        AUTOCRAFTER_FURNACE_SPEED = builder
+            .comment("Llamadas extra de tick de horno por tick de servidor cuando un horno lo asiste una tuberia autocrafter.",
+                "Por defecto 40 (cocina ~40x mas rapido que el horno vanilla); 1 = velocidad vanilla.")
+            .defineInRange("furnaceSpeed", DEFAULT_AUTOCRAFTER_FURNACE_SPEED, 1, 200);
         builder.pop();
         SPEC = builder.build();
     }
@@ -153,6 +168,24 @@ public final class LinePipesConfig {
             return Math.max(1L, GOLD_FLUID_PER_STAGE.get());
         } catch (RuntimeException ignored) {
             return DEFAULT_GOLD_FLUID_PER_STAGE;
+        }
+    }
+
+    /** Ticks del sondeo lento de respaldo de autocrafters en reposo. */
+    public static int autoCrafterIdlePollTicks() {
+        try {
+            return Math.max(0, AUTOCRAFTER_IDLE_POLL_TICKS.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_AUTOCRAFTER_IDLE_POLL_TICKS;
+        }
+    }
+
+    /** Multiplicador de ticks de horno asistido por autocrafter. */
+    public static int autoCrafterFurnaceSpeed() {
+        try {
+            return Math.max(1, AUTOCRAFTER_FURNACE_SPEED.get());
+        } catch (RuntimeException ignored) {
+            return DEFAULT_AUTOCRAFTER_FURNACE_SPEED;
         }
     }
 

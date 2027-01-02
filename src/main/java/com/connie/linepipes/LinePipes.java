@@ -578,6 +578,7 @@ public final class LinePipes {
         MinecraftForge.EVENT_BUS.addListener(LiquidNetwork::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LooseAdoption::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(LinePipes::onBlockBreak);
+        MinecraftForge.EVENT_BUS.addListener(AutoCrafterEvents::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(PortBreak::onLeftClick);
         LinePipesNetwork.register();
         MinecraftForge.EVENT_BUS.addListener(LegacyRegistryAliases::onMissingMappings);

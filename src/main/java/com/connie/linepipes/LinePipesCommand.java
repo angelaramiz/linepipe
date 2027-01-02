@@ -245,7 +245,18 @@ public final class LinePipesCommand {
                             .then(Commands.argument("item", ResourceLocationArgument.id())
                                 .executes(context -> autocrafterRecipeFuel(context,
                                     ResourceLocationArgument.getId(context, "item").toString())))
-                            .then(Commands.literal("clear").executes(context -> autocrafterRecipeFuel(context, ""))))))));
+                            .then(Commands.literal("clear").executes(context -> autocrafterRecipeFuel(context, ""))))
+                        .then(Commands.literal("target")
+                            .then(Commands.argument("count", IntegerArgumentType.integer(0, 1_000_000))
+                                .executes(LinePipesCommand::autocrafterRecipeTarget)))
+                        .then(Commands.literal("dest")
+                            .then(Commands.literal("buffer").executes(LinePipesCommand::autocrafterRecipeDestBuffer))
+                            .then(Commands.argument("pipePos", BlockPosArgument.blockPos())
+                                .then(Commands.argument("face", StringArgumentType.word())
+                                    .suggests(LinePipesCommand::suggestFaces)
+                                    .executes(LinePipesCommand::autocrafterRecipeDest))))))
+                .then(Commands.literal("wake").executes(LinePipesCommand::autocrafterWake))
+                .then(Commands.literal("resetstats").executes(LinePipesCommand::autocrafterResetStats))));
 
         root.then(Commands.literal("controller")
             .then(Commands.argument("pos", BlockPosArgument.blockPos())
@@ -683,6 +694,8 @@ public final class LinePipesCommand {
                 ? PipeDisplayData.summaryAt(liquid, level.getBlockState(pos), level, pos,
                     new Vec3(hx, hy, hz), hface, loaded)
                 : PipeDisplayData.summary(liquid, level.getBlockState(pos), loaded);
+        } else if (entity instanceof AutoCrafterPipeBlockEntity autoCrafter) {
+            summary = PipeDisplayData.summaryAutoCrafter(autoCrafter, loaded);
         } else if (entity instanceof PipeBlockEntity pipe) {
             summary = hasHit
                 ? PipeDisplayData.summaryAt(pipe, level.getBlockState(pos), level, pos,
@@ -1957,7 +1970,9 @@ public final class LinePipesCommand {
             + " waiting=" + be.waitingCount()
             + " input=" + be.inputItemCount() + " output=" + be.outputItemCount()
             + " awake=" + (be.isAwake() ? "yes" : "no")
-            + " ticks=" + be.ticksActive() + " scans=" + be.inventoryScans();
+            + " ticks=" + be.ticksActive() + " scans=" + be.inventoryScans()
+            + " wakes=" + be.wakeCount() + " sleeps=" + be.sleepCount()
+            + " why=" + be.lastWakeReason();
         context.getSource().sendSuccess(() -> Component.literal(line), false);
         StringBuilder sides = new StringBuilder("  lados:");
         for (Direction dir : Direction.values()) {
@@ -1987,6 +2002,23 @@ public final class LinePipesCommand {
         }
         context.getSource().sendSuccess(() -> Component.literal(in.toString()), false);
         context.getSource().sendSuccess(() -> Component.literal(out.toString()), false);
+        CraftBatch batch = be.activeBatch();
+        if (batch != null) {
+            String bline = "  lote: id=" + batch.id + " receta=" + batch.recipeIndex
+                + " fase=" + batch.phase.id + " hechos=" + batch.doneCrafts + "/" + batch.totalCrafts
+                + " producido=" + batch.producedResultCount + "/" + batch.totalResultCount
+                + " extraido=" + batch.totalExtractedUnits() + "/" + batch.totalNeededUnits()
+                + " destBuffer=" + batch.destBuffer
+                + " dest=" + batch.destDim + "@" + batch.destPipePos + ":" + batch.destFace
+                + " slots=" + batch.reservedSlots;
+            context.getSource().sendSuccess(() -> Component.literal(bline), false);
+            for (CraftBatch.Demand demand : batch.demands) {
+                String dline = "    demanda " + AutoCrafterResolver.itemName(demand.key)
+                    + " fuel=" + demand.fuel + " neces=" + demand.needed + " extraido=" + demand.extracted
+                    + " insertado=" + demand.inserted + " reservas=" + demand.reservations.size();
+                context.getSource().sendSuccess(() -> Component.literal(dline), false);
+            }
+        }
         return 1;
     }
 
@@ -2154,6 +2186,75 @@ public final class LinePipesCommand {
         context.getSource().sendSuccess(() -> Component.literal(
             "Receta combustible=" + (recipe.fuel.isEmpty() ? "-" : AutoCrafterResolver.itemName(recipe.fuel))
                 + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeTarget(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        int count = IntegerArgumentType.getInteger(context, "count");
+        recipe.targetCount = count;
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        be.wake(context.getSource().getLevel(), "target");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta meta de stock=" + count + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeDest(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        ServerLevel level = context.getSource().getLevel();
+        BlockPos destPos = BlockPosArgument.getLoadedBlockPos(context, "pipePos");
+        Direction dir = face(context);
+        if (!(level.getBlockEntity(destPos) instanceof PipeBlockEntity destPipe)
+            || !destPipe.hasPort(dir)) {
+            throw BAD_AUTOCRAFTER_ARG.create();
+        }
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        recipe.destDimension = level.dimension().location().toString();
+        recipe.destPipePos = destPos.asLong();
+        recipe.destFace = dir.ordinal();
+        be.setChanged();
+        be.sync();
+        be.wake(level, "dest");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta destino puerto " + destPos.toShortString() + " cara " + dir.getName() + "."), false);
+        return 1;
+    }
+
+    private static int autocrafterRecipeDestBuffer(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterRecipe recipe = autocrafterRecipe(context, true);
+        recipe.destDimension = "";
+        recipe.destPipePos = Long.MIN_VALUE;
+        recipe.destFace = -1;
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.setChanged();
+        be.sync();
+        be.wake(context.getSource().getLevel(), "dest");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Receta destino: bufer propio del autocrafter."), false);
+        return 1;
+    }
+
+    private static int autocrafterWake(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.wake(context.getSource().getLevel(), "command");
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": despertado."), false);
+        return 1;
+    }
+
+    private static int autocrafterResetStats(CommandContext<CommandSourceStack> context)
+        throws CommandSyntaxException {
+        AutoCrafterPipeBlockEntity be = autocrafterAt(context);
+        be.resetDiagnostics();
+        context.getSource().sendSuccess(() -> Component.literal(
+            "Autocrafter " + be.getBlockPos().toShortString() + ": contadores reiniciados."), false);
         return 1;
     }
 
