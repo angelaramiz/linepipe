@@ -23,6 +23,14 @@ La versión oficial está en `gradle.properties` (`mod_version`). Este archivo c
 - Pruebas: `tools/test_h10f2.py` (14/14: estático, inventario lleno/vacío + lámpara de redstone, tanque >40 %, items_passing, AND/OR y rechazo de NOT en Hierro, NOT en Netherita, disable/enable conservando 16 ítems, set_port_mode con restauración, latch, temporizador 40 ticks, persistencia de latch/timer/NOT y Jade).
 
 
+### H10-F3 (H9-F3) - Redstone y cables de senal entre compuertas
+
+- Bloque/item `linepipes:signal_cable` (textura 16x16 propia, modelo de cable de 7 elementos en `models/h10/`, blockstate, receta, loot, tag de pico y traducciones) para conectar compuertas Netherite. La condicion `cable_signal` solo se acepta en Netherite; `GateEngine` la evalua con `SignalCables.receivesSignal`.
+- Propagacion por BFS iterativo sobre cables adyacentes con conjunto de visitados y tope duro de 4096 nodos; recoge la salida maxima de las compuertas Netherite de tuberias tocadas por el componente, excluyendo la propia tuberia. Los ciclos cables/compuertas con realimentacion terminan y no bloquean el servidor; colocar/romper/cambiar un cable re-evalua las compuertas vecinas.
+- Confirmado que una compuerta Netherite se activa con redstone vanilla y emite redstone a componentes vanilla (lampara encendida/apagada); `check_models.py` actualizado para el nuevo blockstate (extra_states) y `test_h6f1` para el conteo de blockstates.
+- Pruebas: `tools/test_h10f3.py` (6/6: estatico + check_models, recursos, cable A->B, lampara, corte por cable del medio, restauracion, apagado en cadena, rechazo en tiers menores, ciclo de 3 compuertas/6 cables con 12 consultas <4 s y corte final).
+
+
 ## [1.3.2] - 2027-01-02
 
 ### Prioridad en los puertos de extracción

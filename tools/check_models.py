@@ -293,7 +293,7 @@ def check_model_budget(check):
                         for value in state.get("variants", {}).values())
     dynamic_blocks = bindings().get("blocks", {})
     check(len(state_files) <= 58, f"presupuesto: como maximo 58 blockstates y hay {len(state_files)}")
-    extra_states = {"test_tank", "loose_attachment", "auto_crafting_bench"}
+    extra_states = {"test_tank", "loose_attachment", "auto_crafting_bench", "signal_cable"}
     check(len(state_files) == len(dynamic_blocks) + len(extra_states),
           f"presupuesto: blockstates ({len(state_files)}) deben ser los bloques dinamicos ({len(dynamic_blocks)}) + {sorted(extra_states)}")
     check(set(name[:-5] for name in state_files) == set(dynamic_blocks) | extra_states,

@@ -1495,7 +1495,8 @@ public final class LinePipesCommand {
         }
         String rawType = StringArgumentType.getString(context, "type");
         GateCondition.Type type = GateCondition.Type.byName(rawType);
-        if (type == null) {
+        if (type == null || (type == GateCondition.Type.CABLE_SIGNAL
+            && !gate.tier().supportsCables())) {
             throw BAD_GATE_CONDITION.create();
         }
         condition.setType(type, value == null);

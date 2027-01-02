@@ -165,6 +165,13 @@ public final class LinePipes {
     public static final RegistryObject<Item> NETHERITE_GATE = ITEMS.register("netherite_gate",
         () -> new GateItem(new Item.Properties().stacksTo(16), GateTier.NETHERITE));
 
+    /** Cable de senal entre compuertas Netherite (H10-F3). */
+    public static final RegistryObject<Block> SIGNAL_CABLE = BLOCKS.register("signal_cable",
+        () -> new SignalCableBlock(BlockBehaviour.Properties.of()
+            .mapColor(MapColor.COLOR_BLACK).strength(1.0F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> SIGNAL_CABLE_ITEM = ITEMS.register("signal_cable",
+        () -> new BlockItem(SIGNAL_CABLE.get(), new Item.Properties()));
+
     // --- Acoples de items H8-F1: T1 hasta 2x, T2 hasta 4x, T3 hasta 8x ------
     public static final RegistryObject<Item> ITEM_COUPLING_T1 = ITEMS.register("item_coupling_t1",
         () -> new CouplingItem(new Item.Properties(), false, 1));
@@ -415,6 +422,7 @@ public final class LinePipes {
                 for (GateTier gateTier : GateTier.values()) {
                     output.accept(gateItemFor(gateTier));
                 }
+                output.accept(SIGNAL_CABLE_ITEM.get());
             })
             .build());
 
@@ -750,6 +758,10 @@ public final class LinePipes {
                     event.accept(liquidPipeItemFor(tier, thickness));
                 }
             }
+            for (GateTier gateTier : GateTier.values()) {
+                event.accept(gateItemFor(gateTier));
+            }
+            event.accept(SIGNAL_CABLE_ITEM.get());
         } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             for (PipeTier tier : PipeTier.values()) {
                 event.accept(portItemFor(tier));

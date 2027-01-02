@@ -352,5 +352,8 @@
   "linepipes.gate.condition.item_above": "Cantidad del ítem >",
   "linepipes.gate.condition.cable_signal": "Señal de cable >=",
   "linepipes.jade.gate.idle": "Estado: En reposo (apagada)",
-  "linepipes.jade.gate.config": "Config: %s"
+  "linepipes.jade.gate.config": "Config: %s",
+  "block.linepipes.signal_cable": "Cable de señal",
+  "item.linepipes.signal_cable": "Cable de señal",
+  "linepipes.tooltip.signal_cable": "Compuertas Netherita: lleva la señal lógica entre compuertas; al romperlo se corta el enlace."
 }

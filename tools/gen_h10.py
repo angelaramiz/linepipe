@@ -104,8 +104,77 @@ def gen_f1():
         })
 
 
+
+def cable_texture():
+    g = [[T for _ in range(16)] for _ in range(16)]
+    dark = (34, 30, 40, 255)
+    base = (102, 78, 112, 255)
+    light = (160, 132, 172, 255)
+    glow = (255, 92, 70, 255)
+    for y in range(16):
+        for x in range(16):
+            dx = x - 7.5
+            dy = y - 7.5
+            d = max(abs(dx), abs(dy))
+            if d <= 7.5:
+                if abs(dx) <= 1.5 or abs(dy) <= 1.5:
+                    g[y][x] = glow if (abs(dx) <= 0.5 or abs(dy) <= 0.5) else base
+                elif abs(dx) <= 2.5 or abs(dy) <= 2.5:
+                    g[y][x] = dark
+                else:
+                    g[y][x] = base if (x + y) % 3 else light
+    return g
+
+
+def gen_f3():
+    png(os.path.join(ASSETS, "textures", "block", "signal_cable.png"), cable_texture())
+    tex = "linepipes:block/signal_cable"
+    def cube(frm, to):
+        return {"from": list(frm), "to": list(to),
+                "faces": {f: {"texture": tex, "uv": [0, 0, 16, 16]}
+                          for f in ("down", "up", "north", "south", "west", "east")}}
+    elements = [
+        cube((6, 6, 6), (10, 10, 10)),
+        cube((6, 6, 0), (10, 10, 6)),
+        cube((6, 6, 10), (10, 10, 16)),
+        cube((0, 6, 6), (6, 10, 10)),
+        cube((10, 6, 6), (16, 10, 10)),
+        cube((6, 0, 6), (10, 6, 10)),
+        cube((6, 10, 6), (10, 16, 10)),
+    ]
+    write_json(os.path.join(ASSETS, "models", "h10", "signal_cable.json"), {
+        "textures": {"particle": tex, "cable": tex},
+        "elements": elements,
+    })
+    write_json(os.path.join(ASSETS, "blockstates", "signal_cable.json"), {
+        "variants": {"": {"model": "linepipes:h10/signal_cable"}}
+    })
+    write_json(os.path.join(ASSETS, "models", "item", "signal_cable.json"), {
+        "parent": "linepipes:h10/signal_cable"
+    })
+    write_json(os.path.join(DATA, "recipes", "signal_cable.json"), {
+        "type": "minecraft:crafting_shaped",
+        "pattern": [" R ", "RNR", " R "],
+        "key": {"R": {"item": "minecraft:redstone"}, "N": {"item": "minecraft:gold_nugget"}},
+        "result": {"item": "linepipes:signal_cable", "count": 4},
+    })
+    write_json(os.path.join(DATA, "loot_tables", "blocks", "signal_cable.json"), {
+        "type": "minecraft:block",
+        "pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "linepipes:signal_cable"}],
+                   "conditions": [{"condition": "minecraft:survives_explosion"}]}],
+    })
+    tag_path = os.path.join(ROOT, "src", "main", "resources", "data", "minecraft", "tags", "blocks", "mineable", "pickaxe.json")
+    tag = json.load(open(tag_path, encoding="utf-8"))
+    if "linepipes:signal_cable" not in tag["values"]:
+        tag["values"].append("linepipes:signal_cable")
+        write_json(tag_path, tag)
+
+
+
 if __name__ == "__main__":
     part = sys.argv[1] if len(sys.argv) > 1 else "todos"
     if part in ("f1", "todos"):
         gen_f1()
+    if part in ("f3", "todos"):
+        gen_f3()
     print("gen_h10:", part, "listo")

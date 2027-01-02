@@ -221,7 +221,16 @@ public class GateMenu extends AbstractContainerMenu {
             switch (op) {
                 case 0 -> {
                     GateCondition.Type[] all = GateCondition.Type.values();
-                    condition.setType(all[(condition.type().ordinal() + 1) % all.length], true);
+                    int ordinal = condition.type().ordinal();
+                    for (int step = 0; step < all.length; step++) {
+                        ordinal = (ordinal + 1) % all.length;
+                        if (all[ordinal] == GateCondition.Type.CABLE_SIGNAL
+                            && !gate.tier().supportsCables()) {
+                            continue;
+                        }
+                        break;
+                    }
+                    condition.setType(all[ordinal], true);
                     condition.setEnabled(true);
                 }
                 case 1 -> condition.setThreshold(stepThreshold(condition, -1));
